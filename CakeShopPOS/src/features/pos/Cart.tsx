@@ -109,18 +109,18 @@ export const Cart: React.FC<CartProps> = ({ onOpenPaymentModal, onOpenDiscountMo
 
         {/* Dedicated High-Contrast Total Due Display Card */}
         <div style={{
-          background: 'linear-gradient(135deg, #090d16 0%, #0f172a 100%)',
-          border: '1.5px solid rgba(22, 163, 74, 0.4)',
+          background: 'linear-gradient(135deg, #f0fdf4 0%, #ffffff 100%)',
+          border: '1.5px solid #86efac',
           borderRadius: 16,
           padding: '16px 20px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           margin: '4px 0 12px',
-          boxShadow: '0 8px 24px -4px rgba(0, 0, 0, 0.3)'
+          boxShadow: '0 4px 14px -4px rgba(22, 163, 74, 0.18)'
         }}>
           <div>
-            <div style={{ fontSize: 10.5, fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+            <div style={{ fontSize: 10.5, fontWeight: 800, color: '#166534', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
               Total Payable
             </div>
             <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600, marginTop: 2 }}>
@@ -130,7 +130,7 @@ export const Cart: React.FC<CartProps> = ({ onOpenPaymentModal, onOpenDiscountMo
           <div style={{
             fontSize: 28,
             fontWeight: 900,
-            color: '#4ade80',
+            color: '#15803d',
             letterSpacing: '-0.02em',
             fontFeatureSettings: "'tnum'"
           }}>
@@ -183,7 +183,7 @@ export const Cart: React.FC<CartProps> = ({ onOpenPaymentModal, onOpenDiscountMo
           >
             <AlertTriangle size={18} color="#dc2626" style={{ flexShrink: 0 }} />
             <span>
-              Store එකේ තොගයට වඩා වැඩි භාණ්ඩ cart එකේ ඇත. කරුණාකර ප්‍රමාණය අඩු කරන්න.
+              Cart quantity exceeds available store stock. Please reduce quantity.
             </span>
           </div>
         )}
@@ -196,7 +196,7 @@ export const Cart: React.FC<CartProps> = ({ onOpenPaymentModal, onOpenDiscountMo
           style={hasStockViolations ? { background: '#94a3b8', cursor: 'not-allowed', boxShadow: 'none' } : undefined}
         >
           <CreditCard size={18} />
-          <span>{hasStockViolations ? 'Stock Exceeded (තොග ඉක්මවා ඇත)' : 'Pay & Print Bill (F4)'}</span>
+          <span>{hasStockViolations ? 'Stock Exceeded' : 'Pay & Print Bill (F4)'}</span>
           <ArrowRight size={16} />
         </button>
       </div>

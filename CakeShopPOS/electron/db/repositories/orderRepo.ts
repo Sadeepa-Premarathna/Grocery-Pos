@@ -52,9 +52,10 @@ export const orderRepo = {
       INSERT INTO orders (
         id, order_no, terminal_id, subtotal, discount_type,
         discount_amount, tax_amount, total_amount, status, note,
-        cashier_id, cashier_name, created_at, local_id, sync_status,
+        cashier_id, cashier_name, customer_id, customer_name, customer_phone,
+        is_credit, credit_amount, created_at, local_id, sync_status,
         shop_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
     `,
       [
         orderId,
@@ -69,6 +70,11 @@ export const orderRepo = {
         orderData.note || null,
         orderData.cashier_id || null,
         orderData.cashier_name || null,
+        orderData.customer_id || null,
+        orderData.customer_name || null,
+        orderData.customer_phone || null,
+        orderData.is_credit ? 1 : 0,
+        orderData.credit_amount || 0,
         createdAt,
         localId,
         shopId

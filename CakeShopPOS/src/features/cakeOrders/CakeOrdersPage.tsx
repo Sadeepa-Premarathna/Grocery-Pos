@@ -404,8 +404,9 @@ export const CakeOrdersPage: React.FC = () => {
         <div>
           <h1 style={{ fontSize: 21, fontWeight: 900, color: '#0f172a', margin: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
             <span style={{
-              background: '#0f172a',
-              color: '#ffffff',
+              background: '#f0fdf4',
+              color: '#16a34a',
+              border: '1px solid #bbf7d0',
               padding: '6px 10px',
               borderRadius: 8,
               display: 'inline-flex'
@@ -571,9 +572,9 @@ export const CakeOrdersPage: React.FC = () => {
                 key={tab.key}
                 onClick={() => setActiveStatusFilter(tab.key)}
                 style={{
-                  background: isSelected ? '#0f172a' : '#f1f5f9',
-                  color: isSelected ? '#ffffff' : '#475569',
-                  border: isSelected ? '1px solid #0f172a' : '1px solid #e2e8f0',
+                  background: isSelected ? '#f0fdf4' : '#ffffff',
+                  color: isSelected ? '#15803d' : '#475569',
+                  border: isSelected ? '1.5px solid #16a34a' : '1px solid #e2e8f0',
                   borderRadius: 6,
                   padding: '5px 12px',
                   fontSize: 12,
@@ -1073,9 +1074,9 @@ export const CakeOrdersPage: React.FC = () => {
                           form.setFieldsValue({ weightInput: w })
                         }}
                         style={{
-                          background: weightVal === w ? '#0f172a' : '#ffffff',
-                          color: weightVal === w ? '#ffffff' : '#334155',
-                          border: '1px solid #cbd5e1',
+                          background: weightVal === w ? '#f0fdf4' : '#ffffff',
+                          color: weightVal === w ? '#15803d' : '#334155',
+                          border: weightVal === w ? '1px solid #16a34a' : '1px solid #cbd5e1',
                           borderRadius: 4,
                           padding: '1px 6px',
                           fontSize: 11,
@@ -1096,9 +1097,9 @@ export const CakeOrdersPage: React.FC = () => {
                           form.setFieldsValue({ weightInput: w })
                         }}
                         style={{
-                          background: weightVal === w ? '#0f172a' : '#ffffff',
-                          color: weightVal === w ? '#ffffff' : '#334155',
-                          border: '1px solid #cbd5e1',
+                          background: weightVal === w ? '#f0fdf4' : '#ffffff',
+                          color: weightVal === w ? '#15803d' : '#334155',
+                          border: weightVal === w ? '1px solid #16a34a' : '1px solid #cbd5e1',
                           borderRadius: 4,
                           padding: '1px 6px',
                           fontSize: 11,
@@ -1370,7 +1371,7 @@ export const CakeOrdersPage: React.FC = () => {
             type="primary"
             icon={<Printer size={14} />}
             onClick={() => selectedOrder && handlePrintSlip(selectedOrder)}
-            style={{ background: '#0f172a', borderColor: '#0f172a' }}
+            style={{ background: '#16a34a', borderColor: '#16a34a' }}
           >
             Print Slip
           </Button>

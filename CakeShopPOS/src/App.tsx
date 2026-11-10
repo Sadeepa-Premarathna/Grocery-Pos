@@ -5,9 +5,11 @@ import { LoginPage } from './features/auth/LoginPage'
 import { POSPage } from './features/pos/POSPage'
 import { ProductsPage } from './features/products/ProductsPage'
 import { InventoryPage } from './features/inventory/InventoryPage'
+import { SuppliersPage } from './features/suppliers/SuppliersPage'
 import { ReportsPage } from './features/reports/ReportsPage'
 import { ExpensesPage } from './features/expenses/ExpensesPage'
 import { OrdersPage } from './features/orders/OrdersPage'
+import { CreditCustomersPage } from './features/credit/CreditCustomersPage'
 import { SettingsPage } from './features/settings/SettingsPage'
 import { CakeOrdersPage } from './features/cakeOrders/CakeOrdersPage'
 import { OpeningFloatModal } from './components/OpeningFloatModal'
@@ -92,10 +94,10 @@ export const App: React.FC = () => {
 
   // Role Permissions Matrix
   const rolePermissions: Record<string, string[]> = {
-    owner: ['pos', 'cake-orders', 'orders', 'products', 'inventory', 'reports', 'expenses', 'settings'],
-    admin: ['pos', 'cake-orders', 'orders', 'products', 'inventory', 'reports', 'expenses', 'settings'],
-    manager: ['pos', 'cake-orders', 'orders', 'products', 'inventory', 'reports', 'expenses'],
-    cashier: ['pos', 'cake-orders', 'orders', 'products', 'inventory', 'expenses']
+    owner: ['pos', 'orders', 'credit-customers', 'products', 'inventory', 'suppliers', 'reports', 'expenses', 'settings'],
+    admin: ['pos', 'orders', 'credit-customers', 'products', 'inventory', 'suppliers', 'reports', 'expenses', 'settings'],
+    manager: ['pos', 'orders', 'credit-customers', 'products', 'inventory', 'suppliers', 'reports', 'expenses'],
+    cashier: ['pos', 'orders', 'credit-customers', 'products', 'inventory', 'suppliers', 'expenses']
   }
 
   const allowedTabs = rolePermissions[userRole] || ['pos']
@@ -134,8 +136,10 @@ export const App: React.FC = () => {
       case 'pos': return <POSPage />
       case 'cake-orders': return <CakeOrdersPage />
       case 'orders': return <OrdersPage />
+      case 'credit-customers': return <CreditCustomersPage />
       case 'products': return <ProductsPage />
       case 'inventory': return <InventoryPage />
+      case 'suppliers': return <SuppliersPage />
       case 'reports': return <ReportsPage />
       case 'expenses': return <ExpensesPage />
       case 'settings': return <SettingsPage />

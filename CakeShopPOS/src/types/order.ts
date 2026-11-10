@@ -1,6 +1,6 @@
 export type DiscountType = 'percent' | 'fixed'
 export type OrderStatus = 'completed' | 'refunded' | 'voided'
-export type PaymentMethod = 'CASH' | 'CARD' | 'TRANSFER' | 'MIXED'
+export type PaymentMethod = 'CASH' | 'CARD' | 'TRANSFER' | 'CREDIT' | 'MIXED'
 export type SyncStatus = 'pending' | 'synced' | 'conflict'
 
 export interface OrderItem {
@@ -41,6 +41,11 @@ export interface Order {
   total_amount: number
   status: OrderStatus
   note?: string
+  customer_id?: string
+  customer_name?: string
+  customer_phone?: string
+  is_credit?: boolean | number
+  credit_amount?: number
   created_at: string
   time_drift_flag?: boolean
   local_id: string

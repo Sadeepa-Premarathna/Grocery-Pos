@@ -787,35 +787,35 @@ export const ReportsPage: React.FC = () => {
       const data = payload[0].payload
       return (
         <div style={{
-          background: '#0f172a',
-          color: '#ffffff',
+          background: '#ffffff',
+          color: '#0f172a',
           padding: '12px 16px',
           borderRadius: 10,
-          boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.4)',
-          border: '1px solid #334155',
+          boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.15)',
+          border: '1px solid #e2e8f0',
           fontSize: 12,
           minWidth: 190
         }}>
-          <div style={{ fontWeight: 700, color: '#94a3b8', marginBottom: 8, borderBottom: '1px solid #1e293b', paddingBottom: 6 }}>
+          <div style={{ fontWeight: 700, color: '#64748b', marginBottom: 8, borderBottom: '1px solid #e2e8f0', paddingBottom: 6 }}>
             {data.label}
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 14, marginBottom: 5 }}>
             <span style={{ color: '#94a3b8' }}>Revenue</span>
-            <span style={{ fontWeight: 800, color: '#ffffff', fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(data.revenue)}</span>
+            <span style={{ fontWeight: 800, color: '#15803d', fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(data.revenue)}</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 14, marginBottom: 5 }}>
             <span style={{ color: '#94a3b8' }}>Orders</span>
-            <span style={{ fontWeight: 700, color: '#f1f5f9', fontVariantNumeric: 'tabular-nums' }}>{data.orders} bills</span>
+            <span style={{ fontWeight: 700, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{data.orders} bills</span>
           </div>
           {data.discount > 0 && (
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 14, marginBottom: 5 }}>
               <span style={{ color: '#94a3b8' }}>Discounts</span>
-              <span style={{ fontWeight: 600, color: '#f8fafc', fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(data.discount)}</span>
+              <span style={{ fontWeight: 600, color: '#dc2626', fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(data.discount)}</span>
             </div>
           )}
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 14, paddingTop: 4, borderTop: '1px solid #1e293b' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 14, paddingTop: 4, borderTop: '1px solid #e2e8f0' }}>
             <span style={{ color: '#64748b' }}>Avg Ticket</span>
-            <span style={{ fontWeight: 600, color: '#cbd5e1', fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(data.avgTicket)}</span>
+            <span style={{ fontWeight: 600, color: '#334155', fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(data.avgTicket)}</span>
           </div>
         </div>
       )
@@ -968,21 +968,21 @@ export const ReportsPage: React.FC = () => {
               gap: 8,
               padding: '7px 16px',
               borderRadius: 8,
-              border: viewMode === 'owner' ? '1px solid #0f172a' : '1px solid transparent',
+              border: viewMode === 'owner' ? '1.5px solid #16a34a' : '1px solid transparent',
               fontSize: 12.5,
               fontWeight: viewMode === 'owner' ? 700 : 600,
               cursor: 'pointer',
-              background: viewMode === 'owner' ? '#0f172a' : 'transparent',
-              color: viewMode === 'owner' ? '#ffffff' : '#64748b',
-              boxShadow: viewMode === 'owner' ? '0 2px 6px rgba(15, 23, 42, 0.25)' : 'none',
+              background: viewMode === 'owner' ? '#f0fdf4' : 'transparent',
+              color: viewMode === 'owner' ? '#15803d' : '#64748b',
+              boxShadow: viewMode === 'owner' ? '0 2px 6px rgba(22, 163, 74, 0.15)' : 'none',
               transition: 'all 0.18s ease'
             }}
           >
-            <Crown size={15} style={{ color: viewMode === 'owner' ? '#e2e8f0' : '#94a3b8' }} />
+            <Crown size={15} style={{ color: viewMode === 'owner' ? '#16a34a' : '#94a3b8' }} />
             <span>Owner's Executive Hub</span>
             <span style={{
-              background: viewMode === 'owner' ? 'rgba(255, 255, 255, 0.2)' : '#e2e8f0',
-              color: viewMode === 'owner' ? '#ffffff' : '#475569',
+              background: viewMode === 'owner' ? '#dcfce7' : '#e2e8f0',
+              color: viewMode === 'owner' ? '#15803d' : '#475569',
               fontSize: 9.5,
               fontWeight: 800,
               padding: '1px 6px',
@@ -1012,12 +1012,12 @@ export const ReportsPage: React.FC = () => {
               gap: 6,
               padding: '6px 12px',
               borderRadius: 6,
-              border: selectedBranchId === 'all' ? '1px solid #0f172a' : '1px solid transparent',
+              border: selectedBranchId === 'all' ? '1.5px solid #16a34a' : '1px solid transparent',
               fontSize: 12,
               fontWeight: selectedBranchId === 'all' ? 700 : 500,
               cursor: 'pointer',
-              background: selectedBranchId === 'all' ? '#0f172a' : 'transparent',
-              color: selectedBranchId === 'all' ? '#ffffff' : '#64748b',
+              background: selectedBranchId === 'all' ? '#ffffff' : 'transparent',
+              color: selectedBranchId === 'all' ? '#15803d' : '#64748b',
               transition: 'all 0.15s ease'
             }}
           >
@@ -1033,12 +1033,12 @@ export const ReportsPage: React.FC = () => {
               gap: 6,
               padding: '6px 12px',
               borderRadius: 6,
-              border: selectedBranchId === 'b0000000-0000-0000-0000-000000000001' ? '1px solid #0f172a' : '1px solid transparent',
+              border: selectedBranchId === 'b0000000-0000-0000-0000-000000000001' ? '1.5px solid #16a34a' : '1px solid transparent',
               fontSize: 12,
               fontWeight: selectedBranchId === 'b0000000-0000-0000-0000-000000000001' ? 700 : 500,
               cursor: 'pointer',
-              background: selectedBranchId === 'b0000000-0000-0000-0000-000000000001' ? '#0f172a' : 'transparent',
-              color: selectedBranchId === 'b0000000-0000-0000-0000-000000000001' ? '#ffffff' : '#64748b',
+              background: selectedBranchId === 'b0000000-0000-0000-0000-000000000001' ? '#ffffff' : 'transparent',
+              color: selectedBranchId === 'b0000000-0000-0000-0000-000000000001' ? '#15803d' : '#64748b',
               transition: 'all 0.15s ease'
             }}
           >
@@ -1053,12 +1053,12 @@ export const ReportsPage: React.FC = () => {
               gap: 6,
               padding: '6px 12px',
               borderRadius: 6,
-              border: selectedBranchId === 'b0000000-0000-0000-0000-000000000002' ? '1px solid #0f172a' : '1px solid transparent',
+              border: selectedBranchId === 'b0000000-0000-0000-0000-000000000002' ? '1.5px solid #16a34a' : '1px solid transparent',
               fontSize: 12,
               fontWeight: selectedBranchId === 'b0000000-0000-0000-0000-000000000002' ? 700 : 500,
               cursor: 'pointer',
-              background: selectedBranchId === 'b0000000-0000-0000-0000-000000000002' ? '#0f172a' : 'transparent',
-              color: selectedBranchId === 'b0000000-0000-0000-0000-000000000002' ? '#ffffff' : '#64748b',
+              background: selectedBranchId === 'b0000000-0000-0000-0000-000000000002' ? '#ffffff' : 'transparent',
+              color: selectedBranchId === 'b0000000-0000-0000-0000-000000000002' ? '#15803d' : '#64748b',
               transition: 'all 0.15s ease'
             }}
           >
@@ -1315,13 +1315,13 @@ export const ReportsPage: React.FC = () => {
                 gap: 8,
                 padding: '0 16px',
                 borderRadius: 10,
-                border: 'none',
-                background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+                border: '1.5px solid #e2e8f0',
+                background: '#ffffff',
                 fontSize: 13,
                 fontWeight: 700,
                 cursor: 'pointer',
-                color: '#ffffff',
-                boxShadow: '0 2px 8px rgba(15, 23, 42, 0.25)',
+                color: '#0f172a',
+                boxShadow: '0 1px 3px rgba(15, 23, 42, 0.06)',
                 transition: 'all 0.15s ease',
                 whiteSpace: 'nowrap',
                 flexShrink: 0
@@ -1329,14 +1329,14 @@ export const ReportsPage: React.FC = () => {
               onMouseEnter={(e) => {
                 e.currentTarget.style.opacity = '0.92'
                 e.currentTarget.style.transform = 'translateY(-1px)'
-                e.currentTarget.style.boxShadow = '0 4px 12px rgba(15, 23, 42, 0.35)'
+                e.currentTarget.style.boxShadow = '0 4px 12px rgba(15, 23, 42, 0.1)'
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.opacity = '1'
                 e.currentTarget.style.transform = 'none'
-                e.currentTarget.style.boxShadow = '0 2px 8px rgba(15, 23, 42, 0.25)'
+                e.currentTarget.style.boxShadow = '0 1px 3px rgba(15, 23, 42, 0.06)'
               }}
-              title="Generate Official Business Report (වාර්තා සැකසීම)"
+              title="Generate Official Business Report"
             >
               <FileText size={15} style={{ flexShrink: 0 }} />
               <span style={{ whiteSpace: 'nowrap' }}>Generate Report</span>
@@ -1406,7 +1406,7 @@ export const ReportsPage: React.FC = () => {
                   e.currentTarget.style.borderColor = 'var(--border)'
                   e.currentTarget.style.color = 'var(--text-secondary)'
                 }}
-                title="Export Clean Tabular CSV (CSV බාගත කරගැනීම)"
+                title="Export Clean Tabular CSV"
               >
                 <Download size={14} style={{ color: 'inherit' }} />
                 <span>CSV</span>
@@ -1919,13 +1919,13 @@ export const ReportsPage: React.FC = () => {
               style={{
                 padding: '5px 14px',
                 borderRadius: 6,
-                border: chartMode === 'orders' ? '1px solid #0f172a' : '1px solid transparent',
+                border: chartMode === 'orders' ? '1.5px solid #16a34a' : '1px solid transparent',
                 fontSize: 12,
                 fontWeight: chartMode === 'orders' ? 700 : 600,
                 cursor: 'pointer',
-                background: chartMode === 'orders' ? '#0f172a' : 'transparent',
-                color: chartMode === 'orders' ? '#ffffff' : '#64748b',
-                boxShadow: chartMode === 'orders' ? '0 1px 3px rgba(15,23,42,0.15)' : 'none',
+                background: chartMode === 'orders' ? '#ffffff' : 'transparent',
+                color: chartMode === 'orders' ? '#15803d' : '#64748b',
+                boxShadow: chartMode === 'orders' ? '0 1px 3px rgba(22,163,74,0.12)' : 'none',
                 transition: 'all 0.15s ease'
               }}
             >
@@ -2406,17 +2406,17 @@ export const ReportsPage: React.FC = () => {
                 gap: 6,
                 padding: '6px 14px',
                 borderRadius: 6,
-                border: tableTab === 'items' ? '1px solid #0f172a' : '1px solid transparent',
+                border: tableTab === 'items' ? '1.5px solid #16a34a' : '1px solid transparent',
                 fontSize: 12,
                 fontWeight: tableTab === 'items' ? 700 : 600,
                 cursor: 'pointer',
-                background: tableTab === 'items' ? '#0f172a' : 'transparent',
-                color: tableTab === 'items' ? '#ffffff' : '#64748b',
-                boxShadow: tableTab === 'items' ? '0 1px 2px rgba(15,23,42,0.15)' : 'none',
+                background: tableTab === 'items' ? '#ffffff' : 'transparent',
+                color: tableTab === 'items' ? '#15803d' : '#64748b',
+                boxShadow: tableTab === 'items' ? '0 1px 2px rgba(22,163,74,0.12)' : 'none',
                 transition: 'all 0.15s ease'
               }}
             >
-              <Package size={14} color={tableTab === 'items' ? '#ffffff' : '#64748b'} />
+              <Package size={14} color={tableTab === 'items' ? '#16a34a' : '#64748b'} />
               <span>Item-Wise Performance Breakdown ({filteredAndSortedItems.length})</span>
             </button>
             <button
@@ -2620,13 +2620,13 @@ export const ReportsPage: React.FC = () => {
                       padding: '4px 12px',
                       borderRadius: 6,
                       border: '1px solid',
-                      borderColor: itemSortKey === s.key ? '#0f172a' : '#cbd5e1',
-                      background: itemSortKey === s.key ? '#0f172a' : '#ffffff',
-                      color: itemSortKey === s.key ? '#ffffff' : '#64748b',
+                      borderColor: itemSortKey === s.key ? '#16a34a' : '#cbd5e1',
+                      background: itemSortKey === s.key ? '#f0fdf4' : '#ffffff',
+                      color: itemSortKey === s.key ? '#15803d' : '#64748b',
                       fontSize: 11,
                       fontWeight: itemSortKey === s.key ? 700 : 600,
                       cursor: 'pointer',
-                      boxShadow: itemSortKey === s.key ? '0 1px 2px rgba(15,23,42,0.2)' : 'none',
+                      boxShadow: itemSortKey === s.key ? '0 1px 2px rgba(22,163,74,0.15)' : 'none',
                       transition: 'all 0.15s ease'
                     }}
                   >
@@ -2947,7 +2947,7 @@ export const ReportsPage: React.FC = () => {
       {viewMode === 'owner' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
 
-          {/* ── Multi-Branch Executive Comparison (ශාඛා කාර්යසාධනය වෙන වෙනම) ── */}
+          {/* ── Multi-Branch Executive Comparison ── */}
           {analytics?.branchBreakdown && analytics.branchBreakdown.length > 0 && (
             <div style={{
               background: '#ffffff',
@@ -2961,7 +2961,7 @@ export const ReportsPage: React.FC = () => {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Building2 size={20} color="#0f172a" />
                     <h3 style={{ fontSize: 17, fontWeight: 800, margin: 0, color: '#0f172a', letterSpacing: '-0.02em' }}>
-                      Multi-Branch Executive Breakdown (ශාඛා මට්ටමේ සාරාංශය)
+                      Multi-Branch Executive Breakdown
                     </h3>
                     <span style={{
                       fontSize: 11,
@@ -2988,14 +2988,14 @@ export const ReportsPage: React.FC = () => {
                       borderRadius: 6,
                       fontSize: 12,
                       fontWeight: selectedBranchId === 'all' ? 700 : 500,
-                      border: selectedBranchId === 'all' ? '1px solid #0f172a' : '1px solid #cbd5e1',
-                      background: selectedBranchId === 'all' ? '#0f172a' : '#ffffff',
-                      color: selectedBranchId === 'all' ? '#ffffff' : '#334155',
+                      border: selectedBranchId === 'all' ? '1.5px solid #16a34a' : '1px solid #cbd5e1',
+                      background: selectedBranchId === 'all' ? '#f0fdf4' : '#ffffff',
+                      color: selectedBranchId === 'all' ? '#15803d' : '#334155',
                       cursor: 'pointer',
                       transition: 'all 0.15s ease'
                     }}
                   >
-                    Combined (සියල්ල)
+                    Combined
                   </button>
                   {analytics.branchBreakdown.map((b) => (
                     <button
@@ -3006,9 +3006,9 @@ export const ReportsPage: React.FC = () => {
                         borderRadius: 6,
                         fontSize: 12,
                         fontWeight: selectedBranchId === b.shopId ? 700 : 500,
-                        border: selectedBranchId === b.shopId ? '1px solid #0f172a' : '1px solid #e2e8f0',
-                        background: selectedBranchId === b.shopId ? '#0f172a' : '#ffffff',
-                        color: selectedBranchId === b.shopId ? '#ffffff' : '#64748b',
+                        border: selectedBranchId === b.shopId ? '1.5px solid #16a34a' : '1px solid #e2e8f0',
+                        background: selectedBranchId === b.shopId ? '#f0fdf4' : '#ffffff',
+                        color: selectedBranchId === b.shopId ? '#15803d' : '#64748b',
                         cursor: 'pointer',
                         transition: 'all 0.15s ease'
                       }}
@@ -3469,7 +3469,7 @@ export const ReportsPage: React.FC = () => {
                     <div key={idx} style={{ padding: '12px 14px', borderRadius: 8, background: '#f8fafc', border: '1px solid #f1f5f9' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{ fontWeight: 800, fontSize: 11, padding: '2px 8px', borderRadius: 4, background: '#0f172a', color: '#ffffff' }}>{t.terminal_id}</span>
+                          <span style={{ fontWeight: 800, fontSize: 11, padding: '2px 8px', borderRadius: 4, background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#15803d' }}>{t.terminal_id}</span>
                           <span style={{ fontSize: 12, color: '#64748b' }}>{t.orders_count} orders completed</span>
                         </div>
                         <span style={{ fontSize: 14, fontWeight: 800, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(t.total_revenue)}</span>

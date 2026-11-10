@@ -660,9 +660,9 @@ export const SettingsPage: React.FC = () => {
               width: '100%',
               height: 42,
               borderRadius: 10,
-              background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
-              color: '#ffffff',
-              border: 'none',
+              background: '#ffffff',
+              color: '#0f172a',
+              border: '1.5px solid #e2e8f0',
               fontSize: 13,
               fontWeight: 700,
               display: 'inline-flex',
@@ -670,7 +670,7 @@ export const SettingsPage: React.FC = () => {
               justifyContent: 'center',
               gap: 8,
               cursor: isCheckingUpdate ? 'not-allowed' : 'pointer',
-              boxShadow: '0 4px 12px rgba(15, 23, 42, 0.2)',
+              boxShadow: '0 1px 3px rgba(15, 23, 42, 0.06)',
               transition: 'all 0.15s ease'
             }}
           >

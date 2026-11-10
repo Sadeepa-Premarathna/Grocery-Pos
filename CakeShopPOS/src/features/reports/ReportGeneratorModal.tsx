@@ -325,35 +325,35 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
     {
       key: 'pnl' as ReportKind,
       title: 'Executive P&L Statement',
-      sinhala: 'සමස්ත ලාභ-අලාභ වාර්තාව',
+      sinhala: 'Overall Profit & Loss Summary',
       desc: 'Revenue, COGS, operating expenses & net margins',
       icon: <Crown size={16} />
     },
     {
       key: 'sales' as ReportKind,
       title: 'Sales & Invoices Report',
-      sinhala: 'දෛනික විකුණුම් වාර්තාව',
+      sinhala: 'Daily Sales & Receipts Log',
       desc: 'Bills log, payments, discounts & ticket averages',
       icon: <DollarSign size={16} />
     },
     {
       key: 'expenses' as ReportKind,
       title: 'Operating Expenses Report',
-      sinhala: 'දෛනික වියදම් විස්තර වාර්තාව',
+      sinhala: 'Operating Expenses Breakdown',
       desc: 'Vouchers categorized by rent, utilities, wages, etc.',
       icon: <TrendingDown size={16} />
     },
     {
       key: 'inventory' as ReportKind,
       title: 'Inventory & Stock Audit',
-      sinhala: 'තොග හා අඩු තොග වාර්තාව',
+      sinhala: 'Stock Capital & Reorder Audit',
       desc: 'Locked capital, critical low stock & damaged loss',
       icon: <Package size={16} />
     },
     {
       key: 'products' as ReportKind,
       title: 'Item Sales & Profit Contribution',
-      sinhala: 'භාණ්ඩ අනුව ලාභ වාර්තාව',
+      sinhala: 'Item Margins & Contribution',
       desc: 'Product unit sales, revenue share & gross margins',
       icon: <TrendingUp size={16} />
     }
@@ -409,18 +409,19 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
                 width: 38,
                 height: 38,
                 borderRadius: 8,
-                background: '#0f172a',
+                background: '#f0fdf4',
+                border: '1px solid #bbf7d0',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: '#ffffff'
+                color: '#16a34a'
               }}
             >
               <FileText size={18} />
             </div>
             <div>
               <h2 style={{ fontSize: 16, fontWeight: 800, margin: 0, color: '#0f172a', letterSpacing: '-0.02em' }}>
-                Official Report Generator (ව්‍යාපාරික වාර්තා සකසන්න)
+                Official Report Generator
               </h2>
               <p style={{ fontSize: 12, color: '#64748b', margin: '2px 0 0' }}>
                 Generate, preview, print, or export executive-grade financial &amp; operational reports
@@ -458,9 +459,9 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
                 gap: 6,
                 padding: '7px 16px',
                 borderRadius: 6,
-                border: 'none',
-                background: '#0f172a',
-                color: '#ffffff',
+                border: '1px solid #16a34a',
+                background: '#ffffff',
+                color: '#15803d',
                 fontSize: 12,
                 fontWeight: 700,
                 cursor: 'pointer',
@@ -515,23 +516,23 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
                   gap: 8,
                   padding: '8px 14px',
                   borderRadius: 8,
-                  border: isSelected ? '1px solid #0f172a' : '1px solid #e2e8f0',
-                  background: isSelected ? '#0f172a' : '#f8fafc',
-                  color: isSelected ? '#ffffff' : '#0f172a',
+                  border: isSelected ? '1.5px solid #16a34a' : '1px solid #e2e8f0',
+                  background: isSelected ? '#f0fdf4' : '#ffffff',
+                  color: isSelected ? '#15803d' : '#0f172a',
                   cursor: 'pointer',
                   textAlign: 'left',
                   transition: 'all 0.15s ease',
                   flexShrink: 0
                 }}
               >
-                <span style={{ color: isSelected ? '#ffffff' : '#475569', display: 'flex' }}>
+                <span style={{ color: isSelected ? '#16a34a' : '#475569', display: 'flex' }}>
                   {rt.icon}
                 </span>
                 <div>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: isSelected ? '#ffffff' : '#0f172a' }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: isSelected ? '#15803d' : '#0f172a' }}>
                     {rt.title}
                   </div>
-                  <div style={{ fontSize: 10, color: isSelected ? '#cbd5e1' : '#64748b' }}>
+                  <div style={{ fontSize: 10, color: isSelected ? '#16a34a' : '#64748b' }}>
                     {rt.sinhala}
                   </div>
                 </div>
@@ -632,7 +633,7 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
                       <td style={{ padding: '10px 12px', textAlign: 'right', color: '#6366f1' }}>{summary.total_revenue > 0 ? `${((summary.total_cost / summary.total_revenue) * 100).toFixed(1)}%` : '0%'}</td>
                     </tr>
                     <tr style={{ borderBottom: '2px solid #cbd5e1', background: '#f8fafc' }}>
-                      <td style={{ padding: '10px 12px', fontWeight: 800 }}>3. GROSS PROFIT (දළ ලාභය)</td>
+                      <td style={{ padding: '10px 12px', fontWeight: 800 }}>3. GROSS PROFIT</td>
                       <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 900, color: '#0891b2' }}>{formatCurrency(owner.grossProfit || summary.estimated_profit || 0)}</td>
                       <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 800, color: '#0891b2' }}>{owner.grossProfitMargin || summary.profit_margin_pct || 0}%</td>
                     </tr>
@@ -642,7 +643,7 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
                       <td style={{ padding: '10px 12px', textAlign: 'right', color: '#ea580c' }}>{summary.total_revenue > 0 ? `${((owner.totalExpenses / summary.total_revenue) * 100).toFixed(1)}%` : '0%'}</td>
                     </tr>
                     <tr style={{ borderBottom: '2px solid #0f172a', background: '#f0fdf4' }}>
-                      <td style={{ padding: '12px', fontWeight: 900, fontSize: 13, color: '#166534' }}>5. NET BOTTOM LINE PROFIT (ශුද්ධ ලාභය)</td>
+                      <td style={{ padding: '12px', fontWeight: 900, fontSize: 13, color: '#166534' }}>5. NET BOTTOM LINE PROFIT</td>
                       <td style={{ padding: '12px', textAlign: 'right', fontWeight: 900, fontSize: 14, color: '#16a34a' }}>{formatCurrency(owner.netProfit || 0)}</td>
                       <td style={{ padding: '12px', textAlign: 'right', fontWeight: 900, fontSize: 13, color: '#16a34a' }}>{owner.netProfitMargin || 0}%</td>
                     </tr>

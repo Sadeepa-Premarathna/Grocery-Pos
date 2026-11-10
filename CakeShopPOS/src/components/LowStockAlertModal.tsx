@@ -88,7 +88,7 @@ export const LowStockAlertModal: React.FC<LowStockAlertModalProps> = ({ onNaviga
                 </span>
               </div>
               <p style={{ margin: '4px 0 0', fontSize: 13, color: '#c2410c', fontWeight: 500 }}>
-                අඩු තොග අනතුරු ඇඟවීම — සමහර අයිතමවල තොග අවසන් වී හෝ ඉතා අඩු මට්ටමක පවතී.
+                Low stock alert — some items are out of stock or running low.
               </p>
             </div>
           </div>

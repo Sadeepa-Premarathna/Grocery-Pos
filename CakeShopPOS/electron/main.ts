@@ -1,3 +1,6 @@
+// Ensure Electron does not run in plain Node mode
+delete process.env.ELECTRON_RUN_AS_NODE
+
 import { app, BrowserWindow, ipcMain, Menu } from 'electron'
 import path from 'path'
 import detectPort from 'detect-port'
@@ -9,6 +12,7 @@ import { inventoryRepo } from './db/repositories/inventoryRepo'
 import { syncRepo } from './db/repositories/syncRepo'
 import { expenseRepo } from './db/repositories/expenseRepo'
 import { suppliersRepo } from './db/repositories/suppliersRepo'
+import { customersRepo } from './db/repositories/customersRepo'
 import { cashSessionRepo } from './db/repositories/cashSessionRepo'
 import { cakeOrderRepo } from './db/repositories/cakeOrderRepo'
 import { printService } from './services/printService'
@@ -22,10 +26,12 @@ let mainWindow: BrowserWindow | null = null
 let activeApiPort = 5292
 
 // Completely disable Electron default application menu bar to prevent F10 / Alt from capturing focus
-Menu.setApplicationMenu(null)
+if (typeof Menu !== 'undefined' && Menu?.setApplicationMenu) {
+  Menu.setApplicationMenu(null)
+}
 
 // Single instance lock (for packaged release; bypassed in dev to avoid lock conflicts)
-if (app.isPackaged) {
+if (typeof app !== 'undefined' && app?.isPackaged) {
   const gotTheLock = app.requestSingleInstanceLock()
   if (!gotTheLock) {
     app.quit()
@@ -101,29 +107,31 @@ const createWindow = async () => {
   syncService.startBackgroundSync(() => `http://127.0.0.1:${activeApiPort}`)
 }
 
-app.whenReady().then(async () => {
-  setupImageProtocol()
+if (typeof app !== 'undefined' && app?.whenReady) {
+  app.whenReady().then(async () => {
+    setupImageProtocol()
 
-  // Initialize SQLite database
-  await getDatabase()
+    // Initialize SQLite database
+    await getDatabase()
 
-  // Register IPC Handlers
-  setupIpcHandlers()
+    // Register IPC Handlers
+    setupIpcHandlers()
 
-  await createWindow()
+    await createWindow()
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    })
   })
-})
 
-app.on('window-all-closed', () => {
-  updaterService.destroy()
-  syncService.stopBackgroundSync()
-  if (process.platform !== 'darwin') {
-    app.quit()
-  }
-})
+  app.on('window-all-closed', () => {
+    updaterService.destroy()
+    syncService.stopBackgroundSync()
+    if (process.platform !== 'darwin') {
+      app.quit()
+    }
+  })
+}
 
 function setupIpcHandlers() {
   ipcMain.handle('db:get-products', async (_, shopId: string) => await productRepo.getByShopId(shopId))
@@ -201,6 +209,48 @@ function setupIpcHandlers() {
     syncService.triggerSync()
     return res
   })
+  ipcMain.handle('db:get-supplier-payments', async (_, params) => await suppliersRepo.getPayments(params))
+  ipcMain.handle('db:create-supplier-payment', async (_, data) => {
+    const res = await suppliersRepo.createPayment(data)
+    syncService.triggerSync()
+    return res
+  })
+  ipcMain.handle('db:delete-supplier-payment', async (_, id: string) => {
+    const res = await suppliersRepo.deletePayment(id)
+    syncService.triggerSync()
+    return res
+  })
+
+  // Customer Credit & Debt Accounts IPC Handlers
+  ipcMain.handle('db:get-customers', async (_, shopId) => await customersRepo.getAll(shopId))
+  ipcMain.handle('db:get-customer-by-id', async (_, id: string) => await customersRepo.getById(id))
+  ipcMain.handle('db:create-customer', async (_, data) => {
+    const res = await customersRepo.create(data)
+    syncService.triggerSync()
+    return res
+  })
+  ipcMain.handle('db:update-customer', async (_, { id, data }) => {
+    const res = await customersRepo.update(id, data)
+    syncService.triggerSync()
+    return res
+  })
+  ipcMain.handle('db:delete-customer', async (_, id: string) => {
+    const res = await customersRepo.delete(id)
+    syncService.triggerSync()
+    return res
+  })
+  ipcMain.handle('db:get-customer-payments', async (_, params) => await customersRepo.getPayments(params))
+  ipcMain.handle('db:create-customer-payment', async (_, data) => {
+    const res = await customersRepo.createPayment(data)
+    syncService.triggerSync()
+    return res
+  })
+  ipcMain.handle('db:delete-customer-payment', async (_, id: string) => {
+    const res = await customersRepo.deletePayment(id)
+    syncService.triggerSync()
+    return res
+  })
+  ipcMain.handle('db:get-customer-credit-orders', async (_, params) => await customersRepo.getCreditOrders(params))
 
   // Expenses Management IPC Handlers
   ipcMain.handle('db:get-expenses', async (_, params) => await expenseRepo.getAll(params))
@@ -293,7 +343,7 @@ function setupIpcHandlers() {
       )
       
       if (!users || users.length === 0) {
-        return { success: false, message: 'මෙම Email ලිපිනයට අදාල ගිණුමක් සොයාගත නොහැකි විය. (No user found with this email).' }
+        return { success: false, message: 'No user account found with this email address.' }
       }
 
       const user = users[0]
@@ -336,7 +386,7 @@ function setupIpcHandlers() {
         }
       }
 
-      return { success: false, message: 'මුරපදය (Password) වැරදිය. කරුණාකර නිවැරදි Password එක ඇතුලත් කරන්න.' }
+      return { success: false, message: 'Incorrect password. Please enter the correct password.' }
     } catch (err: any) {
       console.error('[Auth Error]', err)
       return { success: false, message: err.message || 'Authentication failed' }

@@ -219,7 +219,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
   const handleStepWeight = (deltaGrams: number) => {
     let nextTotal = Math.max(50, Math.round(totalGrams + deltaGrams))
     if (isStockTracked && nextTotal > maxAvailableGrams) {
-      triggerStockWarning(`Store එකේ ඇත්තේ උපරිම ${availableStock} ${product.unit || 'kg'} පමණි!`)
+      triggerStockWarning(`Only ${availableStock} ${product.unit || 'kg'} available in store!`)
       nextTotal = maxAvailableGrams
     } else {
       setStockWarning(null)
@@ -238,7 +238,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     const currentPrice = parseFloat(priceInput) || 0
     let nextPrice = Math.max(10, Math.round(currentPrice + deltaPrice))
     if (isStockTracked && maxAllowedPrice < Infinity && nextPrice > maxAllowedPrice) {
-      triggerStockWarning(`Store එකේ ඇති තොගයට (${availableStock} ${product.unit}) දැමිය හැකි උපරිම මුදල Rs. ${maxAllowedPrice} වේ!`)
+      triggerStockWarning(`Maximum allowed amount for available stock (${availableStock} ${product.unit}) is Rs. ${maxAllowedPrice}!`)
       nextPrice = maxAllowedPrice
     } else {
       setStockWarning(null)
@@ -257,7 +257,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
   const handleSetPricePreset = (val: number) => {
     let finalVal = val
     if (isStockTracked && maxAllowedPrice < Infinity && val > maxAllowedPrice) {
-      triggerStockWarning(`Store එකේ ඇති තොගයට (${availableStock} ${product.unit}) දැමිය හැකි උපරිම මුදල Rs. ${maxAllowedPrice} වේ!`)
+      triggerStockWarning(`Maximum allowed amount for available stock (${availableStock} ${product.unit}) is Rs. ${maxAllowedPrice}!`)
       finalVal = maxAllowedPrice
     } else {
       setStockWarning(null)
@@ -277,7 +277,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     const current = parseFloat(countInput) || 0
     let next = Math.max(1, Math.round(current + delta))
     if (isStockTracked && next > availableStock) {
-      triggerStockWarning(`Store එකේ ඇත්තේ උපරිම ${availableStock} ${product.unit || 'pcs'} පමණි!`)
+      triggerStockWarning(`Only ${availableStock} ${product.unit || 'pcs'} available in store!`)
       next = Math.max(1, Math.floor(availableStock))
     } else {
       setStockWarning(null)
@@ -290,7 +290,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
   const handleSetWeightPreset = (k: number, g: number) => {
     let grams = k * 1000 + g
     if (isStockTracked && grams > maxAvailableGrams) {
-      triggerStockWarning(`Store එකේ ඇත්තේ උපරිම ${availableStock} ${product.unit || 'kg'} පමණි!`)
+      triggerStockWarning(`Only ${availableStock} ${product.unit || 'kg'} available in store!`)
       grams = maxAvailableGrams
     } else {
       setStockWarning(null)
@@ -311,7 +311,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     const proposedGrams = k * 1000 + currentG
 
     if (isStockTracked && proposedGrams > maxAvailableGrams) {
-      triggerStockWarning(`Store එකේ ඇත්තේ උපරිම ${availableStock} ${product.unit || 'kg'} පමණි!`)
+      triggerStockWarning(`Only ${availableStock} ${product.unit || 'kg'} available in store!`)
       const maxKg = Math.floor(maxAvailableGrams / 1000)
       const remG = Math.round(maxAvailableGrams % 1000)
       setKgInput(String(maxKg))
@@ -337,7 +337,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     const proposedGrams = currentK * 1000 + g
 
     if (isStockTracked && proposedGrams > maxAvailableGrams) {
-      triggerStockWarning(`Store එකේ ඇත්තේ උපරිම ${availableStock} ${product.unit || 'kg'} පමණි!`)
+      triggerStockWarning(`Only ${availableStock} ${product.unit || 'kg'} available in store!`)
       const maxKg = Math.floor(maxAvailableGrams / 1000)
       const remG = Math.round(maxAvailableGrams % 1000)
       setKgInput(String(maxKg))
@@ -361,7 +361,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     const p = parseFloat(clean) || 0
 
     if (isStockTracked && maxAllowedPrice < Infinity && p > maxAllowedPrice) {
-      triggerStockWarning(`Store එකේ ඇති තොගයට (${availableStock} ${product.unit}) දැමිය හැකි උපරිම මුදල Rs. ${maxAllowedPrice} වේ!`)
+      triggerStockWarning(`Maximum allowed amount for available stock (${availableStock} ${product.unit}) is Rs. ${maxAllowedPrice}!`)
       setPriceInput(Number.isInteger(maxAllowedPrice) ? String(maxAllowedPrice) : maxAllowedPrice.toFixed(2))
       const maxKg = Math.floor(maxAvailableGrams / 1000)
       const remG = Math.round(maxAvailableGrams % 1000)
@@ -390,7 +390,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     const clean = val.replace(/[^\d]/g, '')
     const num = parseFloat(clean) || 0
     if (isStockTracked && num > availableStock) {
-      triggerStockWarning(`Store එකේ ඇත්තේ උපරිම ${availableStock} ${product.unit || 'pcs'} පමණි!`)
+      triggerStockWarning(`Only ${availableStock} ${product.unit || 'pcs'} available in store!`)
       setCountInput(String(Math.max(0, Math.floor(availableStock))))
       return
     }
@@ -412,7 +412,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
 
   const handleConfirm = () => {
     if (isExceedingStock) {
-      triggerStockWarning(`Store එකේ ඇත්තේ ${availableStock} ${product.unit || 'pcs'} පමණි!`)
+      triggerStockWarning(`Only ${availableStock} ${product.unit || 'pcs'} available in store!`)
       return
     }
     if (normalizedQty > 0) {
@@ -498,12 +498,12 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
                   height: 68,
                   borderRadius: 18,
                   overflow: 'hidden',
-                  background: 'rgba(255, 255, 255, 0.1)',
+                  background: '#f0fdf4',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   flexShrink: 0,
-                  border: '1.5px solid rgba(255, 255, 255, 0.18)'
+                  border: '1.5px solid #bbf7d0'
                 }}
               >
                 {!hasModalImgError && modalImgSrc ? (
@@ -526,7 +526,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
                     }}
                   />
                 ) : (
-                  <Cake size={34} color="#4ade80" />
+                  <Cake size={34} color="#16a34a" />
                 )}
               </div>
 
@@ -535,7 +535,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
                   style={{
                     fontSize: 17.5,
                     fontWeight: 800,
-                    color: '#ffffff',
+                    color: '#0f172a',
                     lineHeight: 1.3,
                     wordBreak: 'break-word',
                     display: '-webkit-box',
@@ -550,7 +550,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
                 <div
                   style={{
                     fontSize: 13.5,
-                    color: '#94a3b8',
+                    color: '#64748b',
                     fontWeight: 600,
                     marginTop: 4
                   }}
@@ -564,13 +564,13 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <span
                 style={{
-                  background: 'rgba(255, 255, 255, 0.1)',
-                  color: '#cbd5e1',
+                  background: '#f1f5f9',
+                  color: '#334155',
                   padding: '5px 12px',
                   borderRadius: 20,
                   fontSize: 12,
                   fontWeight: 700,
-                  border: '1px solid rgba(255, 255, 255, 0.12)'
+                  border: '1px solid #e2e8f0'
                 }}
               >
                 Unit: {product.unit || 'pcs'}
@@ -579,20 +579,20 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
                 <span
                   style={{
                     background: isOutOfStock
-                      ? 'rgba(239, 68, 68, 0.25)'
+                      ? '#fef2f2'
                       : availableStock <= 5
-                      ? 'rgba(245, 158, 11, 0.25)'
-                      : 'rgba(34, 197, 94, 0.25)',
+                      ? '#fffbeb'
+                      : '#f0fdf4',
                     color: isOutOfStock
-                      ? '#fca5a5'
+                      ? '#b91c1c'
                       : availableStock <= 5
-                      ? '#fcd34d'
-                      : '#86efac',
+                      ? '#b45309'
+                      : '#15803d',
                     padding: '5px 12px',
                     borderRadius: 20,
                     fontSize: 12,
                     fontWeight: 800,
-                    border: '1px solid rgba(255, 255, 255, 0.15)',
+                    border: '1px solid #e2e8f0',
                     display: 'flex',
                     alignItems: 'center',
                     gap: 6
@@ -602,13 +602,13 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
                   <span style={{ fontWeight: 900 }}>
                     {availableStock} {product.unit || 'pcs'}
                   </span>
-                  {isOutOfStock && <span style={{ color: '#ef4444' }}>(අවසන්)</span>}
+                  {isOutOfStock && <span style={{ color: '#ef4444' }}>(Out of stock)</span>}
                 </span>
               ) : (
                 <span
                   style={{
-                    background: 'rgba(255, 255, 255, 0.1)',
-                    color: '#94a3b8',
+                    background: '#f1f5f9',
+                    color: '#64748b',
                     padding: '5px 12px',
                     borderRadius: 20,
                     fontSize: 11.5,
@@ -624,19 +624,19 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
           {/* Subtotal Display Card */}
           <div
             style={{
-              background: 'linear-gradient(145deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.03) 100%)',
-              border: '1.5px solid rgba(74, 222, 128, 0.3)',
+              background: 'linear-gradient(145deg, #f0fdf4 0%, #ffffff 100%)',
+              border: '1.5px solid #86efac',
               borderRadius: 20,
               padding: '18px 16px',
               textAlign: 'center',
-              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)'
+              boxShadow: '0 4px 14px rgba(22, 163, 74, 0.12)'
             }}
           >
             <div
               style={{
                 fontSize: 11.5,
                 fontWeight: 800,
-                color: '#94a3b8',
+                color: '#166534',
                 letterSpacing: '0.08em',
                 textTransform: 'uppercase',
                 marginBottom: 6
@@ -648,7 +648,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
               style={{
                 fontSize: 32,
                 fontWeight: 900,
-                color: '#4ade80',
+                color: '#15803d',
                 letterSpacing: '-0.02em',
                 lineHeight: 1.15
               }}
@@ -658,11 +658,11 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
             <div
               style={{
                 fontSize: 12,
-                color: '#cbd5e1',
+                color: '#475569',
                 fontWeight: 600,
                 marginTop: 8,
                 paddingTop: 8,
-                borderTop: '1px dashed rgba(255, 255, 255, 0.15)',
+                borderTop: '1px dashed #bbf7d0',
                 wordBreak: 'break-word'
               }}
             >
@@ -673,11 +673,12 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
           {/* Keyboard Shortcuts Hint */}
           <div
             style={{
-              background: 'rgba(0, 0, 0, 0.25)',
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0',
               borderRadius: 14,
               padding: '10px 12px',
               fontSize: 11,
-              color: '#94a3b8',
+              color: '#64748b',
               display: 'flex',
               flexDirection: 'column',
               gap: 4
@@ -685,21 +686,21 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
           >
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span>Confirm & Add:</span>
-              <kbd style={{ background: '#334155', color: '#f8fafc', padding: '1px 5px', borderRadius: 4, fontWeight: 700 }}>Enter</kbd>
+              <kbd style={{ background: '#ffffff', color: '#334155', border: '1px solid #cbd5e1', padding: '1px 5px', borderRadius: 4, fontWeight: 700 }}>Enter</kbd>
             </div>
             {isWeightBased && (
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span>Switch Mode:</span>
-                <kbd style={{ background: '#334155', color: '#f8fafc', padding: '1px 5px', borderRadius: 4, fontWeight: 700 }}>F2</kbd>
+                <kbd style={{ background: '#ffffff', color: '#334155', border: '1px solid #cbd5e1', padding: '1px 5px', borderRadius: 4, fontWeight: 700 }}>F2</kbd>
               </div>
             )}
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span>Step (+ / -):</span>
-              <kbd style={{ background: '#334155', color: '#f8fafc', padding: '1px 5px', borderRadius: 4, fontWeight: 700 }}>↑ / ↓</kbd>
+              <kbd style={{ background: '#ffffff', color: '#334155', border: '1px solid #cbd5e1', padding: '1px 5px', borderRadius: 4, fontWeight: 700 }}>↑ / ↓</kbd>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span>Cancel:</span>
-              <kbd style={{ background: '#334155', color: '#f8fafc', padding: '1px 5px', borderRadius: 4, fontWeight: 700 }}>Esc</kbd>
+              <kbd style={{ background: '#ffffff', color: '#334155', border: '1px solid #cbd5e1', padding: '1px 5px', borderRadius: 4, fontWeight: 700 }}>Esc</kbd>
             </div>
           </div>
         </div>
@@ -799,7 +800,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
                   whiteSpace: 'nowrap'
                 }}
               >
-                තොගය ඉක්මවිය නොහැක
+                Cannot exceed stock
               </span>
             </div>
           )}
@@ -1053,7 +1054,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
                         onClick={() => handleSetWeightPreset(preset.kg, preset.g)}
                         className={`qty-preset-btn ${isSelected ? 'active' : ''}`}
                         style={isOverStock ? { opacity: 0.45 } : undefined}
-                        title={isOverStock ? `Store එකේ ඇත්තේ උපරිම ${availableStock} ${product.unit || 'kg'} පමණි` : undefined}
+                        title={isOverStock ? `Only ${availableStock} ${product.unit || 'kg'} available in store` : undefined}
                       >
                         {preset.label}
                       </button>
@@ -1079,7 +1080,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
                         onClick={() => handleSetPricePreset(presetVal)}
                         className={`qty-preset-btn ${isSelected ? 'active' : ''}`}
                         style={isOverStock ? { opacity: 0.45 } : undefined}
-                        title={isOverStock ? `Store එකේ ඇති තොගයට උපරිම මුදල Rs. ${maxAllowedPrice}` : undefined}
+                        title={isOverStock ? `Maximum amount for available stock is Rs. ${maxAllowedPrice}` : undefined}
                       >
                         Rs. {presetVal}
                       </button>
@@ -1109,7 +1110,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
                       }}
                       className={`qty-preset-btn ${isSelected ? 'active' : ''}`}
                       style={isOverStock ? { opacity: 0.45 } : undefined}
-                      title={isOverStock ? `Store එකේ ඇත්තේ උපරිම ${availableStock} ${product.unit || 'pcs'} පමණි` : undefined}
+                      title={isOverStock ? `Only ${availableStock} ${product.unit || 'pcs'} available in store` : undefined}
                     >
                       {num} {product.unit || ''}
                     </button>
@@ -1199,7 +1200,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <AlertTriangle size={18} color="#dc2626" />
                 <span>
-                  Store එකේ ඇත්තේ <strong>{availableStock} {product.unit || 'pcs'}</strong> පමණි! ({normalizedQty} {product.unit || 'pcs'} ඇතුලත් කළ නොහැක)
+                  Only <strong>{availableStock} {product.unit || 'pcs'}</strong> available in store! (Cannot enter {normalizedQty} {product.unit || 'pcs'})
                 </span>
               </div>
               {availableStock > 0 && (
@@ -1225,7 +1226,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
                     whiteSpace: 'nowrap'
                   }}
                 >
-                  උපරිම ප්‍රමාණය ({availableStock}) යොදන්න
+                  Set to max available ({availableStock})
                 </button>
               )}
             </div>
@@ -1289,7 +1290,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
               <Check size={20} strokeWidth={3} />
               <span>
                 {isExceedingStock
-                  ? `Store තොගය ඉක්මවා ඇත (Max: ${availableStock})`
+                  ? `Stock Exceeded (Max: ${availableStock})`
                   : currentCartQuantity > 0
                   ? 'Update Item (Enter)'
                   : 'Add to Cart (Enter)'}

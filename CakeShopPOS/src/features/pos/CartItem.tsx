@@ -113,7 +113,7 @@ export const CartItem: React.FC<CartItemProps> = ({ item, onUpdateQuantity, onRe
                 }}
               >
                 {isExceedingStock
-                  ? `Store එකේ ඇත්තේ ${availableStock} ${item.unit || 'pcs'} පමණි!`
+                  ? `Only ${availableStock} ${item.unit || 'pcs'} available in store!`
                   : `Store: ${availableStock} ${item.unit || 'pcs'}`}
               </span>
             )}

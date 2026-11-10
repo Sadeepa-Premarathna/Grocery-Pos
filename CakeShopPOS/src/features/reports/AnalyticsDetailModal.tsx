@@ -323,7 +323,7 @@ export const AnalyticsDetailModal: React.FC<AnalyticsDetailModalProps> = ({
   const modalConfig = {
     revenue: {
       title: 'Daily Sales & Income Breakdown',
-      sinhalaTitle: 'දෛනික ආදායම් හා විකුණුම් විස්තරය',
+      sinhalaTitle: 'Detailed breakdown of sales and daily revenue',
       icon: <DollarSign size={20} color="#16a34a" />,
       color: '#15803d',
       bgColor: '#f0fdf4',
@@ -334,7 +334,7 @@ export const AnalyticsDetailModal: React.FC<AnalyticsDetailModalProps> = ({
     },
     expenses: {
       title: 'Daily Operating Expenses Audit',
-      sinhalaTitle: 'දෛනික මෙහෙයුම් වියදම් විගණනය',
+      sinhalaTitle: 'Audit of operating expenditures and store expenses',
       icon: <TrendingDown size={20} color="#dc2626" />,
       color: '#dc2626',
       bgColor: '#fef2f2',
@@ -345,7 +345,7 @@ export const AnalyticsDetailModal: React.FC<AnalyticsDetailModalProps> = ({
     },
     profit: {
       title: 'Executive Profit & Loss (P&L) Statement',
-      sinhalaTitle: 'විධායක ලාභ-අලාභ (P&L) වාර්තාව',
+      sinhalaTitle: 'Comprehensive statement of revenues, costs and net margins',
       icon: <TrendingUp size={20} color="#059669" />,
       color: '#059669',
       bgColor: '#ecfdf5',
@@ -356,7 +356,7 @@ export const AnalyticsDetailModal: React.FC<AnalyticsDetailModalProps> = ({
     },
     inventory: {
       title: 'Inventory Capital & Low Stock Audit',
-      sinhalaTitle: 'තොග වටිනාකම හා අඩු තොග විගණනය',
+      sinhalaTitle: 'Audit of locked inventory capital and low stock items',
       icon: <Package size={20} color="#0f172a" />,
       color: '#0f172a',
       bgColor: '#f8fafc',
@@ -367,7 +367,7 @@ export const AnalyticsDetailModal: React.FC<AnalyticsDetailModalProps> = ({
     },
     orders: {
       title: 'Customer Bills & Order Volume Log',
-      sinhalaTitle: 'මුළු බිල්පත් හා පාරිභෝගික වාර්තාව',
+      sinhalaTitle: 'Complete log of customer bills and transaction volume',
       icon: <Receipt size={20} color="#0f172a" />,
       color: '#0f172a',
       bgColor: '#f8fafc',
@@ -378,7 +378,7 @@ export const AnalyticsDetailModal: React.FC<AnalyticsDetailModalProps> = ({
     },
     cash: {
       title: 'Counter Cash Reconciliation & Drawer Audit',
-      sinhalaTitle: 'මුදල් ලාච්චුවේ ශේෂය හා ගිණුම් විගණනය',
+      sinhalaTitle: 'Register cash balance and drawer reconciliation',
       icon: <Wallet size={20} color="#d97706" />,
       color: '#d97706',
       bgColor: '#fffbeb',
@@ -572,7 +572,7 @@ export const AnalyticsDetailModal: React.FC<AnalyticsDetailModalProps> = ({
               {/* Payment Methods Distribution */}
               <div style={{ background: 'var(--surface, #ffffff)', border: '1px solid var(--border, #e2e8f0)', borderRadius: 12, padding: 18 }}>
                 <h4 style={{ fontSize: 14, fontWeight: 800, margin: '0 0 12px', color: 'var(--text-primary, #0f172a)' }}>
-                  Payment Method Distribution (ගෙවීම් ක්‍රම)
+                  Payment Method Distribution
                 </h4>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
                   {paymentBreakdown.map((pm: any, idx: number) => (
@@ -703,7 +703,7 @@ export const AnalyticsDetailModal: React.FC<AnalyticsDetailModalProps> = ({
               {expenseCategories.length > 0 && (
                 <div style={{ background: 'var(--surface, #ffffff)', border: '1px solid var(--border, #e2e8f0)', borderRadius: 12, padding: 18 }}>
                   <h4 style={{ fontSize: 14, fontWeight: 800, margin: '0 0 12px', color: 'var(--text-primary, #0f172a)' }}>
-                    Expense Categories Breakdown (වියදම් වර්ගීකරණය)
+                    Expense Categories Breakdown
                   </h4>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
                     {expenseCategories.map((c: any, idx: number) => {
@@ -821,7 +821,7 @@ export const AnalyticsDetailModal: React.FC<AnalyticsDetailModalProps> = ({
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span style={{ width: 22, height: 22, borderRadius: 99, background: '#16a34a', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800 }}>1</span>
                       <div>
-                        <div style={{ fontSize: 13, fontWeight: 800, color: '#166534' }}>Gross Sales Revenue (මුළු විකුණුම් ආදායම)</div>
+                        <div style={{ fontSize: 13, fontWeight: 800, color: '#166534' }}>Gross Sales Revenue</div>
                         <div style={{ fontSize: 11, color: '#15803d' }}>Total customer billings across all categories</div>
                       </div>
                     </div>
@@ -833,7 +833,7 @@ export const AnalyticsDetailModal: React.FC<AnalyticsDetailModalProps> = ({
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span style={{ width: 22, height: 22, borderRadius: 99, background: '#6366f1', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800 }}>2</span>
                       <div>
-                        <div style={{ fontSize: 13, fontWeight: 800, color: '#3730a3' }}>(-) Cost of Goods Sold (COGS - භාණ්ඩ පිරිවැය)</div>
+                        <div style={{ fontSize: 13, fontWeight: 800, color: '#3730a3' }}>(-) Cost of Goods Sold (COGS)</div>
                         <div style={{ fontSize: 11, color: '#4338ca' }}>Direct ingredient and recipe wholesale production cost</div>
                       </div>
                     </div>
@@ -845,7 +845,7 @@ export const AnalyticsDetailModal: React.FC<AnalyticsDetailModalProps> = ({
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span style={{ width: 22, height: 22, borderRadius: 99, background: '#0891b2', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800 }}>3</span>
                       <div>
-                        <div style={{ fontSize: 13, fontWeight: 800, color: '#155e75' }}>(=) Gross Profit (දළ ලාභය)</div>
+                        <div style={{ fontSize: 13, fontWeight: 800, color: '#155e75' }}>(=) Gross Profit</div>
                         <div style={{ fontSize: 11, color: '#0e7490' }}>Gross Margin: {owner.grossProfitMargin || analytics.summary.profit_margin_pct || 0}%</div>
                       </div>
                     </div>
@@ -857,7 +857,7 @@ export const AnalyticsDetailModal: React.FC<AnalyticsDetailModalProps> = ({
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span style={{ width: 22, height: 22, borderRadius: 99, background: '#ea580c', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800 }}>4</span>
                       <div>
-                        <div style={{ fontSize: 13, fontWeight: 800, color: '#9a3412' }}>(-) Operating Expenses (මෙහෙයුම් වියදම්)</div>
+                        <div style={{ fontSize: 13, fontWeight: 800, color: '#9a3412' }}>(-) Operating Expenses</div>
                         <div style={{ fontSize: 11, color: '#c2410c' }}>Rent, utilities, wages, maintenance, transport, etc.</div>
                       </div>
                     </div>
@@ -880,7 +880,7 @@ export const AnalyticsDetailModal: React.FC<AnalyticsDetailModalProps> = ({
                       <span style={{ width: 26, height: 26, borderRadius: 99, background: (owner.netProfit || 0) >= 0 ? '#16a34a' : '#dc2626', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 900 }}>5</span>
                       <div>
                         <div style={{ fontSize: 15, fontWeight: 900, color: (owner.netProfit || 0) >= 0 ? '#166534' : '#991b1b' }}>
-                          (=) NET BOTTOM LINE PROFIT (හිමිකරුගේ ශුද්ධ ලාභය)
+                          (=) NET BOTTOM LINE PROFIT
                         </div>
                         <div style={{ fontSize: 12, fontWeight: 700, color: (owner.netProfit || 0) >= 0 ? '#15803d' : '#b91c1c' }}>
                           Net Take-Home Margin: {owner.netProfitMargin || 0}% of sales
@@ -1006,7 +1006,7 @@ export const AnalyticsDetailModal: React.FC<AnalyticsDetailModalProps> = ({
               {/* Spoilage / Damage Loss Table */}
               <div style={{ background: 'var(--surface, #ffffff)', border: '1px solid var(--border, #e2e8f0)', borderRadius: 12, padding: 18 }}>
                 <h4 style={{ fontSize: 14, fontWeight: 800, margin: '0 0 12px', color: '#dc2626' }}>
-                  Spoilage, Expiry &amp; Damage Loss Incidents (අපතේ යාම් / හානි වූ තොග)
+                  Spoilage, Expiry &amp; Damage Loss Incidents
                 </h4>
                 {damageLossList.length > 0 ? (
                   <div style={{ overflowX: 'auto', maxHeight: 220 }}>

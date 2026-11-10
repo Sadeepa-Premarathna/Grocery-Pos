@@ -16,6 +16,20 @@ export interface ElectronAPI {
   createSupplier: (data: any) => Promise<any>
   updateSupplier: (id: string, data: any) => Promise<any>
   deleteSupplier: (id: string) => Promise<boolean>
+  getSupplierPayments: (params?: any) => Promise<any[]>
+  createSupplierPayment: (data: any) => Promise<any>
+  deleteSupplierPayment: (id: string) => Promise<boolean>
+
+  // Customer Credit & Debt Management
+  getCustomers: (shopId?: string) => Promise<any[]>
+  getCustomerById: (id: string) => Promise<any | null>
+  createCustomer: (data: any) => Promise<any>
+  updateCustomer: (id: string, data: any) => Promise<any>
+  deleteCustomer: (id: string) => Promise<boolean>
+  getCustomerPayments: (params?: any) => Promise<any[]>
+  createCustomerPayment: (data: any) => Promise<any>
+  deleteCustomerPayment: (id: string) => Promise<boolean>
+  getCustomerCreditOrders: (params?: any) => Promise<any[]>
 
   // Stock Movement & Purchases
   getStockPurchases: (params?: any) => Promise<any[]>
@@ -88,6 +102,20 @@ const electronAPI: ElectronAPI = {
   createSupplier: (data) => ipcRenderer.invoke('db:create-supplier', data),
   updateSupplier: (id, data) => ipcRenderer.invoke('db:update-supplier', { id, data }),
   deleteSupplier: (id) => ipcRenderer.invoke('db:delete-supplier', id),
+  getSupplierPayments: (params) => ipcRenderer.invoke('db:get-supplier-payments', params),
+  createSupplierPayment: (data) => ipcRenderer.invoke('db:create-supplier-payment', data),
+  deleteSupplierPayment: (id) => ipcRenderer.invoke('db:delete-supplier-payment', id),
+
+  // Customer Credit & Debt
+  getCustomers: (shopId) => ipcRenderer.invoke('db:get-customers', shopId),
+  getCustomerById: (id) => ipcRenderer.invoke('db:get-customer-by-id', id),
+  createCustomer: (data) => ipcRenderer.invoke('db:create-customer', data),
+  updateCustomer: (id, data) => ipcRenderer.invoke('db:update-customer', { id, data }),
+  deleteCustomer: (id) => ipcRenderer.invoke('db:delete-customer', id),
+  getCustomerPayments: (params) => ipcRenderer.invoke('db:get-customer-payments', params),
+  createCustomerPayment: (data) => ipcRenderer.invoke('db:create-customer-payment', data),
+  deleteCustomerPayment: (id) => ipcRenderer.invoke('db:delete-customer-payment', id),
+  getCustomerCreditOrders: (params) => ipcRenderer.invoke('db:get-customer-credit-orders', params),
 
   // Stock Movements & Purchases
   getStockPurchases: (params) => ipcRenderer.invoke('db:get-stock-purchases', params),

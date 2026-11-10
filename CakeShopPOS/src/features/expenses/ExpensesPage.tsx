@@ -500,15 +500,12 @@ export const ExpensesPage: React.FC = () => {
 
   const renderFormFields = (_isEdit: boolean = false) => (
     <>
-      <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 12, marginBottom: 12 }}>
         <Form.Item
           name="category"
-          label={
-            <span style={{ fontWeight: 700, fontSize: 13, color: '#334155' }}>
-              Expense Category
-            </span>
-          }
+          label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#334155' }}>Expense Category</span>}
           rules={[{ required: true, message: 'Please select a category' }]}
+          style={{ marginBottom: 0 }}
         >
           <Select size="large" style={{ borderRadius: 8 }}>
             {EXPENSE_CATEGORIES.map((c) => (
@@ -521,12 +518,9 @@ export const ExpensesPage: React.FC = () => {
 
         <Form.Item
           name="expenseDate"
-          label={
-            <span style={{ fontWeight: 700, fontSize: 13, color: '#334155' }}>
-              Expense Date
-            </span>
-          }
+          label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#334155' }}>Expense Date</span>}
           rules={[{ required: true, message: 'Select date' }]}
+          style={{ marginBottom: 0 }}
         >
           <DatePicker
             size="large"
@@ -539,12 +533,9 @@ export const ExpensesPage: React.FC = () => {
 
       <Form.Item
         name="description"
-        label={
-          <span style={{ fontWeight: 700, fontSize: 13, color: '#334155' }}>
-            Description & Purpose
-          </span>
-        }
+        label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#334155' }}>Description & Purpose</span>}
         rules={[{ required: true, message: 'Please enter a description' }]}
+        style={{ marginBottom: 12 }}
       >
         <Input
           placeholder="e.g. 5kg Anchor Butter from wholesaler / Litro Gas 12.5kg"
@@ -553,17 +544,12 @@ export const ExpensesPage: React.FC = () => {
         />
       </Form.Item>
 
-
-
       <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 12 }}>
         <Form.Item
           name="amount"
-          label={
-            <span style={{ fontWeight: 700, fontSize: 13, color: '#334155' }}>
-              Amount (LKR)
-            </span>
-          }
+          label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#334155' }}>Amount (LKR)</span>}
           rules={[{ required: true, message: 'Enter expense amount' }]}
+          style={{ marginBottom: 0 }}
         >
           <InputNumber
             min={1}
@@ -572,8 +558,8 @@ export const ExpensesPage: React.FC = () => {
             style={{
               width: '100%',
               borderRadius: 8,
-              fontWeight: 800,
-              fontSize: 16,
+              fontWeight: 700,
+              fontSize: 15,
               color: '#dc2626'
             }}
             formatter={(v) => `Rs. ${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
@@ -583,18 +569,12 @@ export const ExpensesPage: React.FC = () => {
 
         <Form.Item
           name="addedBy"
-          label={
-            <span style={{ fontWeight: 700, fontSize: 13, color: '#334155' }}>
-              Recorded By (Staff)
-            </span>
-          }
+          label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#334155' }}>Recorded By</span>}
+          style={{ marginBottom: 0 }}
         >
-          <Input placeholder="Cashier Name" size="large" style={{ borderRadius: 8 }} />
+          <Input placeholder="Staff / Cashier Name" size="large" style={{ borderRadius: 8 }} />
         </Form.Item>
       </div>
-
-
-
     </>
   )
 

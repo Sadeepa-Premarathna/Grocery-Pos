@@ -540,21 +540,22 @@ export const OrdersPage: React.FC = () => {
       render: (payments) => {
         const method = (payments?.[0]?.method || 'CASH').toUpperCase()
         const isCash = method === 'CASH'
+        const isCredit = method === 'CREDIT'
         return (
           <Tag
-            color={isCash ? 'success' : 'processing'}
+            color={isCash ? 'success' : isCredit ? 'error' : 'processing'}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               gap: 4,
               borderRadius: 6,
-              fontWeight: 600,
+              fontWeight: 700,
               fontSize: 11,
               padding: '2px 8px'
             }}
           >
             {isCash ? <Banknote size={13} /> : <CreditCard size={13} />}
-            {method}
+            {isCredit ? 'CREDIT' : method}
           </Tag>
         )
       }
@@ -977,7 +978,8 @@ export const OrdersPage: React.FC = () => {
             options={[
               { value: 'all', label: 'All Payments' },
               { value: 'cash', label: 'Cash Only' },
-              { value: 'card', label: 'Card Only' }
+              { value: 'card', label: 'Card Only' },
+              { value: 'credit', label: 'Credit' }
             ]}
           />
 

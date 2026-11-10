@@ -17,7 +17,9 @@ import {
   RotateCcw,
   Layers,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Scan,
+  FileSpreadsheet
 } from 'lucide-react'
 import { Modal, Form, Select, InputNumber, Input, Segmented, Switch, message } from 'antd'
 import { Product, Category, normalizeProduct, normalizeCategory } from '../../types/product'
@@ -29,12 +31,14 @@ import { RefreshButton } from '../../components/RefreshButton'
 import { InventoryFilters } from './InventoryFilters'
 import { StockPurchasesLedger } from './StockPurchasesLedger'
 import { AddSupplierModal } from './AddSupplierModal'
+import { SupplierGRNModal } from './SupplierGRNModal'
 import { useAppStore } from '../../store/appStore'
 import { useStockAlertStore } from '../../store/stockAlertStore'
 import { formatCurrency, formatStockQty } from '../../lib/formatters'
 import { generateCategoryItemCode } from '../../lib/skuGenerator'
 import { getAutoMatchedProductImage, getProductImageSrc } from '../../lib/imageHelper'
 import { ProductImagePicker } from '../products/ProductImagePicker'
+import { useBarcodeScanner, playScanBeep } from '../../hooks/useBarcodeScanner'
 
 export const InventoryPage: React.FC = () => {
   const currentShop = useAppStore((state) => state.currentShop)
@@ -48,6 +52,7 @@ export const InventoryPage: React.FC = () => {
   const [sortBy, setSortBy] = useState<'name_asc' | 'name_desc' | 'stock_asc' | 'stock_desc' | 'price_desc' | 'price_asc'>('stock_asc')
 
   const [isModalOpen, setIsModalOpen] = useState(false)
+  const [isGRNModalOpen, setIsGRNModalOpen] = useState(false)
   const [entryMode, setEntryMode] = useState<'EXISTING' | 'NEW'>('EXISTING')
   const [movementWeightMode, setMovementWeightMode] = useState<'kg' | 'g'>('kg')
   const [newProductWeightMode, setNewProductWeightMode] = useState<'kg' | 'g'>('kg')
@@ -197,6 +202,63 @@ export const InventoryPage: React.FC = () => {
       }
     }
   }
+
+  // Listen for hardware barcode scans on Inventory Page (for Stock In or New Product registration)
+  useBarcodeScanner(
+    (rawBarcode) => {
+      const scannedCode = rawBarcode.trim()
+      if (!scannedCode || isGRNModalOpen) return
+      const lower = scannedCode.toLowerCase()
+      const matched = products.find(
+        (p) =>
+          p.is_active !== false &&
+          ((p.barcode && p.barcode.trim().toLowerCase() === lower) ||
+            (p.item_code && p.item_code.trim().toLowerCase() === lower))
+      )
+
+      playScanBeep('success')
+      if (isModalOpen) {
+        if (entryMode === 'NEW') {
+          form.setFieldsValue({ new_barcode: scannedCode })
+          message.success(`✓ Scanned Barcode: ${scannedCode}`)
+        } else if (matched) {
+          form.setFieldsValue({ product_id: matched.id })
+          handleProductSelectInMovementModal(matched.id)
+          message.success(`✓ Selected "${matched.name}" (${scannedCode})`)
+        } else {
+          setEntryMode('NEW')
+          form.setFieldsValue({
+            new_barcode: scannedCode,
+            new_category_id: categories[0]?.id,
+            new_unit: 'pcs',
+            new_quantity: 10
+          })
+          message.info(`New barcode detected (${scannedCode})! Enter new product details.`)
+        }
+        return
+      }
+
+      // Modal is closed
+      if (matched) {
+        handleOpenMovementModal(matched)
+        message.success(`✓ "${matched.name}" (${scannedCode}) selected — enter stock quantity!`)
+      } else {
+        form.resetFields()
+        setModalStep(0)
+        setEntryMode('NEW')
+        setNewProductEntryMode('weight')
+        form.setFieldsValue({
+          new_barcode: scannedCode,
+          new_category_id: categories[0]?.id,
+          new_unit: 'pcs',
+          new_quantity: 10
+        })
+        setIsModalOpen(true)
+        message.success(`✓ New barcode "${scannedCode}" scanned! Enter product and initial stock.`)
+      }
+    },
+    { captureInInputs: true, minLength: 3 }
+  )
 
   const handleMoneyAmountChange = (val: number | null, overrideBasis?: 'selling' | 'cost') => {
     const amount = Number(val) || 0
@@ -706,14 +768,15 @@ export const InventoryPage: React.FC = () => {
 
           <RefreshButton onClick={loadData} isLoading={isLoading} />
 
+          {/* Primary Action: Supplier Bill Inward / Multi-item GRN */}
           <button
-            onClick={() => handleOpenMovementModal()}
+            onClick={() => setIsGRNModalOpen(true)}
             style={{
               height: 38,
-              padding: '0 18px',
+              padding: '0 16px',
               borderRadius: 10,
               fontSize: 13,
-              fontWeight: 700,
+              fontWeight: 800,
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -722,7 +785,7 @@ export const InventoryPage: React.FC = () => {
               background: 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)',
               color: '#ffffff',
               cursor: 'pointer',
-              boxShadow: '0 2px 8px rgba(22, 163, 74, 0.3)',
+              boxShadow: '0 2px 8px rgba(22, 163, 74, 0.35)',
               transition: 'all 0.15s ease',
               whiteSpace: 'nowrap',
               flexShrink: 0
@@ -730,16 +793,50 @@ export const InventoryPage: React.FC = () => {
             onMouseEnter={(e) => {
               e.currentTarget.style.opacity = '0.92'
               e.currentTarget.style.transform = 'translateY(-1px)'
-              e.currentTarget.style.boxShadow = '0 4px 12px rgba(22, 163, 74, 0.4)'
+              e.currentTarget.style.boxShadow = '0 4px 12px rgba(22, 163, 74, 0.45)'
             }}
             onMouseLeave={(e) => {
               e.currentTarget.style.opacity = '1'
               e.currentTarget.style.transform = 'none'
-              e.currentTarget.style.boxShadow = '0 2px 8px rgba(22, 163, 74, 0.3)'
+              e.currentTarget.style.boxShadow = '0 2px 8px rgba(22, 163, 74, 0.35)'
             }}
           >
-            <PlusCircle size={16} style={{ flexShrink: 0 }} />
-            <span style={{ whiteSpace: 'nowrap' }}>Record Stock Movement</span>
+            <FileSpreadsheet size={16} style={{ flexShrink: 0 }} />
+            <span style={{ whiteSpace: 'nowrap' }}>+ Supplier Bill Inward (GRN)</span>
+          </button>
+
+          {/* Secondary Action: Single Item Adjustment */}
+          <button
+            onClick={() => handleOpenMovementModal()}
+            style={{
+              height: 38,
+              padding: '0 14px',
+              borderRadius: 10,
+              fontSize: 12.5,
+              fontWeight: 600,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
+              border: '1.5px solid #cbd5e1',
+              background: '#ffffff',
+              color: '#334155',
+              cursor: 'pointer',
+              transition: 'all 0.15s ease',
+              whiteSpace: 'nowrap',
+              flexShrink: 0
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.borderColor = '#94a3b8'
+              e.currentTarget.style.background = '#f8fafc'
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.borderColor = '#cbd5e1'
+              e.currentTarget.style.background = '#ffffff'
+            }}
+          >
+            <Layers size={15} style={{ flexShrink: 0, color: '#64748b' }} />
+            <span style={{ whiteSpace: 'nowrap' }}>Single Item Adjustment</span>
           </button>
         </div>
       </div>
@@ -750,6 +847,7 @@ export const InventoryPage: React.FC = () => {
           suppliers={suppliers}
           isLoading={isLoading}
           onRefresh={loadData}
+          onOpenGRN={() => setIsGRNModalOpen(true)}
         />
       ) : (
         <>
@@ -2199,11 +2297,11 @@ export const InventoryPage: React.FC = () => {
                                 Quick Cash Presets
                               </div>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                {[500, 1000, 1500, 2000, 2500, 5000, 7500, 10000, 15000, 20000].map((amt) => (
+                                {[1000, 2500, 5000, 10000, 20000].map((amt) => (
                                   <span
                                     key={amt}
                                     className="form-quick-chip"
-                                    style={{ background: '#f0fdf4', borderColor: '#bbf7d0', color: '#15803d', fontWeight: 700, padding: '3px 8px' }}
+                                    style={{ background: '#f0fdf4', borderColor: '#bbf7d0', color: '#15803d', fontWeight: 600, padding: '3px 8px' }}
                                     onClick={() => {
                                       form.setFieldsValue({ stock_value: amt })
                                       handleMoneyAmountChange(amt)
@@ -2377,11 +2475,8 @@ export const InventoryPage: React.FC = () => {
                                     { label: '250g', kg: 0, g: 250 },
                                     { label: '500g', kg: 0, g: 500 },
                                     { label: '1 kg', kg: 1, g: 0 },
-                                    { label: '1.5 kg', kg: 1, g: 500 },
                                     { label: '2 kg', kg: 2, g: 0 },
-                                    { label: '5 kg', kg: 5, g: 0 },
-                                    { label: '10 kg', kg: 10, g: 0 },
-                                    { label: '25 kg', kg: 25, g: 0 }
+                                    { label: '5 kg', kg: 5, g: 0 }
                                   ].map((p) => (
                                     <span
                                       key={p.label}
@@ -2399,7 +2494,7 @@ export const InventoryPage: React.FC = () => {
                                     </span>
                                   ))
                                 ) : (
-                                  [1, 5, 10, 20, 50, 100].map((q) => (
+                                  [5, 10, 25, 50, 100].map((q) => (
                                     <span
                                       key={q}
                                       className="form-quick-chip"
@@ -2596,9 +2691,18 @@ export const InventoryPage: React.FC = () => {
                       style={{ marginBottom: 0 }}
                     >
                       <Input
-                        placeholder="e.g. CK-001, PS-005..."
+                        data-barcode-input="true"
+                        placeholder="Scan barcode or type e.g. CK-001..."
                         size="large"
                         style={{ borderRadius: 8, fontFamily: 'monospace', fontWeight: 700 }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            playScanBeep('success')
+                            message.success('Barcode captured!')
+                          }
+                        }}
                       />
                     </Form.Item>
 
@@ -2903,11 +3007,11 @@ export const InventoryPage: React.FC = () => {
                                   Quick Amounts
                                 </div>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                  {[1000, 2000, 2500, 5000, 7500, 10000, 20000].map((amt) => (
+                                  {[1000, 2500, 5000, 10000, 20000].map((amt) => (
                                     <span
                                       key={amt}
                                       className="form-quick-chip"
-                                      style={{ background: '#f0fdf4', borderColor: '#bbf7d0', color: '#15803d', fontWeight: 700, padding: '3px 8px' }}
+                                      style={{ background: '#f0fdf4', borderColor: '#bbf7d0', color: '#15803d', fontWeight: 600, padding: '3px 8px' }}
                                       onClick={() => {
                                         form.setFieldsValue({ new_stock_value: amt })
                                         handleNewProductMoneyAmountChange(amt)
@@ -3006,11 +3110,8 @@ export const InventoryPage: React.FC = () => {
                                         { label: '250g', kg: 0, g: 250 },
                                         { label: '500g', kg: 0, g: 500 },
                                         { label: '1 kg', kg: 1, g: 0 },
-                                        { label: '1.5 kg', kg: 1, g: 500 },
                                         { label: '2 kg', kg: 2, g: 0 },
-                                        { label: '5 kg', kg: 5, g: 0 },
-                                        { label: '10 kg', kg: 10, g: 0 },
-                                        { label: '25 kg', kg: 25, g: 0 }
+                                        { label: '5 kg', kg: 5, g: 0 }
                                       ].map((p) => (
                                         <span
                                           key={p.label}
@@ -3069,7 +3170,7 @@ export const InventoryPage: React.FC = () => {
                                       Presets
                                     </div>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                      {[5, 10, 20, 50, 100].map((q) => (
+                                      {[5, 10, 25, 50, 100].map((q) => (
                                         <span
                                           key={q}
                                           className="form-quick-chip"
@@ -3470,6 +3571,23 @@ export const InventoryPage: React.FC = () => {
           </div>
         </Form>
       </Modal>
+
+      {/* Multi-Item Supplier Bill Inward (GRN) Modal */}
+      <SupplierGRNModal
+        open={isGRNModalOpen}
+        onClose={() => setIsGRNModalOpen(false)}
+        suppliers={suppliers}
+        products={products}
+        categories={categories}
+        currentShop={currentShop}
+        currentUser={currentUser}
+        onSuccess={async () => {
+          await loadData()
+          if (currentShop?.id) {
+            useStockAlertStore.getState().fetchStockAlerts(currentShop.id, false)
+          }
+        }}
+      />
 
       {/* Add Supplier Modal */}
       <AddSupplierModal

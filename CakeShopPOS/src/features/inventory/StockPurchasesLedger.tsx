@@ -6,7 +6,8 @@ import {
   Download,
   Banknote,
   Receipt,
-  RefreshCw
+  RefreshCw,
+  PlusCircle
 } from 'lucide-react'
 import { Select, Input, DatePicker, message } from 'antd'
 import { StockPurchaseRecord } from '../../api/inventoryApi'
@@ -22,13 +23,15 @@ interface StockPurchasesLedgerProps {
   suppliers: SupplierDto[]
   isLoading: boolean
   onRefresh: () => void
+  onOpenGRN?: () => void
 }
 
 export const StockPurchasesLedger: React.FC<StockPurchasesLedgerProps> = ({
   purchases,
   suppliers,
   isLoading,
-  onRefresh
+  onRefresh,
+  onOpenGRN
 }) => {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedSupplier, setSelectedSupplier] = useState<string>('all')
@@ -449,6 +452,38 @@ export const StockPurchasesLedger: React.FC<StockPurchasesLedgerProps> = ({
             <Download size={14} />
             <span>Export CSV</span>
           </button>
+
+          {onOpenGRN && (
+            <button
+              onClick={onOpenGRN}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                background: 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)',
+                border: 'none',
+                borderRadius: 8,
+                padding: '7px 14px',
+                fontSize: 12.5,
+                fontWeight: 700,
+                color: '#ffffff',
+                cursor: 'pointer',
+                boxShadow: '0 2px 6px rgba(22, 163, 74, 0.25)',
+                transition: 'all 0.15s ease'
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.opacity = '0.92'
+                e.currentTarget.style.transform = 'translateY(-1px)'
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.opacity = '1'
+                e.currentTarget.style.transform = 'none'
+              }}
+            >
+              <PlusCircle size={14} />
+              <span>+ Receive Supplier Bill (GRN)</span>
+            </button>
+          )}
         </div>
       </div>
 

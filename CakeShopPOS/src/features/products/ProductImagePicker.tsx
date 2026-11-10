@@ -200,7 +200,7 @@ export const ProductImagePicker: React.FC<ProductImagePickerProps> = ({
           </div>
           <div>
             <span style={{ fontSize: 13, fontWeight: 700, color: '#1e293b' }}>
-              Product Image (භාණ්ඩයේ ඡායාරූපය)
+              Product Image
             </span>
           </div>
         </div>
@@ -538,9 +538,9 @@ export const ProductImagePicker: React.FC<ProductImagePickerProps> = ({
                       height: 32,
                       padding: '0 12px',
                       borderRadius: 6,
-                      border: '1px solid #cbd5e1',
-                      background: 'linear-gradient(135deg, #1e293b, #0f172a)',
-                      color: '#ffffff',
+                      border: '1px solid #86efac',
+                      background: '#ffffff',
+                      color: '#15803d',
                       fontSize: 11.5,
                       fontWeight: 700,
                       cursor: 'pointer',

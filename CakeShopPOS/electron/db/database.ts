@@ -52,7 +52,7 @@ export const getDatabase = async (): Promise<POSDatabase> => {
   const dbPath = path.join(projectDbDir, 'cakeshop_local.db')
   console.log(`[Database] Initializing SQLite database (packaged=${isPackaged}) at: ${dbPath}`)
 
-  const MASTER_DB_VERSION = 12 // v12: Custom Cake Advance Orders with pickup dates and advance tracking
+  const MASTER_DB_VERSION = 14 // v14: Customer Credit & Debt Accounts management
 
   // Helper: read product count from a DB buffer
   const getProductCount = (buf: Buffer): number => {
@@ -611,6 +611,113 @@ export const getDatabase = async (): Promise<POSDatabase> => {
       console.log('[Migration-12] cake_orders table verified/created.')
     } catch (e) {
       console.warn('[Migration-12] cake_orders table error:', e)
+    }
+
+    // Migration 13: Ensure supplier_payments table exists for tracking payments made to suppliers
+    try {
+      db.run(`
+        CREATE TABLE IF NOT EXISTS supplier_payments (
+          id              TEXT PRIMARY KEY,
+          supplier_id     TEXT NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE,
+          supplier_name   TEXT NOT NULL,
+          amount          REAL NOT NULL,
+          payment_method  TEXT NOT NULL DEFAULT 'CASH',
+          payment_date    TEXT NOT NULL,
+          reference_no    TEXT,
+          notes           TEXT,
+          paid_by         TEXT,
+          shop_id         TEXT DEFAULT 'b0000000-0000-0000-0000-000000000001',
+          created_at      TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+          sync_status     TEXT DEFAULT 'pending'
+        );
+        CREATE INDEX IF NOT EXISTS idx_supplier_payments_supplier ON supplier_payments(supplier_id);
+        CREATE INDEX IF NOT EXISTS idx_supplier_payments_date ON supplier_payments(payment_date);
+        CREATE INDEX IF NOT EXISTS idx_supplier_payments_shop ON supplier_payments(shop_id);
+      `)
+      console.log('[Migration-13] supplier_payments table verified/created.')
+    } catch (e) {
+      console.warn('[Migration-13] supplier_payments table error:', e)
+    }
+
+    // Migration 14: Customer Credit & Debt Accounts (customers, customer_payments, orders credit fields)
+    try {
+      db.run(`
+        CREATE TABLE IF NOT EXISTS customers (
+          id             TEXT PRIMARY KEY,
+          name           TEXT NOT NULL,
+          phone          TEXT,
+          address        TEXT,
+          email          TEXT,
+          credit_limit   REAL DEFAULT 0,
+          notes          TEXT,
+          is_active      INTEGER DEFAULT 1,
+          shop_id        TEXT DEFAULT 'b0000000-0000-0000-0000-000000000001',
+          created_at     TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+          sync_status    TEXT DEFAULT 'pending'
+        );
+        CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone);
+        CREATE INDEX IF NOT EXISTS idx_customers_name ON customers(name);
+        CREATE INDEX IF NOT EXISTS idx_customers_shop ON customers(shop_id);
+
+        CREATE TABLE IF NOT EXISTS customer_payments (
+          id             TEXT PRIMARY KEY,
+          customer_id    TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+          customer_name  TEXT NOT NULL,
+          amount         REAL NOT NULL,
+          payment_method TEXT NOT NULL DEFAULT 'CASH',
+          payment_date   TEXT NOT NULL,
+          reference_no   TEXT,
+          notes          TEXT,
+          received_by    TEXT,
+          order_id       TEXT,
+          shop_id        TEXT DEFAULT 'b0000000-0000-0000-0000-000000000001',
+          created_at     TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+          sync_status    TEXT DEFAULT 'pending'
+        );
+        CREATE INDEX IF NOT EXISTS idx_customer_payments_customer ON customer_payments(customer_id);
+        CREATE INDEX IF NOT EXISTS idx_customer_payments_date ON customer_payments(payment_date);
+        CREATE INDEX IF NOT EXISTS idx_customer_payments_shop ON customer_payments(shop_id);
+      `)
+
+      // Add columns to orders table
+      const orderCreditCols = [
+        'customer_id TEXT',
+        'customer_name TEXT',
+        'customer_phone TEXT',
+        'is_credit INTEGER DEFAULT 0',
+        'credit_amount REAL DEFAULT 0'
+      ]
+      for (const col of orderCreditCols) {
+        try {
+          db.run(`ALTER TABLE orders ADD COLUMN ${col};`)
+        } catch (_) { /* column already exists */ }
+      }
+
+      // Ensure payments table allows CREDIT method without CHECK constraint failure
+      try {
+        db.run(`
+          CREATE TABLE IF NOT EXISTS payments_v2 (
+            id            TEXT PRIMARY KEY,
+            order_id      TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+            method        TEXT NOT NULL,
+            amount        REAL NOT NULL,
+            cash_given    REAL,
+            change_given  REAL,
+            reference_no  TEXT,
+            created_at    TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+          );
+          INSERT OR IGNORE INTO payments_v2 SELECT id, order_id, method, amount, cash_given, change_given, reference_no, created_at FROM payments;
+          DROP TABLE payments;
+          ALTER TABLE payments_v2 RENAME TO payments;
+          CREATE INDEX IF NOT EXISTS idx_payments_order ON payments(order_id);
+        `)
+      } catch (payMigErr) {
+        console.warn('[Migration-14] payments check constraint relax note:', payMigErr)
+      }
+
+      console.log('[Migration-14] Customer Credit and Debt system tables initialized.')
+    } catch (e) {
+      console.warn('[Migration-14] Customer Credit migration error:', e)
     }
 
     console.log(`[Migration] All migrations applied. DB version set to ${MASTER_DB_VERSION}.`)

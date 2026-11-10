@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import {
   Plus,
   Cake,
@@ -9,7 +9,8 @@ import {
   Barcode,
   Trash2,
   Layers,
-  Sparkles
+  Sparkles,
+  Scan
 } from 'lucide-react'
 import { Modal, Form, Input, InputNumber, Select, Switch, message, Popconfirm } from 'antd'
 import { Product, Category, normalizeProduct, normalizeCategory } from '../../types/product'
@@ -23,6 +24,7 @@ import { RefreshButton } from '../../components/RefreshButton'
 import { ProductCardItem } from './ProductCardItem'
 import { ProductImagePicker } from './ProductImagePicker'
 import { InventoryFilters } from '../inventory/InventoryFilters'
+import { useBarcodeScanner, playScanBeep } from '../../hooks/useBarcodeScanner'
 
 export const ProductsPage: React.FC = () => {
   const currentShop = useAppStore((state) => state.currentShop)
@@ -42,6 +44,10 @@ export const ProductsPage: React.FC = () => {
   // Live margin preview in Modal
   const [modalSellingPrice, setModalSellingPrice] = useState<number>(0)
   const [modalCostPrice, setModalCostPrice] = useState<number>(0)
+  const [barcodeScannedHighlight, setBarcodeScannedHighlight] = useState<boolean>(false)
+  const hasScannedBarcodeRef = useRef<boolean>(false)
+  const nameInputRef = useRef<any>(null)
+  const barcodeInputRef = useRef<any>(null)
 
   const [form] = Form.useForm()
 
@@ -81,7 +87,10 @@ export const ProductsPage: React.FC = () => {
     loadData()
   }, [currentShop?.id])
 
-  const handleOpenModal = (product?: Product) => {
+  const handleOpenModal = (product?: Product, scannedBarcode?: string) => {
+    setBarcodeScannedHighlight(Boolean(scannedBarcode))
+    hasScannedBarcodeRef.current = Boolean(scannedBarcode)
+
     if (product) {
       setEditingProduct(product)
       setModalSellingPrice(product.price || 0)
@@ -91,7 +100,7 @@ export const ProductsPage: React.FC = () => {
       form.setFieldsValue({
         name: product.name,
         category_id: product.category_id,
-        barcode: product.barcode,
+        barcode: scannedBarcode || product.barcode,
         price: product.price,
         cost_price: product.cost_price || 0,
         unit: product.unit || 'pcs',
@@ -107,7 +116,7 @@ export const ProductsPage: React.FC = () => {
       form.resetFields()
 
       const initialCat = categories[0]
-      const autoCode = generateCategoryItemCode(initialCat, products)
+      const autoCode = scannedBarcode || generateCategoryItemCode(initialCat, products)
 
       form.setFieldsValue({
         category_id: initialCat?.id || undefined,
@@ -123,11 +132,68 @@ export const ProductsPage: React.FC = () => {
       })
     }
     setIsModalOpen(true)
+    setTimeout(() => {
+      nameInputRef.current?.focus?.()
+    }, 100)
   }
+
+  // Listen for hardware barcode scanner on Products Page (both when Modal is open or closed)
+  useBarcodeScanner(
+    (rawBarcode) => {
+      const scannedCode = rawBarcode.trim()
+      if (!scannedCode) return
+
+      if (isModalOpen) {
+        playScanBeep('success')
+        hasScannedBarcodeRef.current = true
+        setBarcodeScannedHighlight(true)
+        form.setFieldsValue({ barcode: scannedCode })
+        message.success({
+          content: `✓ Barcode Scanned: ${scannedCode}`,
+          key: 'product-barcode-scan',
+          duration: 2.5
+        })
+        setTimeout(() => {
+          const curName = form.getFieldValue('name')
+          if (!curName || !String(curName).trim()) {
+            nameInputRef.current?.focus?.()
+          }
+        }, 60)
+        return
+      }
+
+      // Modal is closed: check if barcode already exists in catalog
+      const lower = scannedCode.toLowerCase()
+      const existing = products.find(
+        (p) =>
+          p.is_active !== false &&
+          ((p.barcode && p.barcode.trim().toLowerCase() === lower) ||
+            (p.item_code && p.item_code.trim().toLowerCase() === lower))
+      )
+
+      playScanBeep('success')
+      if (existing) {
+        message.info({
+          content: `Barcode "${scannedCode}" already exists for "${existing.name}". Opened for editing.`,
+          key: 'product-barcode-scan',
+          duration: 3
+        })
+        handleOpenModal(existing)
+      } else {
+        message.success({
+          content: `✓ Barcode "${scannedCode}" scanned! Enter product name and price.`,
+          key: 'product-barcode-scan',
+          duration: 3
+        })
+        handleOpenModal(undefined, scannedCode)
+      }
+    },
+    { captureInInputs: true, minLength: 3 }
+  )
 
   const handleCategoryChangeInForm = (categoryId: string) => {
     const selectedCat = categories.find((c) => c.id === categoryId)
-    if (!editingProduct) {
+    if (!editingProduct && !hasScannedBarcodeRef.current) {
       const autoCode = generateCategoryItemCode(selectedCat, products)
       form.setFieldsValue({ barcode: autoCode })
     }
@@ -137,6 +203,8 @@ export const ProductsPage: React.FC = () => {
     const curCatId = form.getFieldValue('category_id') || categories[0]?.id
     const selectedCat = categories.find((c) => c.id === curCatId)
     const code = generateCategoryItemCode(selectedCat, products)
+    hasScannedBarcodeRef.current = false
+    setBarcodeScannedHighlight(false)
     form.setFieldsValue({ barcode: code })
     message.success(`Generated code: ${code}`)
   }
@@ -324,6 +392,27 @@ export const ProductsPage: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0, flexWrap: 'nowrap' }}>
+          <div
+            style={{
+              height: 38,
+              padding: '0 14px',
+              borderRadius: 10,
+              background: '#f0fdf4',
+              border: '1.5px solid #86efac',
+              color: '#15803d',
+              fontSize: 12,
+              fontWeight: 700,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 7
+            }}
+            title="Scan any product barcode with your scanner to automatically open Add / Edit Product"
+          >
+            <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#16a34a' }} />
+            <Scan size={14} />
+            <span>Scan Barcode to Add / Edit</span>
+          </div>
+
           <RefreshButton onClick={loadData} isLoading={isLoading} />
 
           <button
@@ -1042,7 +1131,12 @@ export const ProductsPage: React.FC = () => {
             ]}
             style={{ marginBottom: 12 }}
           >
-            <Input placeholder="e.g. Chocolate Fudge Gateau 1kg" size="large" style={{ borderRadius: 8 }} />
+            <Input
+              ref={nameInputRef}
+              placeholder="e.g. Chocolate Fudge Gateau 1kg"
+              size="large"
+              style={{ borderRadius: 8 }}
+            />
           </Form.Item>
 
           {/* Category & Unit */}
@@ -1176,7 +1270,26 @@ export const ProductsPage: React.FC = () => {
           <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginBottom: 14 }}>
             <Form.Item
               name="barcode"
-              label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#334155' }}>Barcode / Item Code</span>}
+              label={
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontWeight: 600, fontSize: 12.5, color: '#334155' }}>Barcode / Item Code</span>
+                  {barcodeScannedHighlight && (
+                    <span
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: 800,
+                        color: '#15803d',
+                        background: '#dcfce7',
+                        border: '1px solid #86efac',
+                        padding: '1px 7px',
+                        borderRadius: 99
+                      }}
+                    >
+                      ✓ Scanned via Barcode Reader
+                    </span>
+                  )}
+                </div>
+              }
               rules={[
                 {
                   validator: (_, val) => {
@@ -1198,12 +1311,63 @@ export const ProductsPage: React.FC = () => {
               style={{ flex: 1, marginBottom: 0 }}
             >
               <Input
-                placeholder="e.g. CK-001, PS-005..."
+                ref={barcodeInputRef}
+                data-barcode-input="true"
+                placeholder="Scan barcode with scanner or type e.g. 47910..."
                 size="large"
-                style={{ borderRadius: 10, fontFamily: 'monospace', fontWeight: 600 }}
+                style={{
+                  borderRadius: 10,
+                  fontFamily: 'monospace',
+                  fontWeight: 700,
+                  background: barcodeScannedHighlight ? '#f0fdf4' : undefined,
+                  borderColor: barcodeScannedHighlight ? '#4ade80' : undefined
+                }}
+                onChange={() => {
+                  hasScannedBarcodeRef.current = true
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    playScanBeep('success')
+                    hasScannedBarcodeRef.current = true
+                    setBarcodeScannedHighlight(true)
+                    message.success('Barcode captured!')
+                    nameInputRef.current?.focus?.()
+                  }
+                }}
                 allowClear
               />
             </Form.Item>
+
+            <button
+              type="button"
+              onClick={() => {
+                barcodeInputRef.current?.focus?.()
+                barcodeInputRef.current?.select?.()
+                message.info('Ready! Scan the product barcode now...')
+              }}
+              title="Focus field to scan product barcode"
+              style={{
+                height: 40,
+                padding: '0 13px',
+                borderRadius: 10,
+                border: '1.5px solid #86efac',
+                background: '#f0fdf4',
+                color: '#15803d',
+                fontSize: 12.5,
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                flexShrink: 0,
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <Scan size={14} />
+              <span>Scan</span>
+            </button>
 
             <button
               type="button"
@@ -1310,13 +1474,13 @@ export const ProductsPage: React.FC = () => {
                 const isWeight = curUnit === 'kg' || curUnit === 'g'
 
                 return (
-                  <div style={{ marginTop: 12 }}>
+                  <div style={{ marginTop: 12, padding: '12px 14px', borderRadius: 8, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
                     {isWeight ? (
                       <div>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 8 }}>
                           <Form.Item
                             name="initial_stock_kg"
-                            label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#334155' }}>Weight (Kilograms / kg)</span>}
+                            label={<span style={{ fontWeight: 600, fontSize: 12, color: '#334155' }}>Initial Weight (kg)</span>}
                             initialValue={1}
                             rules={[
                               {
@@ -1335,9 +1499,8 @@ export const ProductsPage: React.FC = () => {
                               min={0}
                               step={1}
                               placeholder="0"
-                              size="large"
                               addonAfter="kg"
-                              style={{ width: '100%', borderRadius: 8, fontWeight: 700 }}
+                              style={{ width: '100%', borderRadius: 8 }}
                               onChange={(val) => {
                                 const k = Number(val) || 0
                                 const g = Number(form.getFieldValue('initial_stock_g')) || 0
@@ -1349,7 +1512,7 @@ export const ProductsPage: React.FC = () => {
 
                           <Form.Item
                             name="initial_stock_g"
-                            label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#334155' }}>Weight (Grams / g)</span>}
+                            label={<span style={{ fontWeight: 600, fontSize: 12, color: '#334155' }}>Grams (g)</span>}
                             initialValue={0}
                             rules={[
                               {
@@ -1369,9 +1532,8 @@ export const ProductsPage: React.FC = () => {
                               max={999}
                               step={50}
                               placeholder="0"
-                              size="large"
                               addonAfter="g"
-                              style={{ width: '100%', borderRadius: 8, fontWeight: 700 }}
+                              style={{ width: '100%', borderRadius: 8 }}
                               onChange={(val) => {
                                 const g = Number(val) || 0
                                 const k = Number(form.getFieldValue('initial_stock_kg')) || 0
@@ -1386,18 +1548,14 @@ export const ProductsPage: React.FC = () => {
                           <Input />
                         </Form.Item>
 
-                        {/* Quick Presets for weight */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-                          <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)' }}>Quick Presets:</span>
+                        {/* Quick Presets for weight - clean & compact */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: 11, fontWeight: 600, color: '#64748b' }}>Quick Presets:</span>
                           {[
                             { label: '250g', kg: 0, g: 250 },
                             { label: '500g', kg: 0, g: 500 },
                             { label: '1 kg', kg: 1, g: 0 },
-                            { label: '1.5 kg', kg: 1, g: 500 },
-                            { label: '2 kg', kg: 2, g: 0 },
-                            { label: '5 kg', kg: 5, g: 0 },
-                            { label: '10 kg', kg: 10, g: 0 },
-                            { label: '25 kg', kg: 25, g: 0 }
+                            { label: '2 kg', kg: 2, g: 0 }
                           ].map((p) => (
                             <span
                               key={p.label}
@@ -1414,50 +1572,12 @@ export const ProductsPage: React.FC = () => {
                             </span>
                           ))}
                         </div>
-
-                        {/* Quick By Money Value Calculation for Initial Stock */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-                          <span style={{ fontSize: 11, fontWeight: 700, color: '#15803d' }}>By Money Amount:</span>
-                          {[1000, 2000, 2500, 5000, 7500, 10000, 20000].map((amt) => (
-                            <span
-                              key={amt}
-                              className="form-quick-chip"
-                              style={{ background: '#f0fdf4', borderColor: '#bbf7d0', color: '#15803d', fontWeight: 700 }}
-                              onClick={() => {
-                                const effectivePrice = Number(form.getFieldValue('price')) || Number(form.getFieldValue('cost_price')) || 0
-                                if (effectivePrice <= 0) {
-                                  message.info('Please enter selling price first to calculate stock by money amount')
-                                  return
-                                }
-                                const isBaseGram = curUnit === 'g'
-                                if (isBaseGram) {
-                                  const totalG = Math.round(amt / effectivePrice)
-                                  form.setFieldsValue({
-                                    initial_stock_kg: Math.floor(totalG / 1000),
-                                    initial_stock_g: Math.round(totalG % 1000),
-                                    initial_stock: totalG
-                                  })
-                                } else {
-                                  const totalKg = amt / effectivePrice
-                                  const totalG = Math.round(totalKg * 1000)
-                                  form.setFieldsValue({
-                                    initial_stock_kg: Math.floor(totalG / 1000),
-                                    initial_stock_g: Math.round(totalG % 1000),
-                                    initial_stock: Math.round(totalKg * 1000) / 1000
-                                  })
-                                }
-                              }}
-                            >
-                              Rs. {amt >= 1000 ? `${amt / 1000}k` : amt}
-                            </span>
-                          ))}
-                        </div>
                       </div>
                     ) : (
                       <>
                         <Form.Item
                           name="initial_stock"
-                          label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#334155' }}>Initial Stock on Hand ({curUnit})</span>}
+                          label={<span style={{ fontWeight: 600, fontSize: 12, color: '#334155' }}>Initial Stock on Hand ({curUnit})</span>}
                           initialValue={10}
                           rules={[
                             { required: true, message: 'Please enter initial stock quantity' },
@@ -1476,26 +1596,25 @@ export const ProductsPage: React.FC = () => {
                               }
                             }
                           ]}
-                          style={{ marginBottom: 6 }}
+                          style={{ marginBottom: 8 }}
                         >
                           <InputNumber
                             min={0}
                             step={1}
-                            size="large"
                             style={{ width: '100%', borderRadius: 8, fontWeight: 600 }}
                           />
                         </Form.Item>
 
                         {/* Quick Presets */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)' }}>Quick Presets:</span>
-                          {[5, 10, 20, 50, 100].map((q) => (
+                          <span style={{ fontSize: 11, fontWeight: 600, color: '#64748b' }}>Quick Presets:</span>
+                          {[5, 10, 25, 50].map((q) => (
                             <span
                               key={q}
                               className="form-quick-chip"
                               onClick={() => form.setFieldsValue({ initial_stock: q })}
                             >
-                              {q} pcs
+                              {q} {curUnit}
                             </span>
                           ))}
                         </div>

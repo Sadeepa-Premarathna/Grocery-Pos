@@ -1,13 +1,12 @@
 import React, { useState, useEffect } from 'react'
 import {
   ShoppingCart, Cake, Package, BarChart3,
-  Settings, LogOut, Clock, Store, Monitor, ReceiptText, Receipt, CalendarClock
+  Settings, LogOut, Clock, Store, Monitor, ReceiptText, Receipt, CalendarClock, Truck, UserCheck
 } from 'lucide-react'
 import { useAppStore } from '../store/appStore'
 import { useStockAlertStore } from '../store/stockAlertStore'
 import { SyncIndicator } from './SyncIndicator'
 import { StockNotificationBell } from './StockNotificationBell'
-import { CakeOrderNotificationBell } from './CakeOrderNotificationBell'
 import { LowStockAlertModal } from './LowStockAlertModal'
 import { UpdateIndicator } from './UpdateIndicator'
 import { shopsApi } from '../api/shopsApi'
@@ -89,10 +88,11 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
 
   const allNavItems = [
     { id: 'pos', label: 'Counter POS', icon: ShoppingCart, roles: ['owner', 'admin', 'manager', 'cashier'] },
-    { id: 'cake-orders', label: 'Cake Orders', icon: CalendarClock, roles: ['owner', 'admin', 'manager', 'cashier'] },
     { id: 'products', label: 'Products', icon: Cake, roles: ['owner', 'admin', 'manager', 'cashier'] },
     { id: 'inventory', label: 'Inventory', icon: Package, roles: ['owner', 'admin', 'manager', 'cashier'] },
+    { id: 'suppliers', label: 'Suppliers', icon: Truck, roles: ['owner', 'admin', 'manager', 'cashier'] },
     { id: 'orders', label: 'Daily Orders', icon: ReceiptText, roles: ['owner', 'admin', 'manager', 'cashier'] },
+    { id: 'credit-customers', label: 'Credit Customers', icon: UserCheck, roles: ['owner', 'admin', 'manager', 'cashier'] },
     { id: 'expenses', label: 'Expenses', icon: Receipt, roles: ['owner', 'admin', 'manager', 'cashier'] },
     { id: 'reports', label: 'Reports', icon: BarChart3, roles: ['owner', 'admin', 'manager'] },
     { id: 'settings', label: 'Settings', icon: Settings, roles: ['owner', 'admin'] },
@@ -169,7 +169,8 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
               background: '#ffffff',
               borderRadius: 12,
               padding: '6px 12px',
-              boxShadow: '0 4px 14px rgba(0, 0, 0, 0.25)'
+              boxShadow: '0 1px 4px rgba(0, 0, 0, 0.06)',
+              border: '1px solid #e2e8f0'
             }}>
               <img
                 src={nexztLogo}
@@ -298,25 +299,24 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
 
           <div className="topbar-right">
             <UpdateIndicator />
-            <CakeOrderNotificationBell onNavigateToOrders={() => setActiveTab('cake-orders')} />
             <StockNotificationBell onNavigateToInventory={() => setActiveTab('inventory')} />
             <SyncIndicator />
             <div style={{
               display: 'inline-flex',
               alignItems: 'center',
               gap: 6,
-              background: '#0f172a',
-              border: '1.5px solid #1e293b',
+              background: '#ffffff',
+              border: '1.5px solid #e2e8f0',
               borderRadius: '99px',
               padding: '6px 14px',
               fontSize: '12px',
               fontWeight: 800,
-              color: '#22c55e',
+              color: '#15803d',
               fontFeatureSettings: "'tnum'",
               letterSpacing: '0.04em',
-              boxShadow: '0 2px 8px rgba(15, 23, 42, 0.15)'
+              boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)'
             }}>
-              <Clock size={13} style={{ color: '#22c55e' }} />
+              <Clock size={13} style={{ color: '#16a34a' }} />
               <span>{currentTime}</span>
             </div>
           </div>

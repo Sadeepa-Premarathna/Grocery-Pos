@@ -159,12 +159,12 @@ export const OpeningFloatModal: React.FC<OpeningFloatModalProps> = ({
         {/* Header */}
         <div
           style={{
-            background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+            background: 'linear-gradient(135deg, #ffffff 0%, #f0fdf4 100%)',
             padding: '20px 24px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.1)'
+            borderBottom: '1px solid #e2e8f0'
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -181,13 +181,13 @@ export const OpeningFloatModal: React.FC<OpeningFloatModalProps> = ({
                 flexShrink: 0
               }}
             >
-              <Banknote size={24} color="#4ade80" />
+              <Banknote size={24} color="#16a34a" />
             </div>
             <div>
-              <div style={{ fontSize: 17, fontWeight: 800, color: '#f8fafc', letterSpacing: '-0.02em' }}>
+              <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.02em' }}>
                 Counter Cash Opening Float
               </div>
-              <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2, fontWeight: 500 }}>
+              <div style={{ fontSize: 12, color: '#64748b', marginTop: 2, fontWeight: 500 }}>
                 Count drawer currency notes &amp; coins to start POS counter
               </div>
             </div>
@@ -195,19 +195,19 @@ export const OpeningFloatModal: React.FC<OpeningFloatModalProps> = ({
 
           <div
             style={{
-              background: 'rgba(255, 255, 255, 0.08)',
+              background: '#ffffff',
               padding: '6px 12px',
               borderRadius: 8,
-              border: '1px solid rgba(255, 255, 255, 0.12)',
+              border: '1px solid #e2e8f0',
               fontSize: 11.5,
-              color: '#cbd5e1',
+              color: '#334155',
               fontWeight: 700,
               display: 'flex',
               alignItems: 'center',
               gap: 6
             }}
           >
-            <Shield size={13} color="#38bdf8" />
+            <Shield size={13} color="#0284c7" />
             <span>Terminal {terminalId}</span>
           </div>
         </div>
@@ -285,7 +285,7 @@ export const OpeningFloatModal: React.FC<OpeningFloatModalProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
                 <span style={{ fontSize: 12, fontWeight: 800, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: 6 }}>
                   <Banknote size={15} color="#16a34a" />
-                  <span>Currency Notes (රුපියල් නෝට්ටු)</span>
+                  <span>Currency Notes</span>
                 </span>
                 <button
                   type="button"
@@ -371,7 +371,7 @@ export const OpeningFloatModal: React.FC<OpeningFloatModalProps> = ({
               {/* Coins Section */}
               <div style={{ fontSize: 12, fontWeight: 800, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Coins size={15} color="#64748b" />
-                <span>Coins (සිල්ලර කාසි)</span>
+                <span>Coins</span>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10, marginBottom: 16 }}>

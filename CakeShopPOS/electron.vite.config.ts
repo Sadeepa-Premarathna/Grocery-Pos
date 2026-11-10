@@ -2,6 +2,8 @@ import { resolve } from 'path'
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 
+delete process.env.ELECTRON_RUN_AS_NODE
+
 export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin({ exclude: ['node-thermal-printer', 'detect-port'] })],

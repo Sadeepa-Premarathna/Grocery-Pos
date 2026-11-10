@@ -102,7 +102,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart, 
                 whiteSpace: 'nowrap'
               }}
             >
-              {isOutOfStock ? 'තොග අවසන්' : `Store: ${product.current_stock} ${product.unit || 'pcs'}`}
+              {isOutOfStock ? 'Out of Stock' : `Store: ${product.current_stock} ${product.unit || 'pcs'}`}
             </span>
           ) : (
             <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 600 }}>

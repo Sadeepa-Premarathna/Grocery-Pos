@@ -214,6 +214,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ isOpen, onClose, ord
               <div className="receipt-row"><span><strong>Order No:</strong></span><span>{orderData.order_no}</span></div>
               <div className="receipt-row"><span><strong>Date & Time:</strong></span><span>{formatDateTime(orderData.created_at)}</span></div>
               <div className="receipt-row"><span><strong>Cashier:</strong></span><span>{orderData.cashier_name || 'Cashier 1'}</span></div>
+              {orderData.customer_name && (
+                <div className="receipt-row" style={{ color: '#dc2626', fontWeight: 700, marginTop: 2 }}>
+                  <span><strong>Customer:</strong></span>
+                  <span>{orderData.customer_name} {orderData.customer_phone ? `(${orderData.customer_phone})` : ''}</span>
+                </div>
+              )}
             </div>
 
             <div style={{ borderTop: '1.5px dashed #cbd5e1', margin: '10px 0' }} />
@@ -262,14 +268,29 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ isOpen, onClose, ord
 
             {/* Payment Summary */}
             <div style={{ fontSize: 11.5, color: '#475569', lineHeight: 1.8 }}>
-              <div className="receipt-row"><span>Payment Method:</span><span><strong>{orderData.payments?.[0]?.method || 'CASH'}</strong></span></div>
-              {orderData.payments?.[0]?.cash_given && (
-                <div className="receipt-row"><span>Cash Tendered:</span><span>{formatCurrency(orderData.payments[0].cash_given)}</span></div>
-              )}
-              {orderData.payments?.[0]?.change_given > 0 && (
-                <div className="receipt-row" style={{ fontWeight: 800, color: '#16a34a' }}>
-                  <span>Change Given:</span><span>{formatCurrency(orderData.payments[0].change_given)}</span>
+              {orderData.is_credit ? (
+                <div style={{ background: '#fef2f2', padding: '6px 8px', borderRadius: 6, margin: '4px 0', border: '1px dashed #fca5a5' }}>
+                  <div className="receipt-row" style={{ color: '#dc2626', fontWeight: 800 }}>
+                    <span>Payment:</span><span>CREDIT</span>
+                  </div>
+                  {orderData.credit_amount && (
+                    <div className="receipt-row" style={{ color: '#991b1b', fontWeight: 700 }}>
+                      <span>Amount on Credit:</span><span>{formatCurrency(orderData.credit_amount)}</span>
+                    </div>
+                  )}
                 </div>
+              ) : (
+                <>
+                  <div className="receipt-row"><span>Payment Method:</span><span><strong>{orderData.payments?.[0]?.method || 'CASH'}</strong></span></div>
+                  {orderData.payments?.[0]?.cash_given && (
+                    <div className="receipt-row"><span>Cash Tendered:</span><span>{formatCurrency(orderData.payments[0].cash_given)}</span></div>
+                  )}
+                  {orderData.payments?.[0]?.change_given > 0 && (
+                    <div className="receipt-row" style={{ fontWeight: 800, color: '#16a34a' }}>
+                      <span>Change Given:</span><span>{formatCurrency(orderData.payments[0].change_given)}</span>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 

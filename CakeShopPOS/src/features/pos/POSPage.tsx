@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
+import { Barcode, Plus } from 'lucide-react'
+import { Modal, Form, Input, InputNumber, Select, Switch, message } from 'antd'
 import { ProductGrid } from './ProductGrid'
 import { Cart } from './Cart'
 import { PaymentModal } from './PaymentModal'
@@ -11,7 +13,9 @@ import { productsApi } from '../../api/productsApi'
 import { categoriesApi } from '../../api/categoriesApi'
 import { useCartStore, CartItem as CartItemType } from '../../store/cartStore'
 import { useAppStore } from '../../store/appStore'
-import { message } from 'antd'
+import { playScanBeep } from '../../hooks/useBarcodeScanner'
+import { getAutoMatchedProductImage } from '../../lib/imageHelper'
+import { formatCurrency } from '../../lib/formatters'
 
 export const POSPage: React.FC = () => {
   const currentShop = useAppStore((state) => state.currentShop)
@@ -27,6 +31,20 @@ export const POSPage: React.FC = () => {
   const [isQtyModalOpen, setIsQtyModalOpen] = useState(false)
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
   const [selectedInitialQty, setSelectedInitialQty] = useState<number>(0)
+
+  // Quick-Add Product Modal when an unknown barcode is scanned during billing
+  const [isQuickAddOpen, setIsQuickAddOpen] = useState(false)
+  const [quickAddSaving, setQuickAddSaving] = useState(false)
+  const [quickAddForm] = Form.useForm()
+  const quickNameInputRef = useRef<any>(null)
+
+  // Last Scanned visual feedback state
+  const [lastScannedInfo, setLastScannedInfo] = useState<{
+    barcode: string
+    name: string
+    status: 'added' | 'not_found' | 'out_of_stock'
+    time: number
+  } | null>(null)
 
   const [isPaymentOpen, setIsPaymentOpen] = useState(false)
   const [isDiscountOpen, setIsDiscountOpen] = useState(false)
@@ -59,8 +77,10 @@ export const POSPage: React.FC = () => {
 
       setProducts(prods)
       setCategories(cats)
+      return prods
     } catch (err) {
       console.error('Failed to load menu:', err)
+      return []
     } finally {
       setIsLoading(false)
     }
@@ -70,16 +90,216 @@ export const POSPage: React.FC = () => {
     loadMenuData()
   }, [currentShop?.id])
 
-  // Open quantity/weight selection dialog when user clicks or scans an item
+  // Open quantity/weight selection dialog when user clicks a product card
   const handleProductSelect = (product: Product) => {
     if (product.track_inventory && (product.current_stock ?? 0) <= 0) {
-      message.error(`"${product.name}" store එකේ තොග අවසන් (Out of stock)!`)
+      playScanBeep('error')
+      message.error(`"${product.name}" is out of stock in store!`)
       return
     }
     const existingInCart = cartItems.find((i) => i.product_id === product.id)
     setSelectedProduct(product)
     setSelectedInitialQty(existingInCart ? existingInCart.quantity : 0)
     setIsQtyModalOpen(true)
+  }
+
+  // Handle Barcode Scan in POS Billing (Instant +1 add for unit items, Weight modal for kg/g, Quick-Add if unknown)
+  const handleBarcodeScan = (rawBarcode: string) => {
+    const cleanCode = rawBarcode.trim()
+    if (!cleanCode) return
+
+    // If Quick Add modal is already open, just update its barcode field
+    if (isQuickAddOpen) {
+      playScanBeep('success')
+      quickAddForm.setFieldsValue({ barcode: cleanCode })
+      message.success(`Barcode updated: ${cleanCode}`)
+      return
+    }
+
+    const lowerCode = cleanCode.toLowerCase()
+    const matched = products.find(
+      (p) =>
+        (p.barcode && p.barcode.trim().toLowerCase() === lowerCode) ||
+        (p.item_code && p.item_code.trim().toLowerCase() === lowerCode)
+    )
+
+    if (!matched) {
+      playScanBeep('error')
+      setLastScannedInfo({
+        barcode: cleanCode,
+        name: 'Not in catalog (Click to Add)',
+        status: 'not_found',
+        time: Date.now()
+      })
+      message.warning({
+        content: `Barcode "${cleanCode}" not found! Fill details to add product and bill.`,
+        key: 'barcode-scan-msg',
+        duration: 3.5
+      })
+
+      // Open Quick Add Product Modal with scanned barcode pre-filled
+      quickAddForm.resetFields()
+      quickAddForm.setFieldsValue({
+        barcode: cleanCode,
+        category_id: categories[0]?.id || undefined,
+        unit: 'pcs',
+        track_inventory: true,
+        initial_stock: 20,
+        bill_qty: 1
+      })
+      setIsQuickAddOpen(true)
+      setTimeout(() => {
+        quickNameInputRef.current?.focus?.()
+      }, 100)
+      return
+    }
+
+    // Check stock availability
+    const existingInCart = cartItems.find((i) => i.product_id === matched.id)
+    const currentCartQty = existingInCart ? existingInCart.quantity : 0
+    const availableStock = matched.current_stock ?? 0
+
+    if (matched.track_inventory && availableStock <= 0) {
+      playScanBeep('error')
+      setLastScannedInfo({
+        barcode: cleanCode,
+        name: matched.name,
+        status: 'out_of_stock',
+        time: Date.now()
+      })
+      message.error({
+        content: `"${matched.name}" is out of stock in store!`,
+        key: 'barcode-scan-msg',
+        duration: 3
+      })
+      return
+    }
+
+    const isWeightItem =
+      matched.unit?.toLowerCase() === 'kg' || matched.unit?.toLowerCase() === 'g'
+
+    if (isWeightItem) {
+      // Weight-based items open the weight/price selector modal
+      playScanBeep('success')
+      setSelectedProduct(matched)
+      setSelectedInitialQty(currentCartQty)
+      setIsQtyModalOpen(true)
+      setLastScannedInfo({
+        barcode: cleanCode,
+        name: `${matched.name} (${formatCurrency(matched.price)}/${matched.unit})`,
+        status: 'added',
+        time: Date.now()
+      })
+      return
+    }
+
+    // Standard piece/unit item: check if adding +1 exceeds tracked stock
+    if (matched.track_inventory && currentCartQty + 1 > availableStock) {
+      playScanBeep('error')
+      setLastScannedInfo({
+        barcode: cleanCode,
+        name: matched.name,
+        status: 'out_of_stock',
+        time: Date.now()
+      })
+      message.warning({
+        content: `"${matched.name}" only has ${availableStock} ${matched.unit || 'pcs'} available in store!`,
+        key: 'barcode-scan-msg',
+        duration: 3
+      })
+      return
+    }
+
+    // Instantly add +1 to the active bill!
+    playScanBeep('success')
+    addItem(matched, 1, false)
+    const newTotalQty = currentCartQty + 1
+    setLastScannedInfo({
+      barcode: cleanCode,
+      name: `${matched.name} (Qty: ${newTotalQty} × ${formatCurrency(matched.price)})`,
+      status: 'added',
+      time: Date.now()
+    })
+    message.success({
+      content: `✓ Scanned: "${matched.name}" (+1) added to cart! (Total Qty: ${newTotalQty})`,
+      key: 'barcode-scan-msg',
+      duration: 2
+    })
+  }
+
+  // Save new product scanned on POS and immediately add it to the active bill
+  const handleQuickAddScannedProduct = async (values: any) => {
+    if (!currentShop) return
+    setQuickAddSaving(true)
+    try {
+      const selCat = categories.find((c) => c.id === values.category_id)
+      const cleanBarcode = values.barcode.trim()
+      const unit = values.unit || 'pcs'
+      const price = Number(values.price) || 0
+      const costPrice = Number(values.cost_price) || 0
+      const trackInventory = Boolean(values.track_inventory)
+      const initialStock = trackInventory ? Math.max(1, Number(values.initial_stock) || 10) : 0
+      const billQty = Math.max(1, Number(values.bill_qty) || 1)
+      const autoImg = getAutoMatchedProductImage(values.name, selCat?.name)
+
+      const created = await productsApi.create({
+        categoryId: values.category_id,
+        name: values.name.trim(),
+        description: '',
+        price,
+        costPrice,
+        barcode: cleanBarcode,
+        itemCode: cleanBarcode,
+        unit,
+        trackInventory,
+        initialStock,
+        imagePath: autoImg,
+        minStockAlert: 5,
+        shopId: currentShop.id,
+        shop_id: currentShop.id
+      })
+
+      const updatedProds = await loadMenuData()
+      const normalizedCreated =
+        updatedProds?.find((p) => p.id === created.id || p.barcode === cleanBarcode) ||
+        normalizeProduct(
+          {
+            ...created,
+            id: created.id,
+            name: values.name.trim(),
+            price,
+            cost_price: costPrice,
+            barcode: cleanBarcode,
+            unit,
+            track_inventory: trackInventory,
+            current_stock: initialStock,
+            category_id: values.category_id,
+            category_name: selCat?.name,
+            category_color: selCat?.color,
+            image_path: autoImg
+          },
+          currentShop.id
+        )
+
+      // Add directly to the active bill
+      addItem(normalizedCreated, billQty, false)
+      playScanBeep('success')
+      setIsQuickAddOpen(false)
+      setLastScannedInfo({
+        barcode: cleanBarcode,
+        name: `${normalizedCreated.name} (Qty: ${billQty} × ${formatCurrency(price)})`,
+        status: 'added',
+        time: Date.now()
+      })
+      message.success(
+        `"${normalizedCreated.name}" (Barcode: ${cleanBarcode}) created and added to cart!`
+      )
+    } catch (err: any) {
+      console.error('Quick add product failed:', err)
+      message.error(err.message || 'Failed to create scanned product')
+    } finally {
+      setQuickAddSaving(false)
+    }
   }
 
   // Open quantity/weight selection when user clicks a cart item to edit
@@ -112,7 +332,14 @@ export const POSPage: React.FC = () => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Don't trigger global actions if sub-modals are open
-      if (isQtyModalOpen || isPaymentOpen || isDiscountOpen || isReceiptOpen || isShortcutsOpen) {
+      if (
+        isQtyModalOpen ||
+        isPaymentOpen ||
+        isDiscountOpen ||
+        isReceiptOpen ||
+        isShortcutsOpen ||
+        isQuickAddOpen
+      ) {
         return
       }
 
@@ -123,39 +350,53 @@ export const POSPage: React.FC = () => {
       if (e.key === 'F1' || (e.ctrlKey && (e.key === 'h' || e.key === 'H')) || (!isInputActive && e.key === '?')) {
         e.preventDefault()
         setIsShortcutsOpen(true)
-      } 
+      }
       // F2 or Ctrl+K: Focus Product Search
       else if (e.key === 'F2' || (e.ctrlKey && (e.key === 'k' || e.key === 'K'))) {
         e.preventDefault()
         window.dispatchEvent(new CustomEvent('pos:focus-search'))
-      } 
+      }
       // F3 or Ctrl+D or Alt+D: Discount
-      else if (e.key === 'F3' || (e.ctrlKey && (e.key === 'd' || e.key === 'D')) || (e.altKey && (e.key === 'd' || e.key === 'D'))) {
+      else if (
+        e.key === 'F3' ||
+        (e.ctrlKey && (e.key === 'd' || e.key === 'D')) ||
+        (e.altKey && (e.key === 'd' || e.key === 'D'))
+      ) {
         e.preventDefault()
         if (cartItems.length > 0) {
           setIsDiscountOpen(true)
         } else {
           message.warning('Please add items to cart before applying discount.')
         }
-      } 
+      }
       // F4 or Alt+P or Alt+C or Ctrl+Enter: Pay & Checkout
-      else if (e.key === 'F4' || (e.altKey && (e.key === 'p' || e.key === 'P')) || (e.altKey && (e.key === 'c' || e.key === 'C')) || (e.ctrlKey && e.key === 'Enter')) {
+      else if (
+        e.key === 'F4' ||
+        (e.altKey && (e.key === 'p' || e.key === 'P')) ||
+        (e.altKey && (e.key === 'c' || e.key === 'C')) ||
+        (e.ctrlKey && e.key === 'Enter')
+      ) {
         e.preventDefault()
         if (cartItems.length > 0) {
           const stockViolations = cartItems.filter(
             (i) => i.track_inventory && i.current_stock !== undefined && i.quantity > i.current_stock
           )
           if (stockViolations.length > 0) {
-            message.error('Store එකේ තොගයට වඩා වැඩි භාණ්ඩ cart එකේ ඇති බැවින් checkout කළ නොහැක!')
+            message.error('Cart quantity exceeds available store stock!')
             return
           }
           setIsPaymentOpen(true)
         } else {
           message.warning('Cart is empty. Please select or add items before checkout.')
         }
-      } 
+      }
       // F9 or Ctrl+Delete or Alt+X or Ctrl+Backspace: Clear Cart
-      else if (e.key === 'F9' || (e.ctrlKey && e.key === 'Delete') || (e.altKey && (e.key === 'x' || e.key === 'X')) || (e.ctrlKey && e.key === 'Backspace')) {
+      else if (
+        e.key === 'F9' ||
+        (e.ctrlKey && e.key === 'Delete') ||
+        (e.altKey && (e.key === 'x' || e.key === 'X')) ||
+        (e.ctrlKey && e.key === 'Backspace')
+      ) {
         e.preventDefault()
         if (cartItems.length > 0) {
           clearCart()
@@ -167,7 +408,16 @@ export const POSPage: React.FC = () => {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isQtyModalOpen, isPaymentOpen, isDiscountOpen, isReceiptOpen, isShortcutsOpen, cartItems, clearCart])
+  }, [
+    isQtyModalOpen,
+    isPaymentOpen,
+    isDiscountOpen,
+    isReceiptOpen,
+    isShortcutsOpen,
+    isQuickAddOpen,
+    cartItems,
+    clearCart
+  ])
 
   return (
     <div style={{ display: 'flex', height: '100%', width: '100%', overflow: 'hidden' }}>
@@ -176,6 +426,8 @@ export const POSPage: React.FC = () => {
         products={products}
         categories={categories}
         onAddToCart={handleProductSelect}
+        onBarcodeScan={handleBarcodeScan}
+        lastScannedInfo={lastScannedInfo}
         isLoading={isLoading}
       />
 
@@ -197,6 +449,190 @@ export const POSPage: React.FC = () => {
         }}
         onConfirm={handleConfirmQuantity}
       />
+
+      {/* Quick-Add Unknown Scanned Barcode Modal on POS Screen */}
+      <Modal
+        open={isQuickAddOpen}
+        onCancel={() => setIsQuickAddOpen(false)}
+        onOk={() => quickAddForm.submit()}
+        confirmLoading={quickAddSaving}
+        title={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 10,
+                background: '#f0fdf4',
+                border: '1px solid #bbf7d0',
+                color: '#16a34a',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <Barcode size={18} />
+            </div>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
+                New Barcode Scanned — Quick Add & Bill
+              </div>
+              <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 500 }}>
+                Add new product to catalog and directly add to current bill
+              </div>
+            </div>
+          </div>
+        }
+        okText="Save Product & Add to Bill"
+        okButtonProps={{
+          icon: <Plus size={15} />,
+          style: {
+            background: '#16a34a',
+            borderColor: '#16a34a',
+            fontWeight: 700,
+            height: 38,
+            borderRadius: 8,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6
+          }
+        }}
+        cancelButtonProps={{ style: { height: 38, borderRadius: 8 } }}
+        centered
+        width={500}
+      >
+        <Form
+          form={quickAddForm}
+          layout="vertical"
+          onFinish={handleQuickAddScannedProduct}
+          style={{ paddingTop: 8 }}
+        >
+          <Form.Item
+            name="barcode"
+            label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#334155' }}>Scanned Barcode / Item Code</span>}
+            rules={[{ required: true, message: 'Barcode is required' }]}
+            style={{ marginBottom: 12 }}
+          >
+            <Input
+              data-barcode-input="true"
+              size="large"
+              style={{
+                borderRadius: 8,
+                fontFamily: 'ui-monospace, monospace',
+                fontWeight: 700,
+                background: '#f0fdf4',
+                borderColor: '#86efac',
+                color: '#15803d'
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  quickNameInputRef.current?.focus?.()
+                }
+              }}
+            />
+          </Form.Item>
+
+          <Form.Item
+            name="name"
+            label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#334155' }}>Product Name</span>}
+            rules={[{ required: true, message: 'Please enter product name' }]}
+            style={{ marginBottom: 12 }}
+          >
+            <Input
+              ref={quickNameInputRef}
+              placeholder="e.g. Munchee Super Cream Cracker 190g"
+              size="large"
+              style={{ borderRadius: 8, fontWeight: 500 }}
+            />
+          </Form.Item>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+            <Form.Item
+              name="price"
+              label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#334155' }}>Selling Price (Rs.)</span>}
+              rules={[{ required: true, message: 'Enter selling price' }]}
+              style={{ marginBottom: 0 }}
+            >
+              <InputNumber
+                min={1}
+                step={10}
+                placeholder="e.g. 250"
+                size="large"
+                style={{ width: '100%', borderRadius: 8, fontWeight: 600 }}
+              />
+            </Form.Item>
+
+            <Form.Item
+              name="cost_price"
+              label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#64748b' }}>Cost Price (Rs. - Optional)</span>}
+              style={{ marginBottom: 0 }}
+            >
+              <InputNumber
+                min={0}
+                step={10}
+                placeholder="e.g. 200"
+                size="large"
+                style={{ width: '100%', borderRadius: 8 }}
+              />
+            </Form.Item>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: 12, marginBottom: 12 }}>
+            <Form.Item
+              name="category_id"
+              label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#334155' }}>Category</span>}
+              rules={[{ required: true, message: 'Select category' }]}
+              style={{ marginBottom: 0 }}
+            >
+              <Select
+                size="large"
+                style={{ borderRadius: 8 }}
+                options={categories.map((c) => ({ value: c.id, label: c.name }))}
+              />
+            </Form.Item>
+
+            <Form.Item
+              name="unit"
+              label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#334155' }}>Unit</span>}
+              initialValue="pcs"
+              style={{ marginBottom: 0 }}
+            >
+              <Select size="large" style={{ borderRadius: 8 }}>
+                <Select.Option value="pcs">pcs (Pieces)</Select.Option>
+                <Select.Option value="kg">kg (Kilograms)</Select.Option>
+                <Select.Option value="g">g (Grams)</Select.Option>
+                <Select.Option value="box">box (Pack)</Select.Option>
+                <Select.Option value="slice">slice (Portion)</Select.Option>
+              </Select>
+            </Form.Item>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 8 }}>
+            <Form.Item
+              name="initial_stock"
+              label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#334155' }}>Initial Store Stock</span>}
+              initialValue={20}
+              style={{ marginBottom: 0 }}
+            >
+              <InputNumber min={1} size="large" style={{ width: '100%', borderRadius: 8, fontWeight: 600 }} />
+            </Form.Item>
+
+            <Form.Item
+              name="bill_qty"
+              label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#16a34a' }}>Add to Bill (Now)</span>}
+              initialValue={1}
+              style={{ marginBottom: 0 }}
+            >
+              <InputNumber min={1} size="large" style={{ width: '100%', borderRadius: 8, fontWeight: 700 }} />
+            </Form.Item>
+          </div>
+
+          <Form.Item name="track_inventory" valuePropName="checked" initialValue={true} hidden>
+            <Switch />
+          </Form.Item>
+        </Form>
+      </Modal>
 
       {/* Quick Discount Modal */}
       <DiscountModal

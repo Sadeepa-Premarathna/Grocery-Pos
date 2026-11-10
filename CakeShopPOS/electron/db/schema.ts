@@ -90,6 +90,54 @@ CREATE TABLE IF NOT EXISTS suppliers (
     UNIQUE(name)
 );
 
+-- 6b. Supplier Payments
+CREATE TABLE IF NOT EXISTS supplier_payments (
+    id             TEXT PRIMARY KEY,
+    supplier_id    TEXT NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE,
+    supplier_name  TEXT NOT NULL,
+    amount         REAL NOT NULL,
+    payment_method TEXT NOT NULL DEFAULT 'CASH',
+    payment_date   TEXT NOT NULL,
+    reference_no   TEXT,
+    notes          TEXT,
+    paid_by        TEXT,
+    shop_id        TEXT DEFAULT 'b0000000-0000-0000-0000-000000000001',
+    created_at     TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    sync_status    TEXT DEFAULT 'pending'
+);
+
+-- 6c. Customers (Credit Customers)
+CREATE TABLE IF NOT EXISTS customers (
+    id             TEXT PRIMARY KEY,
+    name           TEXT NOT NULL,
+    phone          TEXT,
+    address        TEXT,
+    email          TEXT,
+    credit_limit   REAL DEFAULT 0,
+    notes          TEXT,
+    is_active      INTEGER DEFAULT 1,
+    shop_id        TEXT DEFAULT 'b0000000-0000-0000-0000-000000000001',
+    created_at     TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    sync_status    TEXT DEFAULT 'pending'
+);
+
+-- 6d. Customer Debt Payments / Settlements
+CREATE TABLE IF NOT EXISTS customer_payments (
+    id             TEXT PRIMARY KEY,
+    customer_id    TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+    customer_name  TEXT NOT NULL,
+    amount         REAL NOT NULL,
+    payment_method TEXT NOT NULL DEFAULT 'CASH',
+    payment_date   TEXT NOT NULL,
+    reference_no   TEXT,
+    notes          TEXT,
+    received_by    TEXT,
+    order_id       TEXT,
+    shop_id        TEXT DEFAULT 'b0000000-0000-0000-0000-000000000001',
+    created_at     TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    sync_status    TEXT DEFAULT 'pending'
+);
+
 -- 7. Stock Movements
 CREATE TABLE IF NOT EXISTS stock_movements (
     id              TEXT PRIMARY KEY,
@@ -125,9 +173,15 @@ CREATE TABLE IF NOT EXISTS orders (
     note            TEXT,
     cashier_id      TEXT REFERENCES users(id) ON DELETE SET NULL,
     cashier_name    TEXT,
+    customer_id     TEXT,
+    customer_name   TEXT,
+    customer_phone  TEXT,
+    is_credit       INTEGER DEFAULT 0,
+    credit_amount   REAL DEFAULT 0,
     created_at      TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
     local_id        TEXT NOT NULL,
     sync_status     TEXT DEFAULT 'pending' CHECK (sync_status IN ('pending','synced','conflict')),
+    shop_id         TEXT DEFAULT 'b0000000-0000-0000-0000-000000000001',
     UNIQUE(order_no),
     UNIQUE(local_id)
 );
@@ -150,7 +204,7 @@ CREATE TABLE IF NOT EXISTS order_items (
 CREATE TABLE IF NOT EXISTS payments (
     id            TEXT PRIMARY KEY,
     order_id      TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-    method        TEXT NOT NULL CHECK (method IN ('CASH','CARD','TRANSFER')),
+    method        TEXT NOT NULL,
     amount        REAL NOT NULL,
     cash_given    REAL,
     change_given  REAL,

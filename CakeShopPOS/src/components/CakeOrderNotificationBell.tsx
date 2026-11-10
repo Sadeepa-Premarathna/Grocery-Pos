@@ -71,8 +71,9 @@ export const CakeOrderNotificationBell: React.FC<CakeOrderNotificationBellProps>
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <div style={{
-            background: hasDueToday ? '#0f172a' : '#f1f5f9',
-            color: hasDueToday ? '#ffffff' : '#0f172a',
+            background: hasDueToday ? '#f0fdf4' : '#f1f5f9',
+            color: hasDueToday ? '#16a34a' : '#0f172a',
+            border: hasDueToday ? '1px solid #bbf7d0' : '1px solid #e2e8f0',
             borderRadius: 8,
             padding: 6,
             display: 'flex',

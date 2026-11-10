@@ -7,15 +7,36 @@ interface AddSupplierModalProps {
   open: boolean
   onClose: () => void
   onSuccess: (newSupplier: SupplierDto) => void
+  zIndex?: number
+  supplier?: SupplierDto | null
 }
 
 export const AddSupplierModal: React.FC<AddSupplierModalProps> = ({
   open,
   onClose,
-  onSuccess
+  onSuccess,
+  zIndex,
+  supplier
 }) => {
   const [form] = Form.useForm()
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  React.useEffect(() => {
+    if (open) {
+      if (supplier) {
+        form.setFieldsValue({
+          name: supplier.name,
+          phone: supplier.phone || '',
+          contactPerson: supplier.contactPerson || '',
+          email: supplier.email || '',
+          address: supplier.address || '',
+          notes: supplier.notes || ''
+        })
+      } else {
+        form.resetFields()
+      }
+    }
+  }, [open, supplier, form])
 
   const fieldLabel = (text: string, required?: boolean) => (
     <span style={{ fontWeight: 600, fontSize: 12.5, color: '#334155' }}>
@@ -27,21 +48,36 @@ export const AddSupplierModal: React.FC<AddSupplierModalProps> = ({
   const handleSubmit = async (values: any) => {
     setIsSubmitting(true)
     try {
-      const created = await suppliersApi.create({
-        name: values.name.trim(),
-        phone: values.phone?.trim() || undefined,
-        contactPerson: values.contactPerson?.trim() || undefined,
-        email: values.email?.trim() || undefined,
-        address: values.address?.trim() || undefined,
-        notes: values.notes?.trim() || undefined
-      })
-      message.success(`Supplier "${created.name}" added successfully!`)
-      form.resetFields()
-      onSuccess(created)
-      onClose()
+      if (supplier && supplier.id) {
+        const updated = await suppliersApi.update(supplier.id, {
+          name: values.name.trim(),
+          phone: values.phone?.trim() || undefined,
+          contactPerson: values.contactPerson?.trim() || undefined,
+          email: values.email?.trim() || undefined,
+          address: values.address?.trim() || undefined,
+          notes: values.notes?.trim() || undefined
+        })
+        message.success(`Supplier "${updated.name}" updated successfully!`)
+        form.resetFields()
+        onSuccess(updated)
+        onClose()
+      } else {
+        const created = await suppliersApi.create({
+          name: values.name.trim(),
+          phone: values.phone?.trim() || undefined,
+          contactPerson: values.contactPerson?.trim() || undefined,
+          email: values.email?.trim() || undefined,
+          address: values.address?.trim() || undefined,
+          notes: values.notes?.trim() || undefined
+        })
+        message.success(`Supplier "${created.name}" added successfully!`)
+        form.resetFields()
+        onSuccess(created)
+        onClose()
+      }
     } catch (err: any) {
-      console.error('Failed to create supplier:', err)
-      message.error(err.message || 'Failed to add supplier')
+      console.error('Failed to save supplier:', err)
+      message.error(err.message || 'Failed to save supplier')
     } finally {
       setIsSubmitting(false)
     }
@@ -51,8 +87,10 @@ export const AddSupplierModal: React.FC<AddSupplierModalProps> = ({
     <Modal
       open={open}
       onCancel={onClose}
+      maskClosable={false}
       onOk={() => form.submit()}
       confirmLoading={isSubmitting}
+      zIndex={zIndex || 1000}
       title={
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, paddingBottom: 6 }}>
           <div
@@ -73,15 +111,15 @@ export const AddSupplierModal: React.FC<AddSupplierModalProps> = ({
           </div>
           <div>
             <div style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', letterSpacing: '-0.01em' }}>
-              Add New Supplier
+              {supplier ? 'Edit Supplier' : 'Add New Supplier'}
             </div>
             <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 500, marginTop: 1 }}>
-              Register a new vendor for stock purchases
+              {supplier ? 'Update vendor contact details and information' : 'Register a new vendor for stock purchases and delivery bills'}
             </div>
           </div>
         </div>
       }
-      okText="Save Supplier"
+      okText={supplier ? 'Update Supplier' : 'Save Supplier'}
       okButtonProps={{
         style: {
           background: 'var(--primary)',
