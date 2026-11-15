@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Cake, Plus } from 'lucide-react'
+import { ShoppingBag, Plus } from 'lucide-react'
 import { Product } from '../../types/product'
 import { formatCurrency } from '../../lib/formatters'
 import { getProductImageSrc } from '../../lib/imageHelper'
@@ -59,7 +59,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart, 
           />
         ) : (
           <div className="product-card-img-placeholder">
-            <Cake size={36} color="#16a34a" style={{ opacity: 0.6 }} />
+            <ShoppingBag size={36} color="#16a34a" style={{ opacity: 0.6 }} />
           </div>
         )}
 

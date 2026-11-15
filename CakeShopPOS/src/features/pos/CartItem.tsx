@@ -1,5 +1,5 @@
 import React from 'react'
-import { Plus, Minus, Trash2, Cake, Tag, Sparkles } from 'lucide-react'
+import { Plus, Minus, Trash2, ShoppingBag, Tag, Sparkles } from 'lucide-react'
 import { CartItem as CartItemType } from '../../store/cartStore'
 import { formatCurrency } from '../../lib/formatters'
 
@@ -88,7 +88,7 @@ export const CartItem: React.FC<CartItemProps> = ({ item, onUpdateQuantity, onRe
             }}
           />
         ) : (
-          <Cake size={22} color="#db2777" style={{ opacity: 0.7 }} />
+          <ShoppingBag size={22} color="#16a34a" style={{ opacity: 0.7 }} />
         )}
       </div>
 

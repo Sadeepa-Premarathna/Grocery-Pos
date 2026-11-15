@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import {
-  ShoppingCart, Cake, Package, BarChart3,
+  ShoppingCart, ShoppingBag, Package, BarChart3,
   Settings, LogOut, Clock, Store, Monitor, ReceiptText, Receipt, Truck, UserCheck, Wallet
 } from 'lucide-react'
 import { useAppStore } from '../store/appStore'
@@ -125,7 +125,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
 
   const allNavItems = [
     { id: 'pos', label: 'Counter POS', icon: ShoppingCart, roles: ['owner', 'admin', 'manager', 'cashier'] },
-    { id: 'products', label: 'Products', icon: Cake, roles: ['owner', 'admin', 'manager', 'cashier'] },
+    { id: 'products', label: 'Products', icon: ShoppingBag, roles: ['owner', 'admin', 'manager', 'cashier'] },
     { id: 'inventory', label: 'Inventory', icon: Package, roles: ['owner', 'admin', 'manager', 'cashier'] },
     { id: 'suppliers', label: 'Suppliers', icon: Truck, roles: ['owner', 'admin', 'manager', 'cashier'] },
     { id: 'orders', label: 'Daily Orders', icon: ReceiptText, roles: ['owner', 'admin', 'manager', 'cashier'] },

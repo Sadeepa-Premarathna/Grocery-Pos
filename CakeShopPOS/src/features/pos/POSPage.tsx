@@ -175,55 +175,16 @@ export const POSPage: React.FC = () => {
       return
     }
 
-    const isWeightItem =
-      matched.unit?.toLowerCase() === 'kg' || matched.unit?.toLowerCase() === 'g'
-
-    if (isWeightItem) {
-      // Weight-based items open the weight/price selector modal
-      playScanBeep('success')
-      setSelectedProduct(matched)
-      setSelectedInitialQty(currentCartQty)
-      setIsQtyModalOpen(true)
-      setLastScannedInfo({
-        barcode: cleanCode,
-        name: `${matched.name} (${formatCurrency(matched.price)}/${matched.unit})`,
-        status: 'added',
-        time: Date.now()
-      })
-      return
-    }
-
-    // Standard piece/unit item: check if adding +1 exceeds tracked stock
-    if (matched.track_inventory && currentCartQty + 1 > availableStock) {
-      playScanBeep('error')
-      setLastScannedInfo({
-        barcode: cleanCode,
-        name: matched.name,
-        status: 'out_of_stock',
-        time: Date.now()
-      })
-      message.warning({
-        content: `"${matched.name}" only has ${availableStock} ${matched.unit || 'pcs'} available in store!`,
-        key: 'barcode-scan-msg',
-        duration: 3
-      })
-      return
-    }
-
-    // Instantly add +1 to the active bill!
+    // Open the Quantity / Weight selector window immediately for any scanned item
     playScanBeep('success')
-    addItem(matched, 1, false)
-    const newTotalQty = currentCartQty + 1
+    setSelectedProduct(matched)
+    setSelectedInitialQty(currentCartQty)
+    setIsQtyModalOpen(true)
     setLastScannedInfo({
       barcode: cleanCode,
-      name: `${matched.name} (Qty: ${newTotalQty} × ${formatCurrency(matched.price)})`,
+      name: `${matched.name} (${formatCurrency(matched.price)}/${matched.unit || 'pcs'})`,
       status: 'added',
       time: Date.now()
-    })
-    message.success({
-      content: `✓ Scanned: "${matched.name}" (+1) added to cart! (Total Qty: ${newTotalQty})`,
-      key: 'barcode-scan-msg',
-      duration: 2
     })
   }
 
@@ -326,6 +287,12 @@ export const POSPage: React.FC = () => {
   const handleConfirmQuantity = (product: Product, quantity: number, customSubtotal?: number) => {
     // Replace quantity in cart with the confirmed value and optional exact subtotal
     addItem(product, quantity, true, customSubtotal)
+    setLastScannedInfo({
+      barcode: product.barcode || product.item_code || String(product.id),
+      name: `${product.name} (Qty: ${quantity} ${product.unit || 'pcs'} × ${formatCurrency(product.price)})`,
+      status: 'added',
+      time: Date.now()
+    })
   }
 
   // Global POS Keyboard Shortcuts (F1: Help, F2: Search, F3: Discount, F4: Pay, F9: Clear Cart)

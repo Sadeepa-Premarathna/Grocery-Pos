@@ -214,16 +214,56 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
     })
   }
 
+  // ── Helper to auto-fill Quick New Item fields from existing barcode ─────────
+  const autoFillQuickNewItemFromBarcode = (rawBarcode: string) => {
+    const cleanCode = rawBarcode.trim()
+    if (!cleanCode) return
+    setNewItemBarcode(cleanCode)
+
+    const lower = cleanCode.toLowerCase()
+    const matched = (activeProducts || []).find(
+      (p) =>
+        p.is_active !== false &&
+        (p.is_active as any) !== 0 &&
+        (p as any).isActive !== false &&
+        ((p.barcode && p.barcode.trim().toLowerCase() === lower) ||
+          (p.item_code && p.item_code.trim().toLowerCase() === lower))
+    )
+
+    if (matched) {
+      setNewItemName(matched.name)
+      setNewItemCategoryId(matched.category_id || activeCategories[0]?.id)
+      setNewItemUnit(matched.unit || 'pcs')
+      setNewItemCostPrice(Number(matched.cost_price || (matched as any).costPrice || 0))
+      setNewItemSellingPrice(Number(matched.price || 0))
+      message.success(`✓ Existing product "${matched.name}" details auto-filled!`)
+    } else {
+      setNewItemName((prev) =>
+        prev.endsWith(cleanCode) ? prev.slice(0, prev.length - cleanCode.length).trim() : prev
+      )
+    }
+  }
+
   // ── Barcode Scanning Handler ───────────────────────────────────────────────
   useBarcodeScanner(
     (scannedCode) => {
-      if (!open || isQuickNewItemOpen) return
+      if (!open) return
 
       const cleanCode = scannedCode.trim()
+      if (!cleanCode) return
+
+      if (isQuickNewItemOpen) {
+        playScanBeep('success')
+        autoFillQuickNewItemFromBarcode(cleanCode)
+        return
+      }
+
+      const lower = cleanCode.toLowerCase()
       const matched = (activeProducts || []).find(
         (p) =>
-          (p.barcode && p.barcode.trim() === cleanCode) ||
-          (p.item_code && p.item_code.trim() === cleanCode)
+          p.is_active !== false &&
+          ((p.barcode && p.barcode.trim().toLowerCase() === lower) ||
+            (p.item_code && p.item_code.trim().toLowerCase() === lower))
       )
 
       if (matched) {
@@ -244,7 +284,7 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
         message.info(`Barcode "${cleanCode}" not in catalog. Register new item.`)
       }
     },
-    { captureInInputs: false, minLength: 3 }
+    { captureInInputs: isQuickNewItemOpen, minLength: 3 }
   )
 
   // ── Update row field ───────────────────────────────────────────────────────
@@ -306,14 +346,62 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
 
     try {
       setIsCreatingNewProduct(true)
+      const cleanBarcode = newItemBarcode.trim()
+      const lower = cleanBarcode.toLowerCase()
+      const existingMatch = cleanBarcode
+        ? (activeProducts || []).find(
+            (p) =>
+              p.is_active !== false &&
+              (p.is_active as any) !== 0 &&
+              (p as any).isActive !== false &&
+              ((p.barcode && p.barcode.trim().toLowerCase() === lower) ||
+                (p.item_code && p.item_code.trim().toLowerCase() === lower))
+          )
+        : undefined
+
+      const targetShopId = effectiveShop?.id
+
+      if (existingMatch) {
+        await productsApi.update(existingMatch.id, {
+          shopId: targetShopId,
+          shop_id: targetShopId,
+          categoryId: newItemCategoryId || existingMatch.category_id || activeCategories[0]?.id,
+          name: newItemName.trim(),
+          price: newItemSellingPrice,
+          costPrice: newItemCostPrice || 0,
+          barcode: cleanBarcode || existingMatch.barcode,
+          unit: newItemUnit || existingMatch.unit || 'pcs',
+          trackInventory: true,
+          isActive: true
+        })
+
+        playScanBeep('success')
+        message.success(`Existing product "${newItemName.trim()}" updated and added to bill!`)
+
+        addItemToBill(
+          {
+            ...existingMatch,
+            name: newItemName.trim(),
+            category_id: newItemCategoryId || existingMatch.category_id,
+            price: newItemSellingPrice,
+            cost_price: newItemCostPrice || 0,
+            barcode: cleanBarcode || existingMatch.barcode,
+            unit: newItemUnit || existingMatch.unit || 'pcs'
+          },
+          newItemQty || 10
+        )
+        setIsQuickNewItemOpen(false)
+        return
+      }
+
       const created = await productsApi.create({
-        shopId: currentShop?.id,
-        shop_id: currentShop?.id,
+        shopId: targetShopId,
+        shop_id: targetShopId,
         categoryId: newItemCategoryId || activeCategories[0]?.id,
         name: newItemName.trim(),
         price: newItemSellingPrice,
         costPrice: newItemCostPrice || 0,
-        barcode: newItemBarcode.trim() || undefined,
+        barcode: cleanBarcode || undefined,
         unit: newItemUnit || 'pcs',
         trackInventory: true,
         initialStock: 0 // Stock will be added through this GRN bill
@@ -1189,8 +1277,53 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
               Barcode / Item Code
             </div>
             <Input
+              data-barcode-input="true"
               value={newItemBarcode}
-              onChange={(e) => setNewItemBarcode(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value
+                setNewItemBarcode(val)
+                const clean = val.trim().toLowerCase()
+                if (clean.length >= 6) {
+                  const match = (activeProducts || []).find(
+                    (p) =>
+                      p.is_active !== false &&
+                      (p.is_active as any) !== 0 &&
+                      (p as any).isActive !== false &&
+                      ((p.barcode && p.barcode.trim().toLowerCase() === clean) ||
+                        (p.item_code && p.item_code.trim().toLowerCase() === clean))
+                  )
+                  if (match) {
+                    autoFillQuickNewItemFromBarcode(val)
+                  }
+                }
+              }}
+              onBlur={(e) => {
+                const clean = (e.currentTarget.value || '').trim().toLowerCase()
+                if (clean) {
+                  const match = (activeProducts || []).find(
+                    (p) =>
+                      p.is_active !== false &&
+                      (p.is_active as any) !== 0 &&
+                      (p as any).isActive !== false &&
+                      ((p.barcode && p.barcode.trim().toLowerCase() === clean) ||
+                        (p.item_code && p.item_code.trim().toLowerCase() === clean))
+                  )
+                  if (match) {
+                    autoFillQuickNewItemFromBarcode(e.currentTarget.value)
+                  }
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  const codeVal = (e.currentTarget.value || '').trim()
+                  if (codeVal) {
+                    playScanBeep('success')
+                    autoFillQuickNewItemFromBarcode(codeVal)
+                  }
+                }
+              }}
               placeholder="e.g. 479102930129..."
               style={{ borderRadius: 8, fontFamily: 'monospace', fontWeight: 700 }}
             />

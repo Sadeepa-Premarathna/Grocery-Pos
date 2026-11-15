@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react'
-import { X, Plus, Minus, Scale, AlertTriangle, Check, Cake, Banknote } from 'lucide-react'
+import { X, Plus, Minus, Scale, AlertTriangle, Check, ShoppingBag, Banknote } from 'lucide-react'
 import { message } from 'antd'
 import { Product } from '../../types/product'
 import { formatCurrency } from '../../lib/formatters'
@@ -526,7 +526,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
                     }}
                   />
                 ) : (
-                  <Cake size={34} color="#16a34a" />
+                  <ShoppingBag size={34} color="#16a34a" />
                 )}
               </div>
 

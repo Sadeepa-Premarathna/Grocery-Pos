@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react'
 import {
   Plus,
-  Cake,
+  ShoppingBag,
   Edit3,
   Package2,
   AlertTriangle,
@@ -152,6 +152,88 @@ export const ProductsPage: React.FC = () => {
     }, 100)
   }
 
+  const applyScannedOrTypedBarcode = (rawBarcode: string) => {
+    const scannedCode = rawBarcode.trim()
+    if (!scannedCode) return
+
+    const lower = scannedCode.toLowerCase()
+    const existing = products.find(
+      (p) =>
+        p.is_active !== false &&
+        (p.is_active as any) !== 0 &&
+        (p as any).isActive !== false &&
+        ((p.barcode && p.barcode.trim().toLowerCase() === lower) ||
+          (p.item_code && p.item_code.trim().toLowerCase() === lower))
+    )
+
+    playScanBeep('success')
+    hasScannedBarcodeRef.current = true
+    setBarcodeScannedHighlight(true)
+
+    if (existing) {
+      setEditingProduct(existing)
+      setModalSellingPrice(existing.price || 0)
+      setModalCostPrice(existing.cost_price || 0)
+      const pDiscType = existing.discount_type || (existing as any).discountType || 'NONE'
+      setModalDiscountType(pDiscType)
+      setProdStockWeightMode(existing.unit?.toLowerCase() === 'g' ? 'g' : 'kg')
+
+      form.setFieldsValue({
+        name: existing.name,
+        category_id: existing.category_id,
+        barcode: existing.barcode || existing.item_code || scannedCode,
+        price: existing.price,
+        cost_price: existing.cost_price || 0,
+        unit: existing.unit || 'pcs',
+        track_inventory: Boolean(existing.track_inventory),
+        discount_type: pDiscType,
+        discount_value:
+          existing.discount_value !== undefined
+            ? Number(existing.discount_value)
+            : (existing as any).discountValue !== undefined
+            ? Number((existing as any).discountValue)
+            : 0,
+        discount_min_qty:
+          existing.discount_min_qty !== undefined
+            ? Number(existing.discount_min_qty)
+            : (existing as any).discountMinQty !== undefined
+            ? Number((existing as any).discountMinQty)
+            : 1,
+        discount_label: existing.discount_label || (existing as any).discountLabel || '',
+        description: existing.description || '',
+        image_path: existing.image_path || (existing as any).imagePath || undefined
+      })
+
+      message.success({
+        content: `✓ Existing product "${existing.name}" found — details auto-filled!`,
+        key: 'product-barcode-scan',
+        duration: 3
+      })
+      return
+    }
+
+    const curName = String(form.getFieldValue('name') || '')
+    const cleanedName = curName.endsWith(scannedCode)
+      ? curName.slice(0, curName.length - scannedCode.length).trim()
+      : curName
+
+    form.setFieldsValue({
+      barcode: scannedCode,
+      ...(cleanedName !== curName ? { name: cleanedName } : {})
+    })
+    message.success({
+      content: `✓ Barcode Scanned: ${scannedCode}`,
+      key: 'product-barcode-scan',
+      duration: 2.5
+    })
+    setTimeout(() => {
+      const updatedName = form.getFieldValue('name')
+      if (!updatedName || !String(updatedName).trim()) {
+        nameInputRef.current?.focus?.()
+      }
+    }, 60)
+  }
+
   // Listen for hardware barcode scanner on Products Page (both when Modal is open or closed)
   useBarcodeScanner(
     (rawBarcode) => {
@@ -159,21 +241,7 @@ export const ProductsPage: React.FC = () => {
       if (!scannedCode) return
 
       if (isModalOpen) {
-        playScanBeep('success')
-        hasScannedBarcodeRef.current = true
-        setBarcodeScannedHighlight(true)
-        form.setFieldsValue({ barcode: scannedCode })
-        message.success({
-          content: `✓ Barcode Scanned: ${scannedCode}`,
-          key: 'product-barcode-scan',
-          duration: 2.5
-        })
-        setTimeout(() => {
-          const curName = form.getFieldValue('name')
-          if (!curName || !String(curName).trim()) {
-            nameInputRef.current?.focus?.()
-          }
-        }, 60)
+        applyScannedOrTypedBarcode(scannedCode)
         return
       }
 
@@ -400,7 +468,7 @@ export const ProductsPage: React.FC = () => {
                 border: '1px solid #86efac'
               }}
             >
-              <Cake size={20} />
+              <ShoppingBag size={20} />
             </div>
             <span>Product Catalog & Pricing</span>
             <span
@@ -419,7 +487,7 @@ export const ProductsPage: React.FC = () => {
             </span>
           </div>
           <div className="page-subtitle" style={{ marginTop: 4 }}>
-            Manage cake items, prices, barcodes, units, and profit margins · <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{currentShop?.name || 'Main Branch'}</span>
+            Manage products, prices, barcodes, units, and profit margins · <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{currentShop?.name || 'Main Branch'}</span>
           </div>
         </div>
 
@@ -848,7 +916,7 @@ export const ProductsPage: React.FC = () => {
                                   }
                                 }}
                               />
-                              <Cake size={18} style={{ position: 'absolute', zIndex: 0, opacity: 0.7 }} />
+                              <ShoppingBag size={18} style={{ position: 'absolute', zIndex: 0, opacity: 0.7 }} />
                             </div>
                             <div style={{ minWidth: 0 }}>
                               <div
@@ -1427,11 +1495,33 @@ export const ProductsPage: React.FC = () => {
                   if (e.key === 'Enter') {
                     e.preventDefault()
                     e.stopPropagation()
-                    playScanBeep('success')
-                    hasScannedBarcodeRef.current = true
-                    setBarcodeScannedHighlight(true)
-                    message.success('Barcode captured!')
-                    nameInputRef.current?.focus?.()
+                    const codeVal = (e.currentTarget.value || form.getFieldValue('barcode') || '').trim()
+                    if (codeVal) {
+                      applyScannedOrTypedBarcode(codeVal)
+                    } else {
+                      playScanBeep('success')
+                      hasScannedBarcodeRef.current = true
+                      setBarcodeScannedHighlight(true)
+                      message.success('Barcode captured!')
+                      nameInputRef.current?.focus?.()
+                    }
+                  }
+                }}
+                onBlur={(e) => {
+                  const val = (e.currentTarget.value || '').trim()
+                  if (val) {
+                    const lower = val.toLowerCase()
+                    const match = products.find(
+                      (p) =>
+                        p.is_active !== false &&
+                        (p.is_active as any) !== 0 &&
+                        (p as any).isActive !== false &&
+                        ((p.barcode && p.barcode.trim().toLowerCase() === lower) ||
+                          (p.item_code && p.item_code.trim().toLowerCase() === lower))
+                    )
+                    if (match && (!editingProduct || editingProduct.id !== match.id)) {
+                      applyScannedOrTypedBarcode(val)
+                    }
                   }
                 }}
                 allowClear={!barcodeScannedHighlight && !(editingProduct && editingProduct.barcode)}

@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import {
-  Cake,
+  ShoppingBag,
   Edit3,
   Trash2,
   Barcode,
@@ -129,10 +129,10 @@ export const ProductCardItem: React.FC<ProductCardItemProps> = ({
                 justifyContent: 'center'
               }}
             >
-              <Cake size={28} />
+              <ShoppingBag size={28} />
             </div>
             <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>
-              {product.category_name || 'Bakery Item'}
+              {product.category_name || 'Product'}
             </span>
           </div>
         )}

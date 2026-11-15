@@ -69,7 +69,7 @@ export const Cart: React.FC<CartProps> = ({ onOpenPaymentModal, onOpenDiscountMo
             <ShoppingCart size={24} color="#94a3b8" />
           </div>
           <div className="cart-empty-text">No items on this ticket</div>
-          <div className="cart-empty-sub">Tap any cake or scan barcode to add to counter</div>
+          <div className="cart-empty-sub">Tap any product or scan barcode to add to counter</div>
         </div>
       ) : (
         <div className="cart-items">

@@ -206,6 +206,57 @@ export const InventoryPage: React.FC = () => {
     }
   }
 
+  const autoFillNewProductFromBarcode = (rawBarcode: string) => {
+    const scannedCode = rawBarcode.trim()
+    if (!scannedCode) return
+
+    const lower = scannedCode.toLowerCase()
+    const matched = products.find(
+      (p) =>
+        p.is_active !== false &&
+        (p.is_active as any) !== 0 &&
+        (p as any).isActive !== false &&
+        ((p.barcode && p.barcode.trim().toLowerCase() === lower) ||
+          (p.item_code && p.item_code.trim().toLowerCase() === lower))
+    )
+
+    hasScannedNewBarcodeRef.current = true
+    setIsScannedBarcodeLocked(true)
+
+    if (matched) {
+      setNewProductWeightMode(matched.unit?.toLowerCase() === 'g' ? 'g' : 'kg')
+      form.setFieldsValue({
+        new_barcode: matched.barcode || matched.item_code || scannedCode,
+        new_name: matched.name,
+        new_category_id: matched.category_id || categories[0]?.id,
+        new_unit: matched.unit || 'pcs',
+        new_price: matched.price || 0,
+        new_cost_price: matched.cost_price || 0,
+        new_description: matched.description || '',
+        new_image_path:
+          matched.image_path ||
+          (matched as any).imagePath ||
+          getAutoMatchedProductImage(matched.name, matched.category_name),
+        product_id: matched.id,
+        price: matched.price || 0,
+        cost_price: matched.cost_price || 0
+      })
+      message.success(`✓ Existing product "${matched.name}" (${scannedCode}) — details auto-filled!`)
+      return
+    }
+
+    const curName = String(form.getFieldValue('new_name') || '')
+    const cleanedName = curName.endsWith(scannedCode)
+      ? curName.slice(0, curName.length - scannedCode.length).trim()
+      : curName
+
+    form.setFieldsValue({
+      new_barcode: scannedCode,
+      ...(cleanedName !== curName ? { new_name: cleanedName } : {})
+    })
+    message.success(`✓ Scanned Barcode: ${scannedCode}`)
+  }
+
   // Listen for hardware barcode scans on Inventory Page (for Stock In or New Product registration)
   useBarcodeScanner(
     (rawBarcode) => {
@@ -215,6 +266,8 @@ export const InventoryPage: React.FC = () => {
       const matched = products.find(
         (p) =>
           p.is_active !== false &&
+          (p.is_active as any) !== 0 &&
+          (p as any).isActive !== false &&
           ((p.barcode && p.barcode.trim().toLowerCase() === lower) ||
             (p.item_code && p.item_code.trim().toLowerCase() === lower))
       )
@@ -222,10 +275,7 @@ export const InventoryPage: React.FC = () => {
       playScanBeep('success')
       if (isModalOpen) {
         if (entryMode === 'NEW') {
-          hasScannedNewBarcodeRef.current = true
-          setIsScannedBarcodeLocked(true)
-          form.setFieldsValue({ new_barcode: scannedCode })
-          message.success(`✓ Scanned Barcode: ${scannedCode}`)
+          autoFillNewProductFromBarcode(scannedCode)
         } else if (matched) {
           form.setFieldsValue({ product_id: matched.id })
           handleProductSelectInMovementModal(matched.id)
@@ -596,24 +646,63 @@ export const InventoryPage: React.FC = () => {
           }
         }
 
-        const createdProd = await productsApi.create({
-          categoryId: values.new_category_id,
-          name: values.new_name.trim(),
-          description: values.new_description || '',
-          price: Number(values.new_price) || 0,
-          costPrice: Number(values.new_cost_price) || 0,
-          barcode: itemCode,
-          unit: values.new_unit || 'pcs',
-          trackInventory: true,
-          initialStock: finalNewStock,
-          imagePath: values.new_image_path || getAutoMatchedProductImage(values.new_name, selectedCat?.name),
-          minStockAlert: 5,
-          shopId: currentShop?.id,
-          shop_id: currentShop?.id
-        })
+        const lowerCode = itemCode.toLowerCase()
+        const existingProd = products.find(
+          (p) =>
+            p.is_active !== false &&
+            (p.is_active as any) !== 0 &&
+            (p as any).isActive !== false &&
+            ((p.barcode && p.barcode.trim().toLowerCase() === lowerCode) ||
+              (p.item_code && p.item_code.trim().toLowerCase() === lowerCode))
+        )
 
-        // Also record supplier details and expense for the initial stock batch if stock > 0
-        if (finalNewStock > 0 && createdProd?.id) {
+        const resolvedImagePath =
+          values.new_image_path ||
+          existingProd?.image_path ||
+          (existingProd as any)?.imagePath ||
+          getAutoMatchedProductImage(values.new_name, selectedCat?.name)
+
+        let targetProdId: string | undefined = existingProd?.id
+        if (existingProd) {
+          await productsApi.update(existingProd.id, {
+            shopId: currentShop?.id,
+            shop_id: currentShop?.id,
+            categoryId: values.new_category_id || existingProd.category_id,
+            name: values.new_name.trim(),
+            description: values.new_description || existingProd.description || '',
+            price: Number(values.new_price) || 0,
+            costPrice: Number(values.new_cost_price) || 0,
+            barcode: itemCode,
+            unit: values.new_unit || existingProd.unit || 'pcs',
+            trackInventory: true,
+            imagePath: resolvedImagePath,
+            isActive: true,
+            discountType: existingProd.discount_type || (existingProd as any).discountType,
+            discountValue: existingProd.discount_value,
+            discountMinQty: existingProd.discount_min_qty,
+            discountLabel: existingProd.discount_label
+          })
+        } else {
+          const createdProd = await productsApi.create({
+            categoryId: values.new_category_id,
+            name: values.new_name.trim(),
+            description: values.new_description || '',
+            price: Number(values.new_price) || 0,
+            costPrice: Number(values.new_cost_price) || 0,
+            barcode: itemCode,
+            unit: values.new_unit || 'pcs',
+            trackInventory: true,
+            initialStock: finalNewStock,
+            imagePath: resolvedImagePath,
+            minStockAlert: 5,
+            shopId: currentShop?.id,
+            shop_id: currentShop?.id
+          })
+          targetProdId = createdProd?.id
+        }
+
+        // Also record supplier details and expense for the stock batch if stock > 0
+        if (finalNewStock > 0 && targetProdId) {
           const selectedSupplier = suppliers.find((s) => s.id === values.supplier_id)
           const supplierName = values.supplier_name || selectedSupplier?.name || 'Initial Supplier'
           const totalStockCost = values.total_stock_cost !== undefined && values.total_stock_cost !== null
@@ -621,10 +710,10 @@ export const InventoryPage: React.FC = () => {
             : Math.round(finalNewStock * (Number(values.new_cost_price) || 0) * 100) / 100
 
           await inventoryApi.recordMovement({
-            productId: createdProd.id,
+            productId: targetProdId,
             type: 'IN',
             quantity: finalNewStock,
-            note: values.new_note || 'Initial stock receipt',
+            note: values.new_note || (existingProd ? 'Stock receipt (updated item)' : 'Initial stock receipt'),
             costPerUnit: Number(values.new_cost_price) || 0,
             doneBy: currentUser?.name || currentUser?.role || 'Owner',
             supplierId: values.supplier_id,
@@ -636,7 +725,11 @@ export const InventoryPage: React.FC = () => {
           }, currentShop.id)
         }
 
-        message.success(`New item "${values.new_name}" created & initial stock recorded!`)
+        message.success(
+          existingProd
+            ? `Existing item "${values.new_name}" updated & stock received!`
+            : `New item "${values.new_name}" created & initial stock recorded!`
+        )
       }
 
       setIsModalOpen(false)
@@ -1508,7 +1601,7 @@ export const InventoryPage: React.FC = () => {
               </div>
               <div>
                 <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.02em' }}>
-                  {entryMode === 'NEW' ? 'Receive & Register New Cake Item' : 'Inventory Stock Update'}
+                  {entryMode === 'NEW' ? 'Receive & Register New Product' : 'Inventory Stock Update'}
                 </div>
                 <div style={{ fontSize: 12, color: '#64748b', fontWeight: 500, marginTop: 1 }}>
                   {entryMode === 'NEW' ? 'Add new item to catalog and receive initial stock balance' : 'Step 1: Set quantities, weights, money amounts, or pricing'}
@@ -2734,10 +2827,32 @@ export const InventoryPage: React.FC = () => {
                           if (e.key === 'Enter') {
                             e.preventDefault()
                             e.stopPropagation()
-                            hasScannedNewBarcodeRef.current = true
-                            setIsScannedBarcodeLocked(true)
-                            playScanBeep('success')
-                            message.success('Barcode captured and locked!')
+                            const codeVal = (e.currentTarget.value || form.getFieldValue('new_barcode') || '').trim()
+                            if (codeVal) {
+                              autoFillNewProductFromBarcode(codeVal)
+                            } else {
+                              hasScannedNewBarcodeRef.current = true
+                              setIsScannedBarcodeLocked(true)
+                              playScanBeep('success')
+                              message.success('Barcode captured and locked!')
+                            }
+                          }
+                        }}
+                        onBlur={(e) => {
+                          const val = (e.currentTarget.value || '').trim()
+                          if (val) {
+                            const lower = val.toLowerCase()
+                            const match = products.find(
+                              (p) =>
+                                p.is_active !== false &&
+                                (p.is_active as any) !== 0 &&
+                                (p as any).isActive !== false &&
+                                ((p.barcode && p.barcode.trim().toLowerCase() === lower) ||
+                                  (p.item_code && p.item_code.trim().toLowerCase() === lower))
+                            )
+                            if (match) {
+                              autoFillNewProductFromBarcode(val)
+                            }
                           }
                         }}
                       />
