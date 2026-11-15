@@ -17,11 +17,11 @@ type AuthMode = 'credentials' | 'passcode'
 export const KATUGASTOTA_SHOP: Shop = {
   id: 'b0000000-0000-0000-0000-000000000001',
   tenant_id: 'a0000000-0000-0000-0000-000000000001',
-  name: 'Wasana Cake - Katugastota',
+  name: 'Rajawaththa Super',
   branch_code: 'B1',
-  address: 'Horana Wasana Bakers Galagedara Road Katugastota',
+  address: 'Rajawaththa Super',
   phone: '071-1172201',
-  email: 'wasana@cakes.lk',
+  email: 'info@rajawaththasuper.lk',
   currency: 'LKR',
   is_active: true
 }
@@ -29,11 +29,11 @@ export const KATUGASTOTA_SHOP: Shop = {
 export const POOJAPITIYA_SHOP: Shop = {
   id: 'b0000000-0000-0000-0000-000000000002',
   tenant_id: 'a0000000-0000-0000-0000-000000000001',
-  name: 'Wasana Cake - Poojapitiya',
+  name: 'Rajawaththa Super - Branch 2',
   branch_code: 'B2',
-  address: 'Wasana Cake, Poojapitiya Road, Poojapitiya',
+  address: 'Rajawaththa Super - Branch 2',
   phone: '071-1172201',
-  email: 'poojapitiya@wasanacake.com',
+  email: 'branch2@rajawaththasuper.lk',
   currency: 'LKR',
   is_active: true
 }

@@ -24,9 +24,9 @@ interface AppState {
 const DEFAULT_SHOP: Shop = {
   id: 'b0000000-0000-0000-0000-000000000001',
   tenant_id: 'a0000000-0000-0000-0000-000000000001',
-  name: 'Wasana Cake - Katugastota',
+  name: 'Rajawaththa Super',
   branch_code: 'B1',
-  address: 'Horana Wasana Bakers Galagedara Road Katugastota',
+  address: 'Rajawaththa Super',
   phone: '071-1172201',
   currency: 'LKR',
   is_active: true

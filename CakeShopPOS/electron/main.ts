@@ -172,7 +172,7 @@ function setupIpcHandlers() {
         phone: shop.phone,
         email: shop.email,
         currency: shop.currency || 'LKR',
-        receiptFooter: shop.receipt_footer || 'Thank you for visiting Wasana Cake - Katugastota!'
+        receiptFooter: shop.receipt_footer || 'Thank you for shopping at Rajawaththa Super!'
       }
     }
     return null

@@ -114,7 +114,7 @@ export const PINLoginPage: React.FC = () => {
           </div>
         </div>
 
-        <h1 className="pin-title">Wasana Cake</h1>
+        <h1 className="pin-title">Rajawaththa Super</h1>
         <p className="pin-subtitle">
           <span className="pin-branch-badge">
             POS Terminal {currentTerminalId || '01'}

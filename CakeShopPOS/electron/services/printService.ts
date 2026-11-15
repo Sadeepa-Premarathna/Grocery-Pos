@@ -212,9 +212,9 @@ export const printService = {
         </head>
         <body>
           <div class="text-center">
-            <div class="title">${(data.shopName || 'Wasana Cake - Katugastota').toUpperCase()}</div>
+            <div class="title">${(data.shopName || 'Rajawaththa Super').toUpperCase()}</div>
             ${data.branchName ? `<div class="subtitle">${data.branchName}</div>` : ''}
-            ${data.address ? `<div class="subtitle">${data.address}</div>` : '<div class="subtitle">Horana Wasana Bakers Galagedara Road Katugastota</div>'}
+            ${data.address ? `<div class="subtitle">${data.address}</div>` : '<div class="subtitle">Rajawaththa Super</div>'}
             ${data.phone ? `<div class="subtitle">Tel: ${data.phone}</div>` : '<div class="subtitle">Tel: 071-1172201</div>'}
           </div>
 
@@ -291,7 +291,7 @@ export const printService = {
           <div class="divider"></div>
 
           <div class="footer">
-            <div class="footer-note">${data.footerNote || 'Thank you for visiting Wasana Cake! 🎂'}</div>
+            <div class="footer-note">${data.footerNote || 'Thank you for shopping at Rajawaththa Super!'}</div>
             <div>Please retain this receipt for warranty / queries.</div>
             <div class="branding">Software By Nexzt.lk</div>
           </div>
@@ -362,16 +362,16 @@ export const printService = {
 
   testPrint: async (targetPrinter?: string): Promise<{ success: boolean; message?: string; printerUsed?: string }> => {
     return printService.printReceipt({
-      shopName: 'Wasana Cake - Katugastota',
-      branchName: 'Katugastota, Kandy — Test Print',
+      shopName: 'Rajawaththa Super',
+      branchName: 'Rajawaththa Super — Test Print',
       orderNo: 'B1-TEST-' + Math.floor(1000 + Math.random() * 9000),
       dateTime: new Date().toLocaleString(),
       items: [
-        { name: 'Chocolate Fudge Cake 1kg', quantity: 1, unitPrice: 3800, subtotal: 3800 },
-        { name: 'Spicy Chicken Pastry', quantity: 2, unitPrice: 200, subtotal: 400 },
-        { name: 'Vanilla Eclair', quantity: 3, unitPrice: 260, subtotal: 780 }
+        { name: 'Keeri Samba Rice 5kg', quantity: 1, unitPrice: 1300, subtotal: 1300 },
+        { name: 'Anchor Milk Powder 400g', quantity: 2, unitPrice: 1050, subtotal: 2100 },
+        { name: 'Coconut Oil 1L', quantity: 1, unitPrice: 780, subtotal: 780 }
       ],
-      subtotal: 4980,
+      subtotal: 4180,
       discountAmount: 0,
       taxAmount: 0,
       totalAmount: 4980,
@@ -480,7 +480,7 @@ export const printService = {
         </head>
         <body>
           <div class="text-center">
-            <div class="title">${data.shopName || 'Wasana Cake - Katugastota'}</div>
+            <div class="title">${data.shopName || 'Rajawaththa Super'}</div>
             ${data.branchName ? `<div style="font-size: 11px;">${data.branchName}</div>` : ''}
             ${data.address ? `<div style="font-size: 10px; color: #222;">${data.address}</div>` : ''}
             ${data.phone ? `<div style="font-size: 10px; color: #222;">Tel: ${data.phone}</div>` : ''}
@@ -717,7 +717,7 @@ export const printService = {
         </head>
         <body>
           <div class="text-center">
-            <div class="title">${data.shopName || 'Wasana Cake - Katugastota'}</div>
+            <div class="title">${data.shopName || 'Rajawaththa Super'}</div>
             ${data.branchName ? `<div style="font-size: 11px;">${data.branchName}</div>` : ''}
             ${data.address ? `<div style="font-size: 10px; color: #222;">${data.address}</div>` : ''}
             ${data.phone ? `<div style="font-size: 10px; color: #222;">Tel: ${data.phone}</div>` : ''}

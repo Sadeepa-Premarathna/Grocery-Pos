@@ -35,13 +35,13 @@ export const shopsApi = {
       }
       return {
         id: 'b0000000-0000-0000-0000-000000000001',
-        name: 'Wasana Cake - Katugastota',
+        name: 'Rajawaththa Super',
         branchCode: 'B1',
-        address: 'Horana Wasana Bakers Galagedara Road Katugastota',
+        address: 'Rajawaththa Super',
         phone: '071-1172201',
-        email: 'wasana@cakes.lk',
+        email: 'info@rajawaththasuper.lk',
         currency: 'LKR',
-        receiptFooter: 'Thank you for visiting Wasana Cake - Katugastota!'
+        receiptFooter: 'Thank you for shopping at Rajawaththa Super!'
       }
     }
   },

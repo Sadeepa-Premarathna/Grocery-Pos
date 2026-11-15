@@ -346,9 +346,9 @@ export const ExpensesPage: React.FC = () => {
     setIsPrintingVoucher(exp.id)
     try {
       const voucherData = {
-        shopName: currentShop?.name || 'Wasana Cake - Katugastota',
+        shopName: currentShop?.name || 'Rajawaththa Super',
         branchName: `Branch: ${currentShop?.branch_code || 'B1'} · Petty Cash Register`,
-        address: currentShop?.address || 'Horana Wasana Bakers Galagedara Road Katugastota',
+        address: currentShop?.address || 'Rajawaththa Super',
         phone: currentShop?.phone || '071-1172201',
         voucherNo: exp.localId
           ? exp.localId.replace('exp-', 'EXP-')
@@ -358,7 +358,7 @@ export const ExpensesPage: React.FC = () => {
         description: exp.description,
         amount: exp.amount,
         addedBy: exp.addedBy || currentUser?.name || 'Cashier',
-        footerNote: 'Wasana Cake Katugastota · Cash Drawer Outflow Slip'
+        footerNote: 'Rajawaththa Super · Cash Drawer Outflow Slip'
       }
 
       const res = await expensesApi.printVoucher(voucherData)

@@ -1141,8 +1141,8 @@ export const ReportsPage: React.FC = () => {
               {selectedBranchId === 'all'
                 ? 'All Branches Combined'
                 : selectedBranchId === 'b0000000-0000-0000-0000-000000000002'
-                ? 'Wasana Cake - Poojapitiya (B2)'
-                : 'Wasana Cake - Katugastota (B1)'}
+                ? 'Rajawaththa Super - Branch 2 (B2)'
+                : 'Rajawaththa Super (B1)'}
             </span>
           </div>
         </div>
@@ -3068,7 +3068,7 @@ export const ReportsPage: React.FC = () => {
                             </h4>
                           </div>
                           <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 4 }}>
-                            {b.address || 'Wasana Cake'} · Phone: <strong>{b.phone || '071-1172201'}</strong>
+                            {b.address || 'Rajawaththa Super'} · Phone: <strong>{b.phone || '071-1172201'}</strong>
                           </div>
                         </div>
 

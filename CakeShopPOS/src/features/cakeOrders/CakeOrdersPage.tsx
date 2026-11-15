@@ -255,7 +255,7 @@ export const CakeOrdersPage: React.FC = () => {
     try {
       message.loading({ content: 'Sending to thermal printer...', key: 'print' })
       const printData = {
-        shopName: currentShop?.name || 'Wasana Cake - Katugastota',
+        shopName: currentShop?.name || 'Rajawaththa Super',
         branchName: currentShop?.branch_code ? `Branch: ${currentShop.branch_code}` : undefined,
         address: currentShop?.address,
         phone: currentShop?.phone || '071-1172201',

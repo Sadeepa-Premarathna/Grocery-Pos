@@ -424,8 +424,8 @@ export const OrdersPage: React.FC = () => {
       const preferredPrinter = localStorage.getItem('selected_printer') || undefined
       await window.electronAPI.printReceipt(
         {
-          shopName: currentShop?.name || 'Wasana Cake - Katugastota',
-          address: currentShop?.address || 'Horana Wasana Bakers Galagedara Road Katugastota',
+          shopName: currentShop?.name || 'Rajawaththa Super',
+          address: currentShop?.address || 'Rajawaththa Super',
           phone: currentShop?.phone || '071-1172201',
           orderNo: order.orderNo,
           cashierName: order.cashierId || currentUser?.name || 'Staff',

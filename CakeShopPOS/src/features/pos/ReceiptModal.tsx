@@ -33,8 +33,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ isOpen, onClose, ord
       if (window.electronAPI && orderData) {
         const preferredPrinter = localStorage.getItem('selected_printer') || undefined
         await window.electronAPI.printReceipt({
-          shopName: currentShop?.name || 'Wasana Cake - Katugastota',
-          address: currentShop?.address || 'Horana Wasana Bakers Galagedara Road Katugastota',
+          shopName: currentShop?.name || 'Rajawaththa Super',
+          address: currentShop?.address || 'Rajawaththa Super',
           phone: currentShop?.phone || '071-1172201',
           orderNo: orderData.order_no,
           cashierName: orderData.cashier_name,
@@ -200,10 +200,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ isOpen, onClose, ord
           }}>
             {/* Store Header */}
             <div className="receipt-logo" style={{ fontSize: 18, fontWeight: 900, textAlign: 'center', color: '#0f172a', marginBottom: 4 }}>
-              {currentShop?.name || 'Wasana Cake - Katugastota'}
+              {currentShop?.name || 'Rajawaththa Super'}
             </div>
             <div style={{ textAlign: 'center', fontSize: 11, color: '#64748b', marginBottom: 12, lineHeight: 1.4 }}>
-              {currentShop?.address || 'Horana Wasana Bakers Galagedara Road Katugastota'}<br />
+              {currentShop?.address || 'Rajawaththa Super'}<br />
               Tel: {currentShop?.phone || '071-1172201'}
             </div>
             
@@ -296,7 +296,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ isOpen, onClose, ord
 
             {/* Footer */}
             <div style={{ marginTop: 14, paddingTop: 10, borderTop: '1.5px dashed #cbd5e1', textAlign: 'center', fontSize: 11, color: '#64748b' }}>
-              <p style={{ fontWeight: 700, color: '#0f172a' }}>Thank you for visiting Wasana Cake!</p>
+              <p style={{ fontWeight: 700, color: '#0f172a' }}>Thank you for shopping at Rajawaththa Super!</p>
               <p style={{ fontSize: 10, marginTop: 2 }}>Please come again soon</p>
               <div style={{
                 marginTop: 10,
