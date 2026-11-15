@@ -569,7 +569,8 @@ export const SuppliersPage: React.FC = () => {
       style={{
         padding: '24px 28px',
         background: '#f8fafc',
-        minHeight: '100%',
+        height: '100%',
+        overflowY: 'auto',
         fontFamily: "'Poppins', 'Noto Sans Sinhala', system-ui, sans-serif"
       }}
     >

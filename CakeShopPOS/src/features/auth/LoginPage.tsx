@@ -50,28 +50,28 @@ const PRESET_OPERATORS: OperatorProfile[] = [
   {
     id: 'u0000000-0000-0000-0000-000000000003',
     name: 'Cashier 01',
-    email: 'cashier1@wasanabakes.lk',
+    email: 'cashier1@rj.com',
     role: 'cashier',
     roleTitle: 'Cashier 01'
   },
   {
     id: 'u0000000-0000-0000-0000-000000000004',
     name: 'Cashier 02',
-    email: 'cashier2@wasanabakes.lk',
+    email: 'cashier2@rj.com',
     role: 'cashier',
     roleTitle: 'Cashier 02'
   },
   {
     id: 'u0000000-0000-0000-0000-000000000002',
     name: 'Sunil Jayasinghe',
-    email: 'manager@wasanabakes.lk',
+    email: 'manager@rj.com',
     role: 'manager',
     roleTitle: 'Branch Manager'
   },
   {
     id: 'u0000000-0000-0000-0000-000000000001',
     name: 'Janaka Ariyarathna',
-    email: 'owner@wasanabakes.lk',
+    email: 'owner@rj.com',
     role: 'owner',
     roleTitle: 'Store Owner'
   },
@@ -87,7 +87,7 @@ const PRESET_OPERATORS: OperatorProfile[] = [
 export const LoginPage: React.FC = () => {
   const [mode, setMode] = useState<AuthMode>('credentials')
   const [selectedOperator] = useState<OperatorProfile | null>(PRESET_OPERATORS[0])
-  const [email, setEmail] = useState('cashier1@wasanabakes.lk')
+  const [email, setEmail] = useState('cashier1@rj.com')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [rememberMe, setRememberMe] = useState(true)
@@ -315,12 +315,13 @@ export const LoginPage: React.FC = () => {
 
         const foundOp = isPoojapitiya
           ? (PRESET_OPERATORS.find((o) => o.id === 'u0000000-0000-0000-0000-000000000005') || PRESET_OPERATORS[4])
-          : PRESET_OPERATORS.find(
-              (o) =>
-                o.email.toLowerCase() === cleanEmail ||
-                cleanEmail.startsWith(o.role) ||
-                cleanEmail.includes(o.name.toLowerCase().split(' ')[0])
-            )
+          : (PRESET_OPERATORS.find((o) => o.email.toLowerCase() === cleanEmail) ||
+             PRESET_OPERATORS.find((o) => cleanEmail.startsWith(o.email.split('@')[0].toLowerCase())) ||
+             PRESET_OPERATORS.find(
+               (o) =>
+                 cleanEmail.startsWith(o.role) ||
+                 cleanEmail.includes(o.name.toLowerCase().split(' ')[0])
+             ))
 
         const validRolePasswords: Record<string, string[]> = {
           owner: ['JanakaW@2024!', 'owner123', '843522', '123456'],

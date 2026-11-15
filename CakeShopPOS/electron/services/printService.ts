@@ -1,4 +1,31 @@
-import { BrowserWindow } from 'electron'
+import { app, BrowserWindow } from 'electron'
+import fs from 'fs'
+import path from 'path'
+
+let cachedBillLogoDataUri: string | null = null
+
+function getBillHeaderLogoDataUri(): string | null {
+  if (cachedBillLogoDataUri) return cachedBillLogoDataUri
+  const filename = 'bill-header-logo.jpg'
+  const candidatePaths = [
+    path.join(__dirname, '../renderer/images', filename),
+    path.join(__dirname, '../../public/images', filename),
+    path.join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'public/images', filename),
+    path.join(app.getAppPath(), 'out/renderer/images', filename),
+    path.join(process.resourcesPath || '', 'images', filename),
+    path.join(process.cwd(), 'public/images', filename)
+  ]
+  for (const p of candidatePaths) {
+    try {
+      if (p && fs.existsSync(p)) {
+        const b64 = fs.readFileSync(p).toString('base64')
+        cachedBillLogoDataUri = `data:image/jpeg;base64,${b64}`
+        return cachedBillLogoDataUri
+      }
+    } catch (_) {}
+  }
+  return null
+}
 
 export interface ReceiptPrintData {
   shopName: string
@@ -104,6 +131,26 @@ export const printService = {
           </div>
         `
       }).join('')
+
+      const billLogoDataUri = getBillHeaderLogoDataUri()
+      const headerHtml = billLogoDataUri
+        ? `
+          <div class="text-center" style="margin-bottom: 6px;">
+            <img
+              src="${billLogoDataUri}"
+              alt="${data.shopName || 'Rajawaththa Super'}"
+              style="width: 100%; max-width: 72mm; height: auto; display: block; margin: 0 auto; object-fit: contain;"
+            />
+          </div>
+        `
+        : `
+          <div class="text-center">
+            <div class="title">${(data.shopName || 'Rajawaththa Super').toUpperCase()}</div>
+            ${data.branchName ? `<div class="subtitle">${data.branchName}</div>` : ''}
+            ${data.address ? `<div class="subtitle">${data.address}</div>` : '<div class="subtitle">Rajawaththa Super</div>'}
+            ${data.phone ? `<div class="subtitle">Tel: ${data.phone}</div>` : '<div class="subtitle">Tel: 071-1172201</div>'}
+          </div>
+        `
 
       const html = `
         <!DOCTYPE html>
@@ -211,12 +258,7 @@ export const printService = {
           </style>
         </head>
         <body>
-          <div class="text-center">
-            <div class="title">${(data.shopName || 'Rajawaththa Super').toUpperCase()}</div>
-            ${data.branchName ? `<div class="subtitle">${data.branchName}</div>` : ''}
-            ${data.address ? `<div class="subtitle">${data.address}</div>` : '<div class="subtitle">Rajawaththa Super</div>'}
-            ${data.phone ? `<div class="subtitle">Tel: ${data.phone}</div>` : '<div class="subtitle">Tel: 071-1172201</div>'}
-          </div>
+          ${headerHtml}
 
           <div class="divider"></div>
 

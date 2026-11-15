@@ -346,8 +346,9 @@ function setupIpcHandlers() {
           LOWER(role) = ? OR 
           (LOWER(name) LIKE '%poojapitiya%' AND ? = 1) OR
           (LOWER(email) LIKE '%branch2%' AND ? = 1)
-        ) AND is_active = 1`,
-        [input, `${input}%`, input, isPoojapitiyaAlias ? 1 : 0, isPoojapitiyaAlias ? 1 : 0]
+        ) AND is_active = 1
+        ORDER BY CASE WHEN LOWER(email) = ? THEN 0 ELSE 1 END`,
+        [input, `${input}%`, input, isPoojapitiyaAlias ? 1 : 0, isPoojapitiyaAlias ? 1 : 0, input]
       )
       
       if (!users || users.length === 0) {

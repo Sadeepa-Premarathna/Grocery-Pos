@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { X, Printer, Receipt, CheckCircle2, Loader2 } from 'lucide-react'
 import { formatCurrency, formatDateTime, formatQuantityWithUnit } from '../../lib/formatters'
+import { getProductImageSrc } from '../../lib/imageHelper'
 import { useAppStore } from '../../store/appStore'
 
 interface ReceiptModalProps {
@@ -198,13 +199,20 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ isOpen, onClose, ord
             maxWidth: '100%',
             margin: '0 auto'
           }}>
-            {/* Store Header */}
-            <div className="receipt-logo" style={{ fontSize: 18, fontWeight: 900, textAlign: 'center', color: '#0f172a', marginBottom: 4 }}>
-              {currentShop?.name || 'Rajawaththa Super'}
-            </div>
-            <div style={{ textAlign: 'center', fontSize: 11, color: '#64748b', marginBottom: 12, lineHeight: 1.4 }}>
-              {currentShop?.address || 'Rajawaththa Super'}<br />
-              Tel: {currentShop?.phone || '071-1172201'}
+            {/* Store Header Logo */}
+            <div style={{ textAlign: 'center', marginBottom: 10 }}>
+              <img
+                src={getProductImageSrc('/images/bill-header-logo.jpg') || '/images/bill-header-logo.jpg'}
+                alt="Rajawaththa Super"
+                style={{
+                  width: '100%',
+                  maxWidth: 340,
+                  height: 'auto',
+                  display: 'block',
+                  margin: '0 auto',
+                  objectFit: 'contain'
+                }}
+              />
             </div>
             
             <div style={{ borderTop: '1.5px dashed #cbd5e1', margin: '10px 0' }} />

@@ -661,7 +661,7 @@ export const OrdersPage: React.FC = () => {
   }, [selectedOrder, currentUser])
 
   return (
-    <div className="page-container" style={{ padding: '18px 24px', gap: 16 }}>
+    <div className="page-container" style={{ padding: '18px 24px', gap: 16, overflowY: 'auto' }}>
       {/* ── Page Header ── */}
       <div className="page-header" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
         <div style={{ minWidth: 260, flex: '1 1 auto' }}>
@@ -1065,8 +1065,8 @@ export const OrdersPage: React.FC = () => {
           borderRadius: 14,
           border: '1px solid var(--border)',
           boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
-          overflow: 'hidden',
-          flex: 1
+          overflowX: 'auto',
+          flexShrink: 0
         }}
       >
         <Table

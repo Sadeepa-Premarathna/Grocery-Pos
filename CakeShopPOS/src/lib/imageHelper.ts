@@ -16,7 +16,7 @@ export const GROCERY_IMAGE_PRESETS: ImagePreset[] = [
   {
     id: 'rice_bag',
     name: 'Rice & Basmati',
-    path: '/images/grocery/rice_bag.svg',
+    path: '/images/grocery/rice_bag.png',
     keywords: ['rice', 'samba', 'nadu', 'keeri', 'basmati', 'kakulu', 'red rice', 'white rice', 'suwandel', 'haal'],
     categories: ['Rice, Grains & Pulses', 'Rice & Grains'],
     categoryKey: 'grains'
@@ -24,71 +24,111 @@ export const GROCERY_IMAGE_PRESETS: ImagePreset[] = [
   {
     id: 'lentils_grains',
     name: 'Lentils, Dhal & Pulses',
-    path: '/images/grocery/lentils_grains.svg',
+    path: '/images/grocery/lentils_grains.png',
     keywords: ['dhal', 'dal', 'lentil', 'parippu', 'mysore', 'gram', 'chickpea', 'kadala', 'moong', 'mung', 'green gram', 'cowpea', 'kaupi', 'soy', 'soya meat', 'beans dry', 'oats', 'cereal', 'cornflakes'],
     categories: ['Rice, Grains & Pulses', 'Grains & Pulses'],
     categoryKey: 'grains'
   },
   {
     id: 'flour_sugar',
-    name: 'Flour, Sugar & Salt',
-    path: '/images/grocery/flour_sugar.svg',
-    keywords: ['flour', 'atta', 'maida', 'kurakkan', 'wheat', 'piti', 'sugar', 'seeni', 'brown sugar', 'white sugar', 'jaggery', 'hakuru', 'salt', 'lunu', 'semolina', 'rava', 'baking powder', 'yeast', 'cornflour'],
+    name: 'Flour & Salt',
+    path: '/images/grocery/flour_sugar.png',
+    keywords: ['flour', 'atta', 'maida', 'kurakkan', 'wheat', 'piti', 'salt', 'lunu', 'semolina', 'rava', 'baking powder', 'yeast', 'cornflour'],
+    categories: ['Rice, Grains & Pulses', 'Spices, Oil & Cooking'],
+    categoryKey: 'cooking'
+  },
+  {
+    id: 'sugar_pack',
+    name: 'Sugar & Jaggery',
+    path: '/images/grocery/sugar_pack.png',
+    keywords: ['sugar', 'seeni', 'brown sugar', 'white sugar', 'jaggery', 'hakuru', 'caster', 'icing sugar'],
     categories: ['Rice, Grains & Pulses', 'Spices, Oil & Cooking'],
     categoryKey: 'cooking'
   },
   {
     id: 'cooking_oil',
-    name: 'Cooking Oil & Ghee',
-    path: '/images/grocery/cooking_oil.svg',
-    keywords: ['oil', 'coconut oil', 'pol thel', 'vegetable oil', 'sunflower', 'palm oil', 'olive oil', 'sesame', 'gingelly', 'ghee', 'margarine', 'astra', 'flora'],
+    name: 'Cooking Oil & Coconut Oil',
+    path: '/images/grocery/cooking_oil.png',
+    keywords: ['oil', 'coconut oil', 'pol thel', 'vegetable oil', 'sunflower', 'palm oil', 'olive oil', 'sesame', 'gingelly'],
     categories: ['Spices, Oil & Cooking'],
     categoryKey: 'cooking'
   },
   {
     id: 'spices_masala',
     name: 'Spices, Noodles & Sauces',
-    path: '/images/grocery/spices_masala.svg',
+    path: '/images/grocery/spices_masala.png',
     keywords: ['spice', 'masala', 'chilli', 'miris', 'turmeric', 'kaha', 'curry', 'thunapaha', 'pepper', 'gammiris', 'cumin', 'coriander', 'kottamalli', 'mustard', 'aba', 'cinnamon', 'kurundu', 'cardamom', 'clove', 'goraka', 'tamarind', 'siyambala', 'vinegar', 'sauce', 'ketchup', 'soya sauce', 'noodle', 'maggi', 'kottu', 'prima', 'pasta', 'macaroni', 'papadam', 'maldive fish', 'umbalakada', 'coconut milk', 'packet', 'soup', 'stock'],
     categories: ['Spices, Oil & Cooking'],
     categoryKey: 'cooking'
   },
   {
     id: 'milk_dairy',
-    name: 'Milk, Yogurt & Dairy',
-    path: '/images/grocery/milk_dairy.svg',
-    keywords: ['milk', 'kiri', 'anchor', 'ratthi', 'maliban milk', 'nespray', 'highland', 'pelwatte', 'kotmale', 'ambewela', 'yogurt', 'yoghurt', 'curd', 'meekiri', 'butter', 'cheese', 'happy cow', 'kraft', 'paneer', 'cream', 'condensed', 'milkmaid', 'ice cream'],
+    name: 'Milk & Milk Powder',
+    path: '/images/grocery/milk_dairy.png',
+    keywords: ['milk', 'kiri', 'anchor', 'ratthi', 'maliban milk', 'nespray', 'highland', 'pelwatte', 'kotmale', 'ambewela', 'condensed', 'milkmaid', 'ice cream'],
+    categories: ['Dairy, Eggs & Chilled'],
+    categoryKey: 'dairy'
+  },
+  {
+    id: 'butter_cheese',
+    name: 'Butter, Cheese & Yogurt',
+    path: '/images/grocery/butter_cheese.png',
+    keywords: ['butter', 'cheese', 'happy cow', 'kraft', 'paneer', 'margarine', 'astra', 'flora', 'yogurt', 'yoghurt', 'curd', 'meekiri', 'cream', 'ghee'],
     categories: ['Dairy, Eggs & Chilled'],
     categoryKey: 'dairy'
   },
   {
     id: 'eggs_tray',
     name: 'Eggs (White & Brown)',
-    path: '/images/grocery/eggs_tray.svg',
+    path: '/images/grocery/eggs_tray.png',
     keywords: ['egg', 'eggs', 'biththara', 'tray', 'farm egg', 'brown egg', 'white egg'],
     categories: ['Dairy, Eggs & Chilled'],
     categoryKey: 'dairy'
   },
   {
     id: 'fresh_vegetables',
-    name: 'Fresh Vegetables',
-    path: '/images/grocery/fresh_vegetables.svg',
-    keywords: ['vegetable', 'veg', 'potato', 'ala', 'onion', 'lunu', 'b onion', 'red onion', 'garlic', 'sudulunu', 'tomato', 'thakkali', 'carrot', 'beans', 'bonchi', 'leeks', 'cabbage', 'gowa', 'brinjal', 'wambatu', 'okra', 'bandakka', 'pumpkin', 'wattakka', 'cucumber', 'pipinya', 'beetroot', 'radish', 'capsicum', 'green chilli', 'amu miris', 'ginger', 'inguru', 'curry leaves', 'karapincha', 'gotukola', 'mukunuwenna', 'kankun', 'spinach', 'coconut', 'pol', 'king coconut', 'thambili'],
+    name: 'Tomatoes & Fresh Vegetables',
+    path: '/images/grocery/fresh_vegetables.png',
+    keywords: ['vegetable', 'veg', 'tomato', 'thakkali', 'brinjal', 'wambatu', 'okra', 'bandakka', 'pumpkin', 'wattakka', 'cucumber', 'pipinya', 'capsicum', 'green chilli', 'amu miris', 'curry leaves', 'karapincha', 'gotukola', 'mukunuwenna', 'kankun', 'spinach', 'coconut', 'pol', 'king coconut', 'thambili'],
+    categories: ['Fresh Veg & Fruits'],
+    categoryKey: 'produce'
+  },
+  {
+    id: 'potatoes_onions',
+    name: 'Potatoes, Onions & Garlic',
+    path: '/images/grocery/potatoes_onions.png',
+    keywords: ['potato', 'ala', 'onion', 'lunu', 'b onion', 'red onion', 'garlic', 'sudulunu', 'ginger', 'inguru'],
+    categories: ['Fresh Veg & Fruits'],
+    categoryKey: 'produce'
+  },
+  {
+    id: 'carrots_veg',
+    name: 'Carrots, Beans & Roots',
+    path: '/images/grocery/carrots_veg.png',
+    keywords: ['carrot', 'beetroot', 'radish', 'leeks', 'beans', 'bonchi', 'cabbage', 'gowa'],
     categories: ['Fresh Veg & Fruits'],
     categoryKey: 'produce'
   },
   {
     id: 'fresh_fruits',
-    name: 'Fresh Fruits',
-    path: '/images/grocery/fresh_fruits.svg',
-    keywords: ['fruit', 'apple', 'banana', 'kehel', 'ambul', 'kolikuttu', 'orange', 'dodam', 'mango', 'amba', 'papaya', 'papol', 'pineapple', 'annasi', 'grapes', 'midi', 'watermelon', 'komadu', 'woodapple', 'divul', 'avocado', 'guava', 'pera', 'lime', 'dehi', 'lemon', 'pomegranate', 'delum', 'passion'],
+    name: 'Apples & Fresh Fruits',
+    path: '/images/grocery/fresh_fruits.png',
+    keywords: ['fruit', 'apple', 'orange', 'dodam', 'grapes', 'midi', 'watermelon', 'komadu', 'woodapple', 'divul', 'avocado', 'guava', 'pera', 'lime', 'dehi', 'lemon', 'pomegranate', 'delum', 'passion'],
+    categories: ['Fresh Veg & Fruits'],
+    categoryKey: 'produce'
+  },
+  {
+    id: 'bananas_fruit',
+    name: 'Bananas & Tropical Fruits',
+    path: '/images/grocery/bananas_fruit.png',
+    keywords: ['banana', 'kehel', 'ambul', 'kolikuttu', 'plantain', 'mango', 'amba', 'papaya', 'papol', 'pineapple', 'annasi'],
     categories: ['Fresh Veg & Fruits'],
     categoryKey: 'produce'
   },
   {
     id: 'tea_coffee',
     name: 'Tea, Coffee & Malted Drinks',
-    path: '/images/grocery/tea_coffee.svg',
+    path: '/images/grocery/tea_coffee.png',
     keywords: ['tea', 'the', 'watawala', 'dilmah', 'lipton', 'zesta', 'laojee', 'kahata', 'green tea', 'coffee', 'nescafe', 'harischandra', 'milo', 'nestomalt', 'horlicks', 'viva', 'sustagen', 'cocoa'],
     categories: ['Beverages & Drinks'],
     categoryKey: 'beverages'
@@ -96,7 +136,7 @@ export const GROCERY_IMAGE_PRESETS: ImagePreset[] = [
   {
     id: 'soft_drinks_water',
     name: 'Water, Soft Drinks & Juices',
-    path: '/images/grocery/soft_drinks_water.svg',
+    path: '/images/grocery/soft_drinks_water.png',
     keywords: ['water', 'bottle', 'knuckles', 'aquafina', 'soda', 'cola', 'coca', 'coke', 'pepsi', 'sprite', '7up', 'fanta', 'elephant', 'egb', 'ginger beer', 'cream soda', 'necto', 'portello', 'kalyani', 'juice', 'smak', 'kist', 'md', 'sunquick', 'cordial', 'energy', 'red bull', 'sting'],
     categories: ['Beverages & Drinks'],
     categoryKey: 'beverages'
@@ -104,7 +144,7 @@ export const GROCERY_IMAGE_PRESETS: ImagePreset[] = [
   {
     id: 'chocolate_sweets',
     name: 'Chocolates & Sweets',
-    path: '/images/grocery/chocolate_sweets.svg',
+    path: '/images/grocery/chocolate_sweets.png',
     keywords: ['chocolate', 'choco', 'dairy milk', 'kandos', 'ritbury', 'revello', 'kitkat', 'snickers', 'mars', 'galaxy', 'ferrero', 'candy', 'toffee', 'sweet', 'lollipop', 'mint', 'halls', 'mentos', 'gum', 'jelly', 'pudding'],
     categories: ['Sweets & Chocolates'],
     categoryKey: 'sweets'
@@ -112,7 +152,7 @@ export const GROCERY_IMAGE_PRESETS: ImagePreset[] = [
   {
     id: 'biscuits_snacks',
     name: 'Biscuits, Chips & Snacks',
-    path: '/images/grocery/biscuits_snacks.svg',
+    path: '/images/grocery/biscuits_snacks.png',
     keywords: ['biscuit', 'cookie', 'cracker', 'marie', 'cream cracker', 'munchee', 'maliban', 'nice', 'lemon puff', 'tikiri', 'ginger nut', 'kome', 'wafer', 'waffer', 'chips', 'lays', 'pringles', 'tipi tip', 'cassava', 'bite', 'mixture', 'murukku', 'peanut', 'rata kaju', 'cashew', 'kaju', 'popcorn', 'snack'],
     categories: ['Biscuits & Snacks'],
     categoryKey: 'snacks'
@@ -120,23 +160,31 @@ export const GROCERY_IMAGE_PRESETS: ImagePreset[] = [
   {
     id: 'bread_bakery',
     name: 'Bread, Buns & Bakery',
-    path: '/images/grocery/bread_bakery.svg',
+    path: '/images/grocery/bread_bakery.png',
     keywords: ['bread', 'paan', 'roast', 'sandwich', 'bun', 'banis', 'jam bun', 'fish bun', 'cake', 'cupcake', 'brownie', 'pastry', 'roll', 'patis', 'samosa', 'croissant', 'donut', 'rusk', 'toast'],
     categories: ['Bakery & Breads'],
     categoryKey: 'bakery'
   },
   {
     id: 'meat_fish_frozen',
-    name: 'Meat, Fish & Frozen Foods',
-    path: '/images/grocery/meat_fish_frozen.svg',
-    keywords: ['meat', 'chicken', 'kukulu', 'beef', 'mutton', 'pork', 'fish', 'malu', 'tuna', 'salmon', 'canned fish', 'tin malu', 'sprats', 'halmasso', 'dry fish', 'karawala', 'prawn', 'isso', 'cuttlefish', 'sausage', 'meatball', 'nugget', 'ham', 'bacon', 'frozen'],
+    name: 'Meat, Chicken & Frozen Foods',
+    path: '/images/grocery/meat_fish_frozen.png',
+    keywords: ['meat', 'chicken', 'kukulu', 'beef', 'mutton', 'pork', 'sausage', 'meatball', 'nugget', 'ham', 'bacon', 'frozen'],
+    categories: ['Meat, Fish & Frozen'],
+    categoryKey: 'frozen'
+  },
+  {
+    id: 'fish_seafood',
+    name: 'Fish, Dry Fish & Seafood',
+    path: '/images/grocery/fish_seafood.png',
+    keywords: ['fish', 'malu', 'tuna', 'salmon', 'canned fish', 'tin malu', 'sprats', 'halmasso', 'dry fish', 'karawala', 'prawn', 'isso', 'cuttlefish'],
     categories: ['Meat, Fish & Frozen'],
     categoryKey: 'frozen'
   },
   {
     id: 'personal_care',
     name: 'Personal Care & Health',
-    path: '/images/grocery/personal_care.svg',
+    path: '/images/grocery/personal_care.png',
     keywords: ['soap', 'saban', 'lux', 'lifebuoy', 'dettol', 'pears', 'velvet', 'kohmba', 'shampoo', 'sunsilk', 'clear', 'dove', 'head', 'conditioner', 'toothpaste', 'signal', 'colgate', 'closeup', 'sudantha', 'toothbrush', 'face wash', 'lotion', 'cream', 'powder', 'talc', 'deodorant', 'perfume', 'razor', 'shave', 'sanitary', 'whisper', 'eva', 'diaper', 'pampers', 'cotton', 'panadol', 'bandage', 'sanitizer', 'hand wash'],
     categories: ['Personal Care & Health'],
     categoryKey: 'personal'
@@ -144,7 +192,7 @@ export const GROCERY_IMAGE_PRESETS: ImagePreset[] = [
   {
     id: 'household_cleaning',
     name: 'Household & Cleaning',
-    path: '/images/grocery/household_cleaning.svg',
+    path: '/images/grocery/household_cleaning.png',
     keywords: ['detergent', 'washing', 'sunlight', 'rin', 'surf', 'ariel', 'diva', 'dishwash', 'vim', 'harpic', 'lizol', 'bleach', 'clorox', 'cleaner', 'floor', 'glass', 'tissue', 'serviette', 'toilet roll', 'paper towel', 'foil', 'cling film', 'garbage bag', 'sponge', 'scourer', 'broom', 'mop', 'brush', 'mosquito', 'coil', 'mortein', 'hit', 'air freshener'],
     categories: ['Household & Cleaning'],
     categoryKey: 'household'
@@ -152,8 +200,8 @@ export const GROCERY_IMAGE_PRESETS: ImagePreset[] = [
   {
     id: 'stationery_general',
     name: 'Stationery & General Items',
-    path: '/images/grocery/stationery_general.svg',
-    keywords: ['book', 'exercise', 'cr book', 'pen', 'atlas', 'ten', 'pencil', 'eraser', 'ruler', 'marker', 'highlighter', 'glue', 'gum', 'tape', 'cello', 'scissor', 'file', 'envelope', 'paper', 'a4', 'battery', 'duracell', 'eveready', 'candle', 'itipandam', 'match', 'ginipetti', 'lighter', 'bulb', 'led', 'umbrella', 'bag', 'polythene'],
+    path: '/images/grocery/stationery_general.png',
+    keywords: ['book', 'exercise', 'cr book', 'pen', 'atlas', 'ten', 'pencil', 'eraser', 'ruler', 'marker', 'highlighter', 'glue', 'gum', 'tape', 'cello', 'scissor', 'file', 'envelope', 'paper', 'a4', 'battery', 'duracell', 'eveready', 'candle', 'itipandam', 'match', 'ginipetti', 'lighter', 'bulb', 'led', 'umbrella', 'bag', 'polythene', 'honey'],
     categories: ['Stationery & General'],
     categoryKey: 'general'
   }
@@ -164,31 +212,31 @@ export const BAKERY_IMAGE_PRESETS: ImagePreset[] = GROCERY_IMAGE_PRESETS
 
 export const CATEGORY_IMAGE_MAP: Record<string, string> = {
   // Exact 12 Grocery Shop categories
-  'Rice, Grains & Pulses': '/images/grocery/rice_bag.svg',
-  'Spices, Oil & Cooking': '/images/grocery/spices_masala.svg',
-  'Dairy, Eggs & Chilled': '/images/grocery/milk_dairy.svg',
-  'Fresh Veg & Fruits': '/images/grocery/fresh_vegetables.svg',
-  'Beverages & Drinks': '/images/grocery/soft_drinks_water.svg',
-  'Sweets & Chocolates': '/images/grocery/chocolate_sweets.svg',
-  'Biscuits & Snacks': '/images/grocery/biscuits_snacks.svg',
-  'Bakery & Breads': '/images/grocery/bread_bakery.svg',
-  'Meat, Fish & Frozen': '/images/grocery/meat_fish_frozen.svg',
-  'Personal Care & Health': '/images/grocery/personal_care.svg',
-  'Household & Cleaning': '/images/grocery/household_cleaning.svg',
-  'Stationery & General': '/images/grocery/stationery_general.svg',
+  'Rice, Grains & Pulses': '/images/grocery/rice_bag.png',
+  'Spices, Oil & Cooking': '/images/grocery/spices_masala.png',
+  'Dairy, Eggs & Chilled': '/images/grocery/milk_dairy.png',
+  'Fresh Veg & Fruits': '/images/grocery/fresh_vegetables.png',
+  'Beverages & Drinks': '/images/grocery/soft_drinks_water.png',
+  'Sweets & Chocolates': '/images/grocery/chocolate_sweets.png',
+  'Biscuits & Snacks': '/images/grocery/biscuits_snacks.png',
+  'Bakery & Breads': '/images/grocery/bread_bakery.png',
+  'Meat, Fish & Frozen': '/images/grocery/meat_fish_frozen.png',
+  'Personal Care & Health': '/images/grocery/personal_care.png',
+  'Household & Cleaning': '/images/grocery/household_cleaning.png',
+  'Stationery & General': '/images/grocery/stationery_general.png',
   // Common category aliases
-  'Rice & Grains': '/images/grocery/rice_bag.svg',
-  'Grains & Pulses': '/images/grocery/lentils_grains.svg',
-  'Spices & Cooking': '/images/grocery/spices_masala.svg',
-  'Dairy & Eggs': '/images/grocery/milk_dairy.svg',
-  'Fruits & Vegetables': '/images/grocery/fresh_vegetables.svg',
-  'Beverages': '/images/grocery/soft_drinks_water.svg',
-  'Snacks & Biscuits': '/images/grocery/biscuits_snacks.svg',
-  'Bakery': '/images/grocery/bread_bakery.svg',
-  'Frozen Foods': '/images/grocery/meat_fish_frozen.svg',
-  'Personal Care': '/images/grocery/personal_care.svg',
-  'Household': '/images/grocery/household_cleaning.svg',
-  'General': '/images/grocery/stationery_general.svg'
+  'Rice & Grains': '/images/grocery/rice_bag.png',
+  'Grains & Pulses': '/images/grocery/lentils_grains.png',
+  'Spices & Cooking': '/images/grocery/spices_masala.png',
+  'Dairy & Eggs': '/images/grocery/milk_dairy.png',
+  'Fruits & Vegetables': '/images/grocery/fresh_vegetables.png',
+  'Beverages': '/images/grocery/soft_drinks_water.png',
+  'Snacks & Biscuits': '/images/grocery/biscuits_snacks.png',
+  'Bakery': '/images/grocery/bread_bakery.png',
+  'Frozen Foods': '/images/grocery/meat_fish_frozen.png',
+  'Personal Care': '/images/grocery/personal_care.png',
+  'Household': '/images/grocery/household_cleaning.png',
+  'General': '/images/grocery/stationery_general.png'
 }
 
 /**
@@ -233,7 +281,7 @@ export function getAutoMatchedProductImage(productName?: string, categoryName?: 
   }
 
   // 3. Clean white-background grocery fallback
-  return '/images/grocery/stationery_general.svg'
+  return '/images/grocery/stationery_general.png'
 }
 
 /**
@@ -249,6 +297,11 @@ export function getProductImageSrc(path?: string, productName?: string, category
     } else {
       return undefined
     }
+  }
+
+  // Upgrade any previously stored grocery .svg preset path to the real .png photo
+  if (/(?:^|\/)images\/grocery\/.*\.svg$/i.test(targetPath)) {
+    targetPath = targetPath.replace(/\.svg$/i, '.png')
   }
 
   // Remote URLs or Data URIs

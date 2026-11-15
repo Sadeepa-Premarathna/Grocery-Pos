@@ -341,26 +341,6 @@ export const getDatabase = async (): Promise<POSDatabase> => {
           UNIQUE(name)
         );
       `)
-      const supCheck = db.exec("SELECT count(*) FROM suppliers")
-      const supCount = supCheck?.[0]?.values?.[0]?.[0] || 0
-      if (supCount === 0) {
-        const defaultSuppliers = [
-          ['sup-001', 'Ceylon Biscuits Ltd (CBL)', '011-5000000', 'Mr. Perera', 'Sales & Distribution', 'Pannipitiya'],
-          ['sup-002', 'Maliban Biscuit Manufactories', '011-2655255', 'Mr. Fernando', 'Baking Division', 'Ratmalana'],
-          ['sup-003', 'Fonterra Brands (Anchor Butter/Dairy)', '011-2678900', 'Customer Support', 'Dairy Supplies', 'Biyagama'],
-          ['sup-004', 'Pelwatte Dairy Industries', '011-2300400', 'Distribution Desk', 'Fresh Milk & Butter', 'Colombo'],
-          ['sup-005', 'Prima Ceylon Flour Mills', '011-2438888', 'Orders Desk', 'Flour & Premixes', 'Trincomalee / Colombo'],
-          ['sup-006', 'Central Egg & Farm Supplies (Katugastota)', '077-8901234', 'Kamal', 'Daily Farm Fresh Eggs', 'Katugastota'],
-          ['sup-007', 'Kandy Packaging & Cake Box World', '081-2233445', 'Nimal', 'Boxes, Ribbons, Boards', 'Kandy'],
-          ['sup-008', 'General Market / Direct Cash Purchase', '071-1172201', 'Cashier / Chef', 'Local Market Ingredients', 'Katugastota Town']
-        ]
-        for (const s of defaultSuppliers) {
-          db.run(
-            `INSERT OR IGNORE INTO suppliers (id, name, phone, contact_person, notes, address) VALUES (?, ?, ?, ?, ?, ?)`,
-            s
-          )
-        }
-      }
     } catch (e) { console.warn('[Migration-4] suppliers table:', e) }
 
     // Migration 5: Add supplier and payment tracking to stock_movements
@@ -810,6 +790,26 @@ export const getDatabase = async (): Promise<POSDatabase> => {
       console.log('[Migration-18] Added shop_id column to stock_movements.')
     } catch (_) { /* column already exists */ }
 
+    // Migration 19: Ensure owner@rj.com, cashier1@rj.com, cashier2@rj.com accounts exist
+    try {
+      db.run(`UPDATE users SET email = 'owner@rj.com' WHERE id = 'u0000000-0000-0000-0000-000000000001' OR LOWER(email) = 'owner@wasanabakes.lk';`)
+      db.run(`UPDATE users SET email = 'manager@rj.com' WHERE id = 'u0000000-0000-0000-0000-000000000002' OR LOWER(email) = 'manager@wasanabakes.lk';`)
+      db.run(`UPDATE users SET email = 'cashier1@rj.com' WHERE id = 'u0000000-0000-0000-0000-000000000003' OR LOWER(email) = 'cashier1@wasanabakes.lk';`)
+      db.run(`UPDATE users SET email = 'cashier2@rj.com' WHERE id = 'u0000000-0000-0000-0000-000000000004' OR LOWER(email) = 'cashier2@wasanabakes.lk';`)
+
+      const c1 = db.exec("SELECT COUNT(*) FROM users WHERE LOWER(email) = 'cashier1@rj.com'")?.[0]?.values?.[0]?.[0] || 0
+      if (c1 === 0) {
+        db.run(`INSERT OR IGNORE INTO users (id, shop_id, name, email, pin_hash, password_hash, role, is_active) VALUES ('u0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000001', 'Cashier 01', 'cashier1@rj.com', '843522', 'cashier123', 'cashier', 1);`)
+      }
+      const c2 = db.exec("SELECT COUNT(*) FROM users WHERE LOWER(email) = 'cashier2@rj.com'")?.[0]?.values?.[0]?.[0] || 0
+      if (c2 === 0) {
+        db.run(`INSERT OR IGNORE INTO users (id, shop_id, name, email, pin_hash, password_hash, role, is_active) VALUES ('u0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000001', 'Cashier 02', 'cashier2@rj.com', '843522', 'cashier123', 'cashier', 1);`)
+      }
+      console.log('[Migration-19] Verified owner@rj.com and cashier1@rj.com / cashier2@rj.com accounts.')
+    } catch (e) {
+      console.warn('[Migration-19] User accounts migration error:', e)
+    }
+
     console.log(`[Migration] All migrations applied. DB version set to ${MASTER_DB_VERSION}.`)
   }
 
@@ -955,10 +955,10 @@ export const seedInitialLocalData = (db: any) => {
   db.run(`
     INSERT OR REPLACE INTO users (id, shop_id, name, email, pin_hash, password_hash, role, is_active)
     VALUES 
-      ('u0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Janaka Ariyarathna (Owner)', 'owner@wasanabakes.lk', '843522', 'JanakaW@2024!', 'owner', 1),
-      ('u0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000001', 'Sunil Jayasinghe (Manager)', 'manager@wasanabakes.lk', '843522', 'manager123', 'manager', 1),
-      ('u0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000001', 'Cashier 01', 'cashier1@wasanabakes.lk', '843522', 'WB_Cash1#2024', 'cashier', 1),
-      ('u0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000001', 'Cashier 02', 'cashier2@wasanabakes.lk', '843522', 'WB_Cash2#2024', 'cashier', 1),
+      ('u0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Janaka Ariyarathna (Owner)', 'owner@rj.com', '843522', 'JanakaW@2024!', 'owner', 1),
+      ('u0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000001', 'Sunil Jayasinghe (Manager)', 'manager@rj.com', '843522', 'manager123', 'manager', 1),
+      ('u0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000001', 'Cashier 01', 'cashier1@rj.com', '843522', 'WB_Cash1#2024', 'cashier', 1),
+      ('u0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000001', 'Cashier 02', 'cashier2@rj.com', '843522', 'WB_Cash2#2024', 'cashier', 1),
       ('u0000000-0000-0000-0000-000000000005', 'b0000000-0000-0000-0000-000000000002', 'Wasana Cake - Poojapitiya', 'branch2@wasanacake.com', '886655', '886655', 'cashier', 1);
   `)
 
