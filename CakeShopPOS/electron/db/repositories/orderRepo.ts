@@ -1024,7 +1024,7 @@ export const orderRepo = {
     const cashPayments = paymentRows.find(p => p.method === 'CASH')?.total_amount || 0
     const netCashInDrawer = totalOpeningFloat + cashPayments - totalExpenses
 
-    // 10. Multi-Branch Comparative Breakdown for Executive Owner Intelligence
+    // 10. Single-Store Summary for Executive Owner Intelligence (Rajawaththa Super)
     const allRegisteredShops = db.query<{
       id: string
       name: string
@@ -1032,7 +1032,7 @@ export const orderRepo = {
       address: string
       phone: string
     }>(
-      `SELECT id, name, branch_code, address, phone FROM shops ORDER BY branch_code ASC`
+      `SELECT id, name, branch_code, address, phone FROM shops WHERE id = 'b0000000-0000-0000-0000-000000000001' ORDER BY branch_code ASC`
     )
 
     const branchBreakdown = allRegisteredShops.map((s) => {

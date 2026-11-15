@@ -1,15 +1,17 @@
 import React, { useState, useEffect } from 'react'
 import {
   ShoppingCart, Cake, Package, BarChart3,
-  Settings, LogOut, Clock, Store, Monitor, ReceiptText, Receipt, Truck, UserCheck
+  Settings, LogOut, Clock, Store, Monitor, ReceiptText, Receipt, Truck, UserCheck, Wallet
 } from 'lucide-react'
 import { useAppStore } from '../store/appStore'
 import { useStockAlertStore } from '../store/stockAlertStore'
 import { SyncIndicator } from './SyncIndicator'
 import { StockNotificationBell } from './StockNotificationBell'
 import { LowStockAlertModal } from './LowStockAlertModal'
+import { OpeningFloatModal } from './OpeningFloatModal'
 import { UpdateIndicator } from './UpdateIndicator'
 import { shopsApi } from '../api/shopsApi'
+import { formatCurrency } from '../lib/formatters'
 import dayjs from 'dayjs'
 
 import nexztLogo from '../assets/nexzt-logo.png'
@@ -31,6 +33,50 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
 
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(true)
   const [currentTime, setCurrentTime] = useState(dayjs().format('hh:mm:ss A'))
+  const [todayDrawerFloat, setTodayDrawerFloat] = useState<number>(0)
+  const [showFloatModal, setShowFloatModal] = useState<boolean>(false)
+
+  useEffect(() => {
+    const loadDrawerFloat = async () => {
+      try {
+        const api = (window as any).electronAPI
+        if (!api?.getTodayCashSession) return
+        const session = await api.getTodayCashSession({
+          terminalId: currentTerminalId || 'T1',
+          shopId: currentShop?.id
+        })
+        setTodayDrawerFloat(Number(session?.openingFloat) || 0)
+      } catch {}
+    }
+    loadDrawerFloat()
+    const handleRefresh = () => { loadDrawerFloat() }
+    window.addEventListener('pos:cash-session-updated', handleRefresh)
+    window.addEventListener('pos:order-completed', handleRefresh)
+    return () => {
+      window.removeEventListener('pos:cash-session-updated', handleRefresh)
+      window.removeEventListener('pos:order-completed', handleRefresh)
+    }
+  }, [currentUser?.id, currentTerminalId, currentShop?.id])
+
+  const handleSaveDrawerFloat = async (amount: number, notes: string, mode: 'set' | 'add' = 'add') => {
+    const api = (window as any).electronAPI
+    if (!api?.createCashSession) return
+    const shopId = currentShop?.id || (currentUser as any)?.shop_id || (currentUser as any)?.shopId || 'b0000000-0000-0000-0000-000000000001'
+    const res = await api.createCashSession({
+      openingFloat: amount,
+      shopId,
+      cashierId: currentUser?.id,
+      cashierName: currentUser?.name,
+      terminalId: currentTerminalId || 'T1',
+      notes: notes || undefined,
+      mode
+    })
+    setTodayDrawerFloat(Number(res?.openingFloat) || 0)
+    setShowFloatModal(false)
+    window.dispatchEvent(new CustomEvent('pos:cash-session-updated'))
+    window.dispatchEvent(new CustomEvent('pos:order-completed'))
+    api.triggerSync?.().catch(() => {})
+  }
 
   useEffect(() => {
     const t = setInterval(() => setCurrentTime(dayjs().format('hh:mm:ss A')), 1000)
@@ -38,31 +84,22 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
   }, [])
 
   // Auto-fetch latest shop info from DB on mount
-  // NOTE: Do NOT override Poojapitiya branch if the logged-in user belongs to Branch 2.
-  //    This prevents the layout from resetting back to Katugastota after branch 2 login.
   useEffect(() => {
-    // If user is already in Poojapitiya context, skip the DB auto-load
-    const userShopId = currentUser?.shop_id || (currentUser as any)?.shopId || currentShop?.id
-    const isPooja = userShopId === 'b0000000-0000-0000-0000-000000000002' || currentShop?.id === 'b0000000-0000-0000-0000-000000000002'
-    if (isPooja) return
-
     shopsApi.getCurrent().then((shop) => {
       if (shop && shop.id) {
-        // Only apply if this isn't overriding a Poojapitiya session
-        if (shop.id === 'b0000000-0000-0000-0000-000000000002' || currentShop?.id === 'b0000000-0000-0000-0000-000000000002') return
         setShop({
           id: shop.id,
           tenant_id: 'a0000000-0000-0000-0000-000000000001',
-          name: shop.name || 'Wasana Cake - Katugastota',
-          branch_code: shop.branchCode || 'B1',
-          address: shop.address || 'Horana Wasana Bakers Galagedara Road Katugastota',
-          phone: shop.phone || '071-1172201',
+          name: shop.name || 'Rajawaththa Super',
+          branch_code: shop.branchCode || 'MAIN',
+          address: shop.address || 'Rajawaththa, Peradeniya',
+          phone: shop.phone || '0711-950100',
           currency: shop.currency || 'LKR',
           is_active: true
         })
       }
     }).catch(() => {})
-  }, [setShop, currentUser?.id, currentShop?.id])
+  }, [setShop, currentUser?.id])
 
   // Auto-fetch stock alerts on login / mount and poll every 30 seconds
   useEffect(() => {
@@ -99,36 +136,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
   ]
 
   const userRole = currentUser?.role || 'cashier'
-  const isOwnerOrAdmin = userRole === 'owner' || userRole === 'admin'
   const navItems = allNavItems.filter((item) => item.roles.includes(userRole))
-
-  const toggleBranch = () => {
-    if (currentShop?.branch_code === 'B1' || currentShop?.id === 'b0000000-0000-0000-0000-000000000001') {
-      setShop({
-        id: 'b0000000-0000-0000-0000-000000000002',
-        tenant_id: 'a0000000-0000-0000-0000-000000000001',
-        name: 'Rajawaththa Super - Branch 2',
-        branch_code: 'B2',
-        address: 'Rajawaththa Super - Branch 2',
-        phone: '071-1172201',
-        email: 'branch2@rajawaththasuper.lk',
-        currency: 'LKR',
-        is_active: true
-      })
-    } else {
-      setShop({
-        id: 'b0000000-0000-0000-0000-000000000001',
-        tenant_id: 'a0000000-0000-0000-0000-000000000001',
-        name: 'Rajawaththa Super',
-        branch_code: 'B1',
-        address: 'Rajawaththa Super',
-        phone: '071-1172201',
-        email: 'info@rajawaththasuper.lk',
-        currency: 'LKR',
-        is_active: true
-      })
-    }
-  }
 
   const roleLabels: Record<string, { label: string; bg: string }> = {
     owner: { label: 'Owner', bg: '#16a34a' },
@@ -262,14 +270,13 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
         {/* Topbar */}
         <header className="topbar">
           <div className="topbar-left">
-            <button
+            <div
               className="branch-pill"
-              onClick={isOwnerOrAdmin ? toggleBranch : undefined}
-              title={isOwnerOrAdmin ? 'Click to switch branch' : currentShop?.name}
-              style={{ cursor: isOwnerOrAdmin ? 'pointer' : 'default' }}
+              title="Rajawaththa Super · Peradeniya"
+              style={{ cursor: 'default' }}
             >
               <Store size={14} style={{ color: '#16a34a' }} />
-              <span>{currentShop?.name || 'Kandy Branch'}</span>
+              <span>{currentShop?.name || 'Rajawaththa Super'}</span>
               <span style={{
                 background: 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)',
                 color: 'white',
@@ -280,9 +287,9 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
                 letterSpacing: '0.02em',
                 boxShadow: '0 1px 3px rgba(22, 163, 74, 0.25)'
               }}>
-                {currentShop?.branch_code || 'B1'}
+                Peradeniya
               </span>
-            </button>
+            </div>
             <div className="terminal-pill">
               <span style={{
                 width: 7,
@@ -295,6 +302,30 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
               <Monitor size={13} style={{ color: '#0284c7' }} />
               <span>Terminal {currentTerminalId}</span>
             </div>
+            {(window as any).electronAPI?.createCashSession && (
+              <button
+                type="button"
+                onClick={() => setShowFloatModal(true)}
+                title="Click to add cash or update today's drawer opening float"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  background: '#f0f9ff',
+                  border: '1.5px solid #bae6fd',
+                  borderRadius: '99px',
+                  padding: '5px 12px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  color: '#0369a1',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                <Wallet size={13} style={{ color: '#0284c7' }} />
+                <span>Drawer Float: {formatCurrency(todayDrawerFloat)}</span>
+              </button>
+            )}
           </div>
 
           <div className="topbar-right">
@@ -328,6 +359,18 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
 
       {/* ── Login / Global Low Stock Alert Modal ── */}
       <LowStockAlertModal onNavigateToInventory={() => setActiveTab('inventory')} />
+
+      {/* ── Quick Add / Update Cash Drawer Float Modal ── */}
+      {showFloatModal && (
+        <OpeningFloatModal
+          cashierName={currentUser?.name || 'Cashier'}
+          terminalId={currentTerminalId || 'T1'}
+          existingFloat={todayDrawerFloat}
+          allowCancel={true}
+          onClose={() => setShowFloatModal(false)}
+          onConfirm={handleSaveDrawerFloat}
+        />
+      )}
     </div>
   )
 }

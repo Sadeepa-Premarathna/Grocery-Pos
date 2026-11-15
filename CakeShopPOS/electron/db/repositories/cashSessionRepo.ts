@@ -19,12 +19,20 @@ export const cashSessionRepo = {
   /**
    * Check if a session already exists for a given date + terminal
    */
-  getByDate: async (date: string, terminalId: string = 'T1'): Promise<any | null> => {
+  getByDate: async (date: string, terminalId: string = 'T1', shopId?: string): Promise<any | null> => {
     const db = await getDatabase()
-    const row = db.queryOne<CashSession>(
-      `SELECT * FROM cash_sessions WHERE session_date = ? AND terminal_id = ? LIMIT 1`,
-      [date, terminalId]
-    )
+    const row = shopId
+      ? db.queryOne<CashSession>(
+          `SELECT * FROM cash_sessions
+           WHERE session_date = ? AND terminal_id = ? AND (shop_id = ? OR shop_id IS NULL)
+           ORDER BY CASE WHEN shop_id = ? THEN 0 ELSE 1 END, created_at DESC
+           LIMIT 1`,
+          [date, terminalId, shopId, shopId]
+        )
+      : db.queryOne<CashSession>(
+          `SELECT * FROM cash_sessions WHERE session_date = ? AND terminal_id = ? ORDER BY created_at DESC LIMIT 1`,
+          [date, terminalId]
+        )
     if (!row) return null
     return {
       id: row.id,
@@ -43,13 +51,13 @@ export const cashSessionRepo = {
   /**
    * Check if today's session exists for a given terminal
    */
-  getTodaySession: async (terminalId: string = 'T1'): Promise<any | null> => {
+  getTodaySession: async (terminalId: string = 'T1', shopId?: string): Promise<any | null> => {
     const today = dayjs().format('YYYY-MM-DD')
-    return cashSessionRepo.getByDate(today, terminalId)
+    return cashSessionRepo.getByDate(today, terminalId, shopId)
   },
 
   /**
-   * Create a new cash session (opening float entry)
+   * Create or update a cash session (opening float entry), preserving existing session ID per (session_date, terminal_id)
    */
   create: async (data: {
     openingFloat: number
@@ -59,31 +67,56 @@ export const cashSessionRepo = {
     terminalId?: string
     notes?: string
     sessionDate?: string
+    mode?: 'set' | 'add'
   }): Promise<any> => {
     const db = await getDatabase()
-    const id = uuidv4()
     const sessionDate = data.sessionDate || dayjs().format('YYYY-MM-DD')
     const terminalId = data.terminalId || 'T1'
     const shopId = data.shopId || 'b0000000-0000-0000-0000-000000000001'
+    const enteredAmount = Number(data.openingFloat) || 0
 
-    db.run(
-      `INSERT OR REPLACE INTO cash_sessions
-        (id, shop_id, session_date, terminal_id, cashier_id, cashier_name, opening_float, notes, sync_status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
-      [
-        id,
-        shopId,
-        sessionDate,
-        terminalId,
-        data.cashierId || null,
-        data.cashierName || null,
-        Number(data.openingFloat) || 0,
-        data.notes || null
-      ]
+    const existing = db.queryOne<CashSession>(
+      `SELECT * FROM cash_sessions WHERE session_date = ? AND terminal_id = ? LIMIT 1`,
+      [sessionDate, terminalId]
     )
+
+    const id = existing?.id || uuidv4()
+    const finalFloat =
+      existing && data.mode === 'add'
+        ? (Number(existing.opening_float) || 0) + enteredAmount
+        : enteredAmount
+
+    let finalNotes: string | null = data.notes || existing?.notes || null
+    if (existing && data.mode === 'add') {
+      const addedPart = `+Rs.${enteredAmount}${data.notes ? ` (${data.notes})` : ''}`
+      finalNotes = existing.notes ? `${existing.notes} | ${addedPart}` : addedPart
+    }
+
+    const cashierId = data.cashierId || existing?.cashier_id || null
+    const cashierName = data.cashierName || existing?.cashier_name || null
+
+    if (existing) {
+      db.run(
+        `UPDATE cash_sessions
+         SET shop_id = ?, cashier_id = ?, cashier_name = ?, opening_float = ?, notes = ?, sync_status = 'pending'
+         WHERE id = ?`,
+        [shopId, cashierId, cashierName, finalFloat, finalNotes, id]
+      )
+    } else {
+      db.run(
+        `INSERT INTO cash_sessions
+          (id, shop_id, session_date, terminal_id, cashier_id, cashier_name, opening_float, notes, sync_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
+        [id, shopId, sessionDate, terminalId, cashierId, cashierName, finalFloat, finalNotes]
+      )
+    }
 
     // Enqueue in sync_queue for immediate cloud sync
     try {
+      db.run(
+        `DELETE FROM sync_queue WHERE table_name = 'cash_sessions' AND record_id = ? AND status = 'pending'`,
+        [id]
+      )
       db.run(
         `INSERT INTO sync_queue (table_name, operation, record_id, payload, status, created_at)
          VALUES ('cash_sessions', 'UPSERT', ?, ?, 'pending', datetime('now'))`,
@@ -94,10 +127,10 @@ export const cashSessionRepo = {
             shop_id: shopId,
             session_date: sessionDate,
             terminal_id: terminalId,
-            cashier_id: data.cashierId || null,
-            cashier_name: data.cashierName || null,
-            opening_float: Number(data.openingFloat) || 0,
-            notes: data.notes || null
+            cashier_id: cashierId,
+            cashier_name: cashierName,
+            opening_float: finalFloat,
+            notes: finalNotes
           })
         ]
       )
@@ -110,10 +143,10 @@ export const cashSessionRepo = {
       shopId,
       sessionDate,
       terminalId,
-      cashierId: data.cashierId || null,
-      cashierName: data.cashierName || null,
-      openingFloat: Number(data.openingFloat) || 0,
-      notes: data.notes || null
+      cashierId,
+      cashierName,
+      openingFloat: finalFloat,
+      notes: finalNotes
     }
   },
 

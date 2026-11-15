@@ -31,7 +31,7 @@ export const AnalyticsDetailModal: React.FC<AnalyticsDetailModalProps> = ({
   type,
   onClose,
   analytics,
-  shopName = 'Wasana Cake',
+  shopName = 'Rajawaththa Super',
   periodLabel
 }) => {
   if (!type || !analytics) return null
@@ -275,7 +275,7 @@ export const AnalyticsDetailModal: React.FC<AnalyticsDetailModalProps> = ({
         ['1. REVENUE', 'Customer Discounts', money(s.total_discount), pct(pctOfRevenue(Number(s.total_discount) || 0)), 'Promotions and order discounts deducted'],
         ['1. REVENUE', 'Sales Tax / VAT', money(s.total_tax), pct(pctOfRevenue(Number(s.total_tax) || 0)), 'Government tax collected on orders'],
         ['1. REVENUE', 'Net Sales Revenue', money(revenue), '100.0%', 'Gross Subtotal minus Customer Discounts'],
-        ['2. COST OF SALES', 'Cost of Goods Sold (COGS)', money(s.total_cost), pct(pctOfRevenue(Number(s.total_cost) || 0)), 'Direct recipe and wholesale cost of sold goods'],
+        ['2. COST OF SALES', 'Cost of Goods Sold (COGS)', money(s.total_cost), pct(pctOfRevenue(Number(s.total_cost) || 0)), 'Wholesale and purchase cost of sold goods'],
         ['3. PROFITABILITY', 'Gross Profit', money(owner.grossProfit ?? s.estimated_profit), pct(owner.grossProfitMargin ?? s.profit_margin_pct), 'Net Sales Revenue minus Cost of Goods Sold'],
         ['4. OPERATING EXPENSES', 'Total Operating Expenses', money(owner.totalExpenses), pct(pctOfRevenue(Number(owner.totalExpenses) || 0)), 'Salaries, utilities, packaging, rent and maintenance'],
         ['5. PROFITABILITY', 'Net Operating Profit (Bottom Line)', money(owner.netProfit), pct(owner.netProfitMargin), 'Gross Profit minus Operating Expenses']
@@ -834,7 +834,7 @@ export const AnalyticsDetailModal: React.FC<AnalyticsDetailModalProps> = ({
                       <span style={{ width: 22, height: 22, borderRadius: 99, background: '#6366f1', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800 }}>2</span>
                       <div>
                         <div style={{ fontSize: 13, fontWeight: 800, color: '#3730a3' }}>(-) Cost of Goods Sold (COGS)</div>
-                        <div style={{ fontSize: 11, color: '#4338ca' }}>Direct ingredient and recipe wholesale production cost</div>
+                        <div style={{ fontSize: 11, color: '#4338ca' }}>Wholesale and supplier purchase cost of sold items</div>
                       </div>
                     </div>
                     <div style={{ fontSize: 18, fontWeight: 900, color: '#6366f1' }}>-{formatCurrency(analytics.summary.total_cost)}</div>
@@ -1165,6 +1165,62 @@ export const AnalyticsDetailModal: React.FC<AnalyticsDetailModalProps> = ({
                     {formatCurrency(owner.cashDrawer?.netCashEstimated || 0)}
                   </div>
                   <div style={{ fontSize: 11, color: '#b45309', marginTop: 2 }}>Opening Float + Sales - Payouts</div>
+                </div>
+              </div>
+
+              {/* Cash Drawer Float Sessions Breakdown */}
+              <div style={{ background: 'var(--surface, #ffffff)', border: '1px solid #bae6fd', borderRadius: 12, padding: 18 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                  <h4 style={{ fontSize: 14, fontWeight: 800, margin: 0, color: 'var(--text-primary, #0f172a)' }}>
+                    Cash Drawer Opening Float Sessions
+                  </h4>
+                  <span style={{ fontSize: 12, fontWeight: 800, color: '#0284c7' }}>
+                    Total Float: {formatCurrency(owner.cashDrawer?.openingFloat || 0)}
+                  </span>
+                </div>
+                <div style={{ overflowX: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                    <thead>
+                      <tr style={{ background: '#f0f9ff', borderBottom: '1px solid #bae6fd', color: '#0369a1' }}>
+                        <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 700 }}>Date</th>
+                        <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 700 }}>Terminal</th>
+                        <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 700 }}>Added By</th>
+                        <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 700 }}>Notes / Denominations</th>
+                        <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>Opening Float</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(owner.cashDrawer?.sessions || []).length > 0 ? (
+                        owner.cashDrawer.sessions.map((s: any, idx: number) => (
+                          <tr key={s.id || idx} style={{ borderBottom: '1px solid var(--border-light, #f1f5f9)' }}>
+                            <td style={{ padding: '8px 10px', fontWeight: 600, color: 'var(--text-primary, #0f172a)' }}>
+                              {s.session_date}
+                            </td>
+                            <td style={{ padding: '8px 10px' }}>
+                              <span style={{ background: '#e0f2fe', color: '#0369a1', padding: '2px 8px', borderRadius: 99, fontSize: 11, fontWeight: 700 }}>
+                                {s.terminal_id || 'T1'}
+                              </span>
+                            </td>
+                            <td style={{ padding: '8px 10px', fontWeight: 700, color: 'var(--text-primary, #0f172a)' }}>
+                              {s.cashier_name || 'Staff'}
+                            </td>
+                            <td style={{ padding: '8px 10px', color: 'var(--text-secondary, #64748b)' }}>
+                              {s.notes || 'Direct entry'}
+                            </td>
+                            <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#0284c7' }}>
+                              {formatCurrency(Number(s.opening_float) || 0)}
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={5} style={{ padding: 18, textAlign: 'center', color: 'var(--text-muted, #94a3b8)' }}>
+                            No drawer opening float entries recorded for this period.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
                 </div>
               </div>
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import {
   BarChart3,
   Calendar,
@@ -52,8 +52,10 @@ import { formatCurrency, formatDateTime } from '../../lib/formatters'
 import dayjs from 'dayjs'
 import { reportsApi } from '../../api/reportsApi'
 import { RefreshButton } from '../../components/RefreshButton'
+import { OpeningFloatModal } from '../../components/OpeningFloatModal'
 import { AnalyticsDetailModal, DetailModalType } from './AnalyticsDetailModal'
 import { ReportGeneratorModal } from './ReportGeneratorModal'
+import { supabase } from '../../lib/supabase'
 import { Dropdown, message } from 'antd'
 import { downloadCsv, money, qty, pct, csvDate, csvTime, CsvRow } from '../../lib/csvExport'
 
@@ -252,8 +254,11 @@ const CATEGORY_PALETTE = ['#16a34a', '#0f172a', '#059669', '#334155', '#15803d',
 
 export const ReportsPage: React.FC = () => {
   const currentShop = useAppStore((state) => state.currentShop)
-  const [viewMode, setViewMode] = useState<'store' | 'owner'>('store')
-  const [selectedBranchId, setSelectedBranchId] = useState<string>('all')
+  const currentUser = useAppStore((state) => state.currentUser)
+  const currentTerminalId = useAppStore((state) => state.currentTerminalId)
+  const isOwnerOrAdmin = currentUser?.role === 'owner' || currentUser?.role === 'admin'
+  const [viewMode, setViewMode] = useState<'store' | 'owner'>(() => (isOwnerOrAdmin ? 'owner' : 'store'))
+  const SINGLE_SHOP_ID = 'b0000000-0000-0000-0000-000000000001'
   const [period, setPeriod] = useState<PeriodType>('daily')
   const [selectedDate, setSelectedDate] = useState<string>(dayjs().format('YYYY-MM-DD'))
   const [customStartDate, setCustomStartDate] = useState<string>(dayjs().subtract(7, 'day').format('YYYY-MM-DD'))
@@ -267,25 +272,66 @@ export const ReportsPage: React.FC = () => {
   const [analytics, setAnalytics] = useState<AnalyticsState | null>(null)
   const [detailModal, setDetailModal] = useState<DetailModalType>(null)
   const [showReportGen, setShowReportGen] = useState<boolean>(false)
+  const [showFloatModal, setShowFloatModal] = useState<boolean>(false)
+  const [todayTerminalFloat, setTodayTerminalFloat] = useState<number>(0)
+  const lastCloudSyncRef = useRef<number>(0)
+
+  useEffect(() => {
+    if (isOwnerOrAdmin) {
+      setViewMode('owner')
+    }
+  }, [isOwnerOrAdmin])
+
+  const loadTodayTerminalFloat = async () => {
+    try {
+      const api = (window as any).electronAPI
+      if (!api?.getTodayCashSession) return
+      const session = await api.getTodayCashSession({
+        terminalId: currentTerminalId || 'T1',
+        shopId: currentShop?.id
+      })
+      setTodayTerminalFloat(Number(session?.openingFloat) || 0)
+    } catch {}
+  }
 
   // Fetch real analytics data from Local Electron DB or Backend API
-  const loadAnalytics = async () => {
-    const shopId = selectedBranchId
+  const loadAnalytics = async (forceCloudSync = false) => {
+    const shopId = SINGLE_SHOP_ID
     setLoading(true)
     try {
       // 1. First priority: Direct Local SQLite Query via Electron IPC (Offline-first & 100% Real-Time)
       if (window.electronAPI?.dbQuery) {
-        const localReport = await window.electronAPI.dbQuery('db:get-analytics', {
+        const queryParams = {
           shopId,
           period,
           dateStr: selectedDate,
           startDate: period === 'custom' ? customStartDate : undefined,
           endDate: period === 'custom' ? customEndDate : undefined
-        })
+        }
+        const localReport = await window.electronAPI.dbQuery('db:get-analytics', queryParams)
 
         // Desktop mode: the local POS database is the single source of truth.
-        // Never substitute backend/estimated figures here.
         setAnalytics(localReport || generateEmptyAnalytics(period, selectedDate, customStartDate, customEndDate))
+        await loadTodayTerminalFloat()
+
+        // Pull latest cloud cash_sessions / orders from Supabase so Owner sees cashier updates immediately
+        const now = Date.now()
+        if (
+          (window as any).electronAPI?.triggerSync &&
+          (forceCloudSync || now - lastCloudSyncRef.current > 10000)
+        ) {
+          lastCloudSyncRef.current = now
+          ;(window as any).electronAPI
+            .triggerSync()
+            .then(async () => {
+              const refreshedReport = await window.electronAPI!.dbQuery('db:get-analytics', queryParams)
+              if (refreshedReport) {
+                setAnalytics(refreshedReport)
+              }
+              await loadTodayTerminalFloat()
+            })
+            .catch(() => {})
+        }
         return
       }
 
@@ -352,10 +398,44 @@ export const ReportsPage: React.FC = () => {
         const netProfit = grossProfit - totalExpenses
         const cashSales = backendReport.paymentBreakdown?.cashAmount || 0
 
+        const rangeStart = backendReport.fromDate
+          ? dayjs(backendReport.fromDate).format('YYYY-MM-DD')
+          : period === 'weekly'
+          ? dayjs(selectedDate).subtract(6, 'day').format('YYYY-MM-DD')
+          : period === 'monthly'
+          ? dayjs(selectedDate).startOf('month').format('YYYY-MM-DD')
+          : period === 'custom'
+          ? customStartDate
+          : selectedDate
+        const rangeEnd = backendReport.toDate
+          ? dayjs(backendReport.toDate).format('YYYY-MM-DD')
+          : period === 'monthly'
+          ? dayjs(selectedDate).endOf('month').format('YYYY-MM-DD')
+          : period === 'custom'
+          ? customEndDate
+          : selectedDate
+
+        let cloudSessions: any[] = []
+        let openingFloat = 0
+        try {
+          const q = supabase
+            .from('cash_sessions')
+            .select('id, session_date, terminal_id, cashier_name, opening_float, notes, shop_id, created_at')
+            .eq('shop_id', shopId)
+            .gte('session_date', rangeStart)
+            .lte('session_date', rangeEnd)
+            .order('session_date', { ascending: false })
+          const { data: sessionData } = await q
+          if (Array.isArray(sessionData)) {
+            cloudSessions = sessionData
+            openingFloat = sessionData.reduce((sum, s) => sum + (Number(s.opening_float) || 0), 0)
+          }
+        } catch {}
+
         setAnalytics({
           period,
-          startDate: backendReport.fromDate ? dayjs(backendReport.fromDate).format('YYYY-MM-DD') : selectedDate,
-          endDate: backendReport.toDate ? dayjs(backendReport.toDate).format('YYYY-MM-DD') : selectedDate,
+          startDate: rangeStart,
+          endDate: rangeEnd,
           summary: {
             total_orders: backendReport.orderCount || 0,
             total_revenue: totalSales,
@@ -412,9 +492,11 @@ export const ReportsPage: React.FC = () => {
             },
             damageLoss: { cost: 0, quantity: 0, events: 0 },
             cashDrawer: {
+              openingFloat,
               cashSales,
               cashExpenses: totalExpenses,
-              netCashEstimated: cashSales - totalExpenses
+              netCashEstimated: openingFloat + cashSales - totalExpenses,
+              sessions: cloudSessions
             }
           },
           peakSlot: backendReport.peakSlot ? {
@@ -436,25 +518,48 @@ export const ReportsPage: React.FC = () => {
   }
 
   useEffect(() => {
-    loadAnalytics()
+    loadAnalytics(true)
 
-    // Real-time listeners: reload when new orders are created in POS or window regains focus
+    // Real-time listeners: reload when orders or cash drawer sessions change, or window regains focus
     const handleOrderEvent = () => {
-      loadAnalytics()
+      loadAnalytics(true)
     }
     window.addEventListener('pos:order-completed', handleOrderEvent)
+    window.addEventListener('pos:cash-session-updated', handleOrderEvent)
     window.addEventListener('focus', handleOrderEvent)
 
     const intervalId = setInterval(() => {
-      loadAnalytics()
+      loadAnalytics(false)
     }, 15000)
 
     return () => {
       window.removeEventListener('pos:order-completed', handleOrderEvent)
+      window.removeEventListener('pos:cash-session-updated', handleOrderEvent)
       window.removeEventListener('focus', handleOrderEvent)
       clearInterval(intervalId)
     }
-  }, [selectedBranchId, currentShop?.id, period, selectedDate, customStartDate, customEndDate])
+  }, [currentShop?.id, period, selectedDate, customStartDate, customEndDate])
+
+  const handleSaveReportsDrawerFloat = async (amount: number, notes: string, mode: 'set' | 'add' = 'add') => {
+    const api = (window as any).electronAPI
+    if (!api?.createCashSession) return
+    const targetShopId = SINGLE_SHOP_ID
+    await api.createCashSession({
+      openingFloat: amount,
+      shopId: targetShopId,
+      cashierId: currentUser?.id,
+      cashierName: currentUser?.name || 'Owner',
+      terminalId: currentTerminalId || 'T1',
+      notes: notes || undefined,
+      mode
+    })
+    setShowFloatModal(false)
+    message.success('Cash drawer float saved')
+    window.dispatchEvent(new CustomEvent('pos:cash-session-updated'))
+    window.dispatchEvent(new CustomEvent('pos:order-completed'))
+    api.triggerSync?.().catch(() => {})
+    await loadAnalytics(true)
+  }
 
   // Date Navigation Handlers
   const handlePrevPeriod = () => {
@@ -756,16 +861,17 @@ export const ReportsPage: React.FC = () => {
       ['Customer Discounts', money(s.total_discount), 'LKR', 'Promotions and order discounts'],
       ['Tax / VAT Collected', money(s.total_tax), 'LKR', 'Sales tax collected'],
       ['Net Sales Revenue', money(s.total_revenue), 'LKR', 'Gross Subtotal minus Discounts'],
-      ['Cost of Goods Sold (COGS)', money(s.total_cost), 'LKR', 'Cost of goods sold based on recipe/inventory costs'],
+      ['Cost of Goods Sold (COGS)', money(s.total_cost), 'LKR', 'Wholesale and purchase cost of goods sold'],
       ['Gross Profit', money(s.estimated_profit), 'LKR', 'Net Revenue minus COGS'],
       ['Gross Profit Margin', pct(s.profit_margin_pct), '%', 'Gross profit percentage'],
       ['Operating Expenses', money(owner?.totalExpenses), 'LKR', 'Total recorded operating expenses'],
       ['Net Operating Profit', money(owner?.netProfit ?? s.estimated_profit), 'LKR', 'Gross Profit minus Operating Expenses'],
       ['Net Profit Margin', pct(owner?.netProfitMargin ?? s.profit_margin_pct), '%', 'Bottom line net profit margin'],
       ['Average Order Value (AOV)', money(s.avg_order_value), 'LKR', 'Average sales revenue per order ticket'],
+      ['Opening Float (Drawer Start)', money(owner?.cashDrawer?.openingFloat), 'LKR', 'Cash added to register at shift start'],
       ['Physical Cash Sales', money(owner?.cashDrawer?.cashSales), 'LKR', 'Cash tenders received at register'],
       ['Physical Cash Paid Out', money(owner?.cashDrawer?.cashExpenses), 'LKR', 'Petty cash expenses paid out of drawer'],
-      ['Net Cash in Drawer', money(owner?.cashDrawer?.netCashEstimated), 'LKR', 'Cash collected minus petty cash paid out']
+      ['Net Cash in Drawer', money(owner?.cashDrawer?.netCashEstimated), 'LKR', 'Opening float plus cash sales minus petty cash paid out']
     ]
 
     downloadCsv(`Financial_Executive_Summary_${period}_${rangeLabel}.csv`, rows)
@@ -994,76 +1100,21 @@ export const ReportsPage: React.FC = () => {
           </button>
         </div>
 
-        {/* Branch Filter Switcher for Multi-Branch / Owner */}
+        {/* Store Identity Badge */}
         <div style={{
           display: 'inline-flex',
           alignItems: 'center',
-          gap: 4,
-          background: '#f8fafc',
-          padding: '4px',
+          gap: 8,
+          background: '#f0fdf4',
+          padding: '6px 14px',
           borderRadius: 10,
-          border: '1px solid #e2e8f0'
+          border: '1px solid #bbf7d0',
+          fontSize: 12.5,
+          fontWeight: 700,
+          color: '#15803d'
         }}>
-          <button
-            onClick={() => setSelectedBranchId('all')}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '6px 12px',
-              borderRadius: 6,
-              border: selectedBranchId === 'all' ? '1.5px solid #16a34a' : '1px solid transparent',
-              fontSize: 12,
-              fontWeight: selectedBranchId === 'all' ? 700 : 500,
-              cursor: 'pointer',
-              background: selectedBranchId === 'all' ? '#ffffff' : 'transparent',
-              color: selectedBranchId === 'all' ? '#15803d' : '#64748b',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            <Building2 size={13} />
-            <span>All Branches</span>
-          </button>
-
-          <button
-            onClick={() => setSelectedBranchId('b0000000-0000-0000-0000-000000000001')}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '6px 12px',
-              borderRadius: 6,
-              border: selectedBranchId === 'b0000000-0000-0000-0000-000000000001' ? '1.5px solid #16a34a' : '1px solid transparent',
-              fontSize: 12,
-              fontWeight: selectedBranchId === 'b0000000-0000-0000-0000-000000000001' ? 700 : 500,
-              cursor: 'pointer',
-              background: selectedBranchId === 'b0000000-0000-0000-0000-000000000001' ? '#ffffff' : 'transparent',
-              color: selectedBranchId === 'b0000000-0000-0000-0000-000000000001' ? '#15803d' : '#64748b',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            <span>Katugastota (B1)</span>
-          </button>
-
-          <button
-            onClick={() => setSelectedBranchId('b0000000-0000-0000-0000-000000000002')}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '6px 12px',
-              borderRadius: 6,
-              border: selectedBranchId === 'b0000000-0000-0000-0000-000000000002' ? '1.5px solid #16a34a' : '1px solid transparent',
-              fontSize: 12,
-              fontWeight: selectedBranchId === 'b0000000-0000-0000-0000-000000000002' ? 700 : 500,
-              cursor: 'pointer',
-              background: selectedBranchId === 'b0000000-0000-0000-0000-000000000002' ? '#ffffff' : 'transparent',
-              color: selectedBranchId === 'b0000000-0000-0000-0000-000000000002' ? '#15803d' : '#64748b',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            <span>Poojapitiya (B2)</span>
-          </button>
+          <Building2 size={14} style={{ color: '#16a34a' }} />
+          <span>Rajawaththa Super · Peradeniya</span>
         </div>
 
         <div style={{
@@ -1085,7 +1136,7 @@ export const ReportsPage: React.FC = () => {
 
       {/* ── Page Header ── */}
       <div className="page-header" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 14, flexShrink: 0 }}>
-        {/* Title & Branch */}
+        {/* Title & Store */}
         <div style={{ minWidth: 260, flex: '1 1 auto' }}>
           <div className="page-title" style={{ fontSize: 20 }}>
             <div style={{
@@ -1127,22 +1178,18 @@ export const ReportsPage: React.FC = () => {
               ? 'Performance Insights, Item Breakdown, and Store Activity'
               : 'Profit & Loss, Operational Outflow, Cash Drawer & Staff Audit'} ·{' '}
             <span style={{
-              color: selectedBranchId === 'b0000000-0000-0000-0000-000000000002' ? '#c2410c' : (selectedBranchId === 'all' ? '#0f172a' : '#15803d'),
+              color: '#15803d',
               fontWeight: 700,
-              background: selectedBranchId === 'b0000000-0000-0000-0000-000000000002' ? '#fff7ed' : (selectedBranchId === 'all' ? '#f8fafc' : '#f0fdf4'),
+              background: '#f0fdf4',
               padding: '2px 8px',
               borderRadius: 6,
-              border: `1px solid ${selectedBranchId === 'b0000000-0000-0000-0000-000000000002' ? '#fed7aa' : (selectedBranchId === 'all' ? '#e2e8f0' : '#bbf7d0')}`,
+              border: '1px solid #bbf7d0',
               display: 'inline-flex',
               alignItems: 'center',
               gap: 4
             }}>
               <Building2 size={11} />
-              {selectedBranchId === 'all'
-                ? 'All Branches Combined'
-                : selectedBranchId === 'b0000000-0000-0000-0000-000000000002'
-                ? 'Rajawaththa Super - Branch 2 (B2)'
-                : 'Rajawaththa Super (B1)'}
+              Rajawaththa Super · Peradeniya
             </span>
           </div>
         </div>
@@ -1304,7 +1351,7 @@ export const ReportsPage: React.FC = () => {
 
           {/* Action Buttons */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <RefreshButton onClick={loadAnalytics} isLoading={loading} label="" />
+            <RefreshButton onClick={() => loadAnalytics(true)} isLoading={loading} label="" />
 
             <button
               onClick={() => setShowReportGen(true)}
@@ -2947,233 +2994,6 @@ export const ReportsPage: React.FC = () => {
       {viewMode === 'owner' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
 
-          {/* ── Multi-Branch Executive Comparison ── */}
-          {analytics?.branchBreakdown && analytics.branchBreakdown.length > 0 && (
-            <div style={{
-              background: '#ffffff',
-              borderRadius: 14,
-              border: '1px solid #cbd5e1',
-              padding: 24,
-              boxShadow: '0 2px 8px rgba(15, 23, 42, 0.04)'
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 18 }}>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Building2 size={20} color="#0f172a" />
-                    <h3 style={{ fontSize: 17, fontWeight: 800, margin: 0, color: '#0f172a', letterSpacing: '-0.02em' }}>
-                      Multi-Branch Executive Breakdown
-                    </h3>
-                    <span style={{
-                      fontSize: 11,
-                      fontWeight: 700,
-                      background: '#f1f5f9',
-                      color: '#334155',
-                      padding: '2px 8px',
-                      borderRadius: 6,
-                      border: '1px solid #e2e8f0'
-                    }}>
-                      {analytics.branchBreakdown.length} Active Branches
-                    </span>
-                  </div>
-                  <p style={{ fontSize: 12.5, color: '#64748b', margin: '4px 0 0' }}>
-                    Revenue, net profit, operating expenses, and cash in drawer comparison for {periodDisplayLabel}.
-                  </p>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <button
-                    onClick={() => setSelectedBranchId('all')}
-                    style={{
-                      padding: '6px 12px',
-                      borderRadius: 6,
-                      fontSize: 12,
-                      fontWeight: selectedBranchId === 'all' ? 700 : 500,
-                      border: selectedBranchId === 'all' ? '1.5px solid #16a34a' : '1px solid #cbd5e1',
-                      background: selectedBranchId === 'all' ? '#f0fdf4' : '#ffffff',
-                      color: selectedBranchId === 'all' ? '#15803d' : '#334155',
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease'
-                    }}
-                  >
-                    Combined
-                  </button>
-                  {analytics.branchBreakdown.map((b) => (
-                    <button
-                      key={b.shopId}
-                      onClick={() => setSelectedBranchId(b.shopId)}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: 6,
-                        fontSize: 12,
-                        fontWeight: selectedBranchId === b.shopId ? 700 : 500,
-                        border: selectedBranchId === b.shopId ? '1.5px solid #16a34a' : '1px solid #e2e8f0',
-                        background: selectedBranchId === b.shopId ? '#f0fdf4' : '#ffffff',
-                        color: selectedBranchId === b.shopId ? '#15803d' : '#64748b',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      {b.branchCode === 'B1' ? 'Katugastota (B1)' : 'Poojapitiya (B2)'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Branch Cards Grid */}
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))',
-                gap: 16
-              }}>
-                {analytics.branchBreakdown.map((b) => {
-                  const isSelected = selectedBranchId === b.shopId
-                  const isB1 = b.branchCode === 'B1'
-                  const accentColor = isB1 ? '#16a34a' : '#ea580c'
-                  const accentBg = isB1 ? '#f0fdf4' : '#fff7ed'
-                  const accentBorder = isB1 ? '#bbf7d0' : '#fed7aa'
-
-                  return (
-                    <div
-                      key={b.shopId}
-                      style={{
-                        background: '#ffffff',
-                        borderRadius: 12,
-                        border: isSelected ? `2px solid ${accentColor}` : '1px solid #e2e8f0',
-                        boxShadow: isSelected ? `0 6px 20px ${accentColor}25` : '0 1px 3px rgba(0,0,0,0.04)',
-                        padding: 20,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 14,
-                        transition: 'all 0.2s ease',
-                        position: 'relative'
-                      }}
-                    >
-                      {/* Branch Header */}
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 8 }}>
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <span style={{
-                              background: accentBg,
-                              border: `1px solid ${accentBorder}`,
-                              color: accentColor,
-                              fontWeight: 800,
-                              fontSize: 11,
-                              padding: '2px 8px',
-                              borderRadius: 6
-                            }}>
-                              {b.branchCode}
-                            </span>
-                            <h4 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
-                              {b.shopName}
-                            </h4>
-                          </div>
-                          <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 4 }}>
-                            {b.address || 'Rajawaththa Super'} · Phone: <strong>{b.phone || '071-1172201'}</strong>
-                          </div>
-                        </div>
-
-                        <button
-                          onClick={() => setSelectedBranchId(isSelected ? 'all' : b.shopId)}
-                          style={{
-                            padding: '4px 10px',
-                            borderRadius: 6,
-                            fontSize: 11,
-                            fontWeight: 700,
-                            border: `1px solid ${accentColor}`,
-                            background: isSelected ? accentColor : '#ffffff',
-                            color: isSelected ? '#ffffff' : accentColor,
-                            cursor: 'pointer'
-                          }}
-                        >
-                          {isSelected ? 'Viewing This Branch' : 'Isolate This Branch'}
-                        </button>
-                      </div>
-
-                      {/* 4 Financial Tiles */}
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                        <div style={{ background: '#f8fafc', padding: 12, borderRadius: 8, border: '1px solid #f1f5f9' }}>
-                          <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                            Gross Revenue
-                          </div>
-                          <div style={{ fontSize: 19, fontWeight: 800, color: '#0f172a', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
-                            {formatCurrency(b.totalRevenue)}
-                          </div>
-                          <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
-                            {b.totalOrders} orders (Avg: {formatCurrency(b.avgTicket)})
-                          </div>
-                        </div>
-
-                        <div style={{ background: '#f8fafc', padding: 12, borderRadius: 8, border: '1px solid #f1f5f9' }}>
-                          <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                            Expenses Paid
-                          </div>
-                          <div style={{ fontSize: 19, fontWeight: 800, color: '#e11d48', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
-                            {formatCurrency(b.totalExpenses)}
-                          </div>
-                          <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
-                            Operational &amp; Petty Cash
-                          </div>
-                        </div>
-
-                        <div style={{ background: b.netProfit >= 0 ? '#f0fdf4' : '#fff1f2', padding: 12, borderRadius: 8, border: `1px solid ${b.netProfit >= 0 ? '#dcfce7' : '#ffe4e6'}` }}>
-                          <div style={{ fontSize: 10.5, fontWeight: 700, color: b.netProfit >= 0 ? '#15803d' : '#be123c', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                            Net Profit
-                          </div>
-                          <div style={{ fontSize: 19, fontWeight: 800, color: b.netProfit >= 0 ? '#15803d' : '#be123c', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
-                            {formatCurrency(b.netProfit)}
-                          </div>
-                          <div style={{ fontSize: 11, fontWeight: 700, color: b.netProfit >= 0 ? '#15803d' : '#be123c', marginTop: 2 }}>
-                            {b.netProfitMargin}% Net Margin
-                          </div>
-                        </div>
-
-                        <div style={{ background: '#f8fafc', padding: 12, borderRadius: 8, border: '1px solid #f1f5f9' }}>
-                          <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                            Cash in Drawer
-                          </div>
-                          <div style={{ fontSize: 19, fontWeight: 800, color: b.netCashInDrawer >= 0 ? '#0f766e' : '#e11d48', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
-                            {formatCurrency(b.netCashInDrawer)}
-                          </div>
-                          <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
-                            Float: {formatCurrency(b.openingFloat || 0)} · Cash: {formatCurrency(b.cashSales)}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Stock & Catalog snapshot */}
-                      <div style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        background: '#f8fafc',
-                        padding: '10px 14px',
-                        borderRadius: 8,
-                        border: '1px solid #e2e8f0',
-                        fontSize: 12
-                      }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                          <div><strong style={{ color: '#0f172a' }}>{b.totalProducts}</strong> <span style={{ color: '#64748b' }}>Products</span></div>
-                          <div><strong style={{ color: '#0f172a' }}>{formatCurrency(b.inventoryCostValue)}</strong> <span style={{ color: '#64748b' }}>Stock Cost</span></div>
-                        </div>
-                        <div>
-                          {b.lowStockCount > 0 ? (
-                            <span style={{ color: '#d97706', fontWeight: 700, background: '#fef3c7', padding: '2px 8px', borderRadius: 4 }}>
-                              {b.lowStockCount} Low Stock
-                            </span>
-                          ) : (
-                            <span style={{ color: '#16a34a', fontWeight: 700, background: '#f0fdf4', padding: '2px 8px', borderRadius: 4 }}>
-                              Stock Healthy
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-
           {/* ── P&L Scoreboard Card ── */}
           <div style={{
             background: '#ffffff',
@@ -3239,7 +3059,7 @@ export const ReportsPage: React.FC = () => {
                   <Layers size={15} color="#0f172a" />
                 </div>
                 <div style={{ fontSize: 20, fontWeight: 800, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(analytics?.summary?.total_cost || 0)}</div>
-                <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>Direct recipe &amp; production cost</div>
+                <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>Wholesale &amp; purchase cost of goods sold</div>
               </div>
 
               <div
@@ -3317,12 +3137,36 @@ export const ReportsPage: React.FC = () => {
           </div>
 
           {/* ── Cash Reconciliation Label ── */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingLeft: 4 }}>
-            <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, borderRadius: 6, background: '#fffbeb', border: '1px solid #fde68a' }}>
-              <Wallet size={14} color="#d97706" />
-            </span>
-            <span style={{ fontSize: 13, fontWeight: 800, color: '#0f172a' }}>Counter Cash Reconciliation &amp; Drawer Audit</span>
-            <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>Real-time physical cash tracking</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, paddingLeft: 4 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, borderRadius: 6, background: '#fffbeb', border: '1px solid #fde68a' }}>
+                <Wallet size={14} color="#d97706" />
+              </span>
+              <span style={{ fontSize: 13, fontWeight: 800, color: '#0f172a' }}>Counter Cash Reconciliation &amp; Drawer Audit</span>
+              <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>Real-time physical cash tracking</span>
+            </div>
+            {(window as any).electronAPI?.createCashSession && (
+              <button
+                type="button"
+                onClick={() => setShowFloatModal(true)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '6px 12px',
+                  borderRadius: 8,
+                  border: '1px solid #bae6fd',
+                  background: '#f0f9ff',
+                  color: '#0369a1',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                <Wallet size={13} color="#0284c7" />
+                <span>+ Add / Update Drawer Float</span>
+              </button>
+            )}
           </div>
 
           {/* ── Cash Reconciliation 4 standalone cards ── */}
@@ -3343,7 +3187,11 @@ export const ReportsPage: React.FC = () => {
                 <span style={{ fontSize: 12, fontWeight: 700, color: '#0369a1' }}>Opening Float (Start)</span>
               </div>
               <div style={{ fontSize: 24, fontWeight: 800, color: '#0284c7', fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(owner.cashDrawer.openingFloat || 0)}</div>
-              <div style={{ fontSize: 11, color: '#0284c7', marginTop: 4 }}>Entered at counter start by cashier</div>
+              <div style={{ fontSize: 11, color: '#0284c7', marginTop: 4 }}>
+                {(owner.cashDrawer.sessions || []).length > 0
+                  ? `${owner.cashDrawer.sessions!.length} drawer ${owner.cashDrawer.sessions!.length === 1 ? 'session' : 'sessions'} · ${owner.cashDrawer.sessions![0].cashier_name || 'Cashier'} (${owner.cashDrawer.sessions![0].terminal_id})`
+                  : 'No opening float recorded for this period'}
+              </div>
             </div>
 
             {/* 2. Cash Inflow */}
@@ -3403,6 +3251,53 @@ export const ReportsPage: React.FC = () => {
               <div style={{ fontSize: 11, color: '#b45309', marginTop: 4 }}>Opening Float + Sales - Payouts</div>
             </div>
           </div>
+
+          {/* ── Cash Drawer Opening Float Log (Visible immediately to Owner) ── */}
+          {(owner.cashDrawer.sessions || []).length > 0 && (
+            <div style={{ background: '#ffffff', borderRadius: 12, border: '1px solid #bae6fd', padding: '16px 20px', boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.04)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Wallet size={15} color="#0284c7" />
+                  <h4 style={{ fontSize: 13.5, fontWeight: 800, margin: 0, color: '#0f172a' }}>
+                    Cash Drawer Float Entries ({owner.cashDrawer.sessions!.length})
+                  </h4>
+                </div>
+                <span style={{ fontSize: 12, fontWeight: 800, color: '#0284c7' }}>
+                  Total Float: {formatCurrency(owner.cashDrawer.openingFloat || 0)}
+                </span>
+              </div>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                  <thead>
+                    <tr style={{ background: '#f0f9ff', borderBottom: '1px solid #bae6fd', color: '#0369a1' }}>
+                      <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 700 }}>Date</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 700 }}>Terminal</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 700 }}>Added By</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 700 }}>Notes / Breakdown</th>
+                      <th style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700 }}>Drawer Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {owner.cashDrawer.sessions!.map((s) => (
+                      <tr key={s.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '8px 10px', fontWeight: 600, color: '#0f172a' }}>{dayjs(s.session_date).format('DD MMM YYYY')}</td>
+                        <td style={{ padding: '8px 10px' }}>
+                          <span style={{ background: '#e0f2fe', color: '#0369a1', padding: '2px 8px', borderRadius: 99, fontSize: 11, fontWeight: 700 }}>
+                            {s.terminal_id || 'T1'}
+                          </span>
+                        </td>
+                        <td style={{ padding: '8px 10px', fontWeight: 700, color: '#334155' }}>{s.cashier_name || 'Staff'}</td>
+                        <td style={{ padding: '8px 10px', color: '#64748b' }}>{s.notes || 'Direct entry'}</td>
+                        <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#0284c7', fontVariantNumeric: 'tabular-nums' }}>
+                          {formatCurrency(Number(s.opening_float) || 0)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {/* ── Staff & Cashier Accountability – standalone card ── */}
           <div style={{ background: '#ffffff', borderRadius: 12, border: '1px solid #e2e8f0', padding: '20px 24px', boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.04)' }}>
@@ -3665,6 +3560,18 @@ export const ReportsPage: React.FC = () => {
           analytics={analytics}
           currentShop={currentShop}
           currentPeriodLabel={periodDisplayLabel}
+        />
+      )}
+
+      {/* Cash Drawer Float Entry / Adjustment Modal */}
+      {showFloatModal && (
+        <OpeningFloatModal
+          cashierName={currentUser?.name || 'Owner'}
+          terminalId={currentTerminalId || 'T1'}
+          existingFloat={todayTerminalFloat}
+          allowCancel={true}
+          onClose={() => setShowFloatModal(false)}
+          onConfirm={handleSaveReportsDrawerFloat}
         />
       )}
     </div>

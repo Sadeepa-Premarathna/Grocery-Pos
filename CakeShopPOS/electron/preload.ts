@@ -45,9 +45,18 @@ export interface ElectronAPI {
   printExpenseVoucher: (data: any, printerName?: string) => Promise<{ success: boolean; message?: string; printerUsed?: string }>
 
   // Cash Session (Opening Float)
-  getTodayCashSession: (terminalId?: string) => Promise<any | null>
-  getCashSessionByDate: (date: string, terminalId?: string) => Promise<any | null>
-  createCashSession: (data: { openingFloat: number; shopId?: string; cashierId?: string; cashierName?: string; terminalId?: string; notes?: string }) => Promise<any>
+  getTodayCashSession: (terminalIdOrParams?: string | { terminalId?: string; shopId?: string }) => Promise<any | null>
+  getCashSessionByDate: (date: string, terminalId?: string, shopId?: string) => Promise<any | null>
+  createCashSession: (data: {
+    openingFloat: number
+    shopId?: string
+    cashierId?: string
+    cashierName?: string
+    terminalId?: string
+    notes?: string
+    sessionDate?: string
+    mode?: 'set' | 'add'
+  }) => Promise<any>
   getRecentCashSessions: (limit?: number) => Promise<any[]>
 
   // Cake Orders Management
@@ -134,8 +143,8 @@ const electronAPI: ElectronAPI = {
   printExpenseVoucher: (data, printerName) => ipcRenderer.invoke('printer:print-expense-voucher', { data, printerName }),
 
   // Cash Sessions
-  getTodayCashSession: (terminalId) => ipcRenderer.invoke('db:get-today-cash-session', terminalId),
-  getCashSessionByDate: (date, terminalId) => ipcRenderer.invoke('db:get-cash-session-by-date', { date, terminalId }),
+  getTodayCashSession: (terminalIdOrParams) => ipcRenderer.invoke('db:get-today-cash-session', terminalIdOrParams),
+  getCashSessionByDate: (date, terminalId, shopId) => ipcRenderer.invoke('db:get-cash-session-by-date', { date, terminalId, shopId }),
   createCashSession: (data) => ipcRenderer.invoke('db:create-cash-session', data),
   getRecentCashSessions: (limit) => ipcRenderer.invoke('db:get-recent-cash-sessions', limit),
 

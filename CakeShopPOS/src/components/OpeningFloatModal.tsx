@@ -1,12 +1,15 @@
 import React, { useState, useMemo } from 'react'
-import { Banknote, Shield, Coins, Calculator, CheckCircle2, RotateCcw, AlertCircle } from 'lucide-react'
+import { Banknote, Shield, Coins, Calculator, CheckCircle2, RotateCcw, AlertCircle, X } from 'lucide-react'
 import { formatCurrency } from '../lib/formatters'
 
 interface OpeningFloatModalProps {
   cashierName: string
   _cashierId?: string
   terminalId: string
-  onConfirm: (amount: number, notes: string) => Promise<void>
+  existingFloat?: number
+  allowCancel?: boolean
+  onClose?: () => void
+  onConfirm: (amount: number, notes: string, mode?: 'set' | 'add') => Promise<void>
 }
 
 // Sri Lankan Currency Denominations (Black, Green & Ash theme)
@@ -29,9 +32,14 @@ const COIN_DENOMINATIONS = [
 export const OpeningFloatModal: React.FC<OpeningFloatModalProps> = ({
   cashierName,
   terminalId,
+  existingFloat,
+  allowCancel = false,
+  onClose,
   onConfirm
 }) => {
-  const [entryMode, setEntryMode] = useState<'denominations' | 'direct'>('denominations')
+  const hasExistingFloat = typeof existingFloat === 'number' && existingFloat > 0
+  const [entryMode, setEntryMode] = useState<'denominations' | 'direct'>(hasExistingFloat ? 'direct' : 'denominations')
+  const [updateMode, setUpdateMode] = useState<'add' | 'set'>(hasExistingFloat ? 'add' : 'set')
   
   // Note counts
   const [noteCounts, setNoteCounts] = useState<Record<number, string>>({
@@ -121,7 +129,7 @@ export const OpeningFloatModal: React.FC<OpeningFloatModalProps> = ({
     }
 
     try {
-      await onConfirm(finalTotal, breakdownText)
+      await onConfirm(finalTotal, breakdownText, hasExistingFloat ? updateMode : 'set')
     } catch (e: any) {
       setError(e.message || 'Failed to save cash float. Please try again.')
       setLoading(false)
@@ -185,32 +193,114 @@ export const OpeningFloatModal: React.FC<OpeningFloatModalProps> = ({
             </div>
             <div>
               <div style={{ fontSize: 17, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.02em' }}>
-                Counter Cash Opening Float
+                {hasExistingFloat ? 'Add / Update Cash Drawer Float' : 'Counter Cash Opening Float'}
               </div>
               <div style={{ fontSize: 12, color: '#64748b', marginTop: 2, fontWeight: 500 }}>
-                Count drawer currency notes &amp; coins to start POS counter
+                {hasExistingFloat
+                  ? 'Add cash into drawer or update starting register float'
+                  : 'Count drawer currency notes & coins to start POS counter'}
               </div>
             </div>
           </div>
 
-          <div
-            style={{
-              background: '#ffffff',
-              padding: '6px 12px',
-              borderRadius: 8,
-              border: '1px solid #e2e8f0',
-              fontSize: 11.5,
-              color: '#334155',
-              fontWeight: 700,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6
-            }}
-          >
-            <Shield size={13} color="#0284c7" />
-            <span>Terminal {terminalId}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div
+              style={{
+                background: '#ffffff',
+                padding: '6px 12px',
+                borderRadius: 8,
+                border: '1px solid #e2e8f0',
+                fontSize: 11.5,
+                color: '#334155',
+                fontWeight: 700,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6
+              }}
+            >
+              <Shield size={13} color="#0284c7" />
+              <span>Terminal {terminalId}</span>
+            </div>
+            {allowCancel && onClose && (
+              <button
+                onClick={onClose}
+                type="button"
+                aria-label="Close modal"
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 8,
+                  border: '1px solid #e2e8f0',
+                  background: '#ffffff',
+                  color: '#475569',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer'
+                }}
+              >
+                <X size={16} />
+              </button>
+            )}
           </div>
         </div>
+
+        {/* Existing Float Mode Toggle when adjusting an open drawer */}
+        {hasExistingFloat && (
+          <div
+            style={{
+              padding: '10px 24px',
+              background: '#f0f9ff',
+              borderBottom: '1px solid #bae6fd',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 10
+            }}
+          >
+            <div style={{ fontSize: 12.5, color: '#0369a1', fontWeight: 600 }}>
+              Current Drawer Float:{' '}
+              <strong style={{ color: '#0c4a6e', fontWeight: 800 }}>
+                {formatCurrency(existingFloat || 0)}
+              </strong>
+            </div>
+            <div style={{ display: 'inline-flex', background: '#e0f2fe', padding: 3, borderRadius: 8 }}>
+              <button
+                type="button"
+                onClick={() => setUpdateMode('add')}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: 6,
+                  border: 'none',
+                  background: updateMode === 'add' ? '#0284c7' : 'transparent',
+                  color: updateMode === 'add' ? '#ffffff' : '#0369a1',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                + Add to Drawer
+              </button>
+              <button
+                type="button"
+                onClick={() => setUpdateMode('set')}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: 6,
+                  border: 'none',
+                  background: updateMode === 'set' ? '#0284c7' : 'transparent',
+                  color: updateMode === 'set' ? '#ffffff' : '#0369a1',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                = Set Exact Float
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Cashier Bar & Mode Switcher */}
         <div
@@ -556,36 +646,75 @@ export const OpeningFloatModal: React.FC<OpeningFloatModalProps> = ({
         >
           <div>
             <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Total Opening Float
+              {hasExistingFloat && updateMode === 'add'
+                ? 'Amount to Add (New Total)'
+                : 'Total Opening Float'}
             </div>
-            <div style={{ fontSize: 24, fontWeight: 900, color: finalTotal > 0 ? '#15803d' : '#94a3b8', fontVariantNumeric: 'tabular-nums', marginTop: 1 }}>
-              {formatCurrency(finalTotal)}
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 1 }}>
+              <div style={{ fontSize: 24, fontWeight: 900, color: finalTotal > 0 ? '#15803d' : '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>
+                {formatCurrency(finalTotal)}
+              </div>
+              {hasExistingFloat && updateMode === 'add' && finalTotal > 0 && (
+                <span style={{ fontSize: 12.5, fontWeight: 700, color: '#0284c7' }}>
+                  (Total: {formatCurrency((existingFloat || 0) + finalTotal)})
+                </span>
+              )}
             </div>
           </div>
 
-          <button
-            onClick={handleSubmit}
-            disabled={loading || finalTotal <= 0}
-            style={{
-              padding: '12px 24px',
-              borderRadius: 12,
-              border: 'none',
-              background: finalTotal > 0 ? 'linear-gradient(135deg, #16a34a, #15803d)' : '#cbd5e1',
-              color: '#ffffff',
-              fontSize: 14.5,
-              fontWeight: 800,
-              cursor: finalTotal > 0 && !loading ? 'pointer' : 'not-allowed',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              boxShadow: finalTotal > 0 ? '0 4px 14px rgba(22,163,74,0.3)' : 'none',
-              transition: 'all 0.15s ease',
-              fontFamily: 'inherit'
-            }}
-          >
-            <CheckCircle2 size={17} />
-            <span>{loading ? 'Confirming...' : 'Confirm Opening Float'}</span>
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {allowCancel && onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={loading}
+                style={{
+                  padding: '11px 16px',
+                  borderRadius: 12,
+                  border: '1.5px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#475569',
+                  fontSize: 13.5,
+                  fontWeight: 700,
+                  cursor: loading ? 'not-allowed' : 'pointer',
+                  fontFamily: 'inherit'
+                }}
+              >
+                Cancel
+              </button>
+            )}
+            <button
+              onClick={handleSubmit}
+              disabled={loading || finalTotal <= 0}
+              style={{
+                padding: '12px 24px',
+                borderRadius: 12,
+                border: 'none',
+                background: finalTotal > 0 ? 'linear-gradient(135deg, #16a34a, #15803d)' : '#cbd5e1',
+                color: '#ffffff',
+                fontSize: 14.5,
+                fontWeight: 800,
+                cursor: finalTotal > 0 && !loading ? 'pointer' : 'not-allowed',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                boxShadow: finalTotal > 0 ? '0 4px 14px rgba(22,163,74,0.3)' : 'none',
+                transition: 'all 0.15s ease',
+                fontFamily: 'inherit'
+              }}
+            >
+              <CheckCircle2 size={17} />
+              <span>
+                {loading
+                  ? 'Saving...'
+                  : hasExistingFloat && updateMode === 'add'
+                    ? 'Add to Drawer Float'
+                    : hasExistingFloat
+                      ? 'Update Opening Float'
+                      : 'Confirm Opening Float'}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

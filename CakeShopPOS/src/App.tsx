@@ -49,9 +49,23 @@ export const App: React.FC = () => {
           return
         }
         const terminalId = currentTerminalId || 'T1'
-        const session = await api.getTodayCashSession(terminalId)
+        const shopId = (currentUser as any)?.shop_id || (currentUser as any)?.shopId || 'b0000000-0000-0000-0000-000000000001'
+        const session = await api.getTodayCashSession({ terminalId, shopId })
         setFloatRequired(!session)
         setFloatChecked(true)
+
+        // Sync with Supabase in background so Owner / other terminals immediately pull latest drawer sessions
+        if (api.triggerSync) {
+          api.triggerSync()
+            .then(async () => {
+              const refreshed = await api.getTodayCashSession({ terminalId, shopId })
+              if (refreshed) {
+                setFloatRequired(false)
+              }
+              window.dispatchEvent(new CustomEvent('pos:cash-session-updated'))
+            })
+            .catch(() => {})
+        }
       } catch {
         // If check fails, don't block access
         setFloatChecked(true)
@@ -62,7 +76,7 @@ export const App: React.FC = () => {
     checkFloat()
   }, [currentUser?.id])
 
-  const handleFloatConfirm = async (amount: number, notes: string) => {
+  const handleFloatConfirm = async (amount: number, notes: string, mode: 'set' | 'add' = 'set') => {
     const api = (window as any).electronAPI
     const terminalId = currentTerminalId || 'T1'
     const shopId = (currentUser as any)?.shop_id || (currentUser as any)?.shopId || 'b0000000-0000-0000-0000-000000000001'
@@ -72,9 +86,13 @@ export const App: React.FC = () => {
       cashierId: currentUser?.id,
       cashierName: currentUser?.name,
       terminalId,
-      notes: notes || undefined
+      notes: notes || undefined,
+      mode
     })
     setFloatRequired(false)
+    window.dispatchEvent(new CustomEvent('pos:cash-session-updated'))
+    window.dispatchEvent(new CustomEvent('pos:order-completed'))
+    api.triggerSync?.().catch(() => {})
   }
 
   if (!currentUser) return <LoginPage />

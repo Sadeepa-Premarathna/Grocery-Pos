@@ -1,12 +1,15 @@
 // Ensure Electron does not run in plain Node mode
 delete process.env.ELECTRON_RUN_AS_NODE
 
-import { app, BrowserWindow, ipcMain, Menu } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeImage } from 'electron'
 import path from 'path'
 
 // Set application identity and configure switches before app is ready
 if (typeof app !== 'undefined') {
   app.name = 'NexztPOS'
+  if (typeof app.setAppUserModelId === 'function') {
+    app.setAppUserModelId('com.nexzt.pos')
+  }
   // Prevent Windows GPU shader disk cache locks and Chromium cache move permission errors (0x5)
   app.commandLine.appendSwitch('disable-gpu-shader-disk-cache')
   app.commandLine.appendSwitch('disable-http-cache')
@@ -61,11 +64,13 @@ const createWindow = async () => {
     ? path.join(__dirname, '../preload/preload.js')
     : path.join(__dirname, '../preload/index.js')
 
-  const iconPath = fs.existsSync(path.join(process.resourcesPath || '', 'icon.ico'))
-    ? path.join(process.resourcesPath || '', 'icon.ico')
-    : fs.existsSync(path.join(__dirname, '../../build/icon.ico'))
-    ? path.join(__dirname, '../../build/icon.ico')
-    : path.join(__dirname, '../../build/icon.png')
+  const iconCandidates = [
+    path.join(process.resourcesPath || '', 'icon.ico'),
+    path.join(__dirname, '../../build/icon.ico'),
+    path.join(__dirname, '../../build/icon.png'),
+    path.join(__dirname, '../../public/images/nexzt-icon.png')
+  ]
+  const iconPath = iconCandidates.find((candidate) => candidate && fs.existsSync(candidate)) || iconCandidates[1]
 
   mainWindow = new BrowserWindow({
     width: 1366,
@@ -83,6 +88,13 @@ const createWindow = async () => {
       nodeIntegration: false
     }
   })
+
+  if (fs.existsSync(iconPath)) {
+    const appIcon = nativeImage.createFromPath(iconPath)
+    if (!appIcon.isEmpty()) {
+      mainWindow.setIcon(appIcon)
+    }
+  }
 
   // Ensure window menu is stripped so F10 doesn't focus menu bar on Windows
   mainWindow.setMenu(null)
@@ -281,15 +293,17 @@ function setupIpcHandlers() {
   ipcMain.handle('db:get-expense-summary', async (_, params) => await expenseRepo.getSummary(params))
 
   // Cash Session (Opening Float) IPC Handlers
-  ipcMain.handle('db:get-today-cash-session', async (_, terminalId?: string) =>
-    await cashSessionRepo.getTodaySession(terminalId || 'T1')
-  )
-  ipcMain.handle('db:get-cash-session-by-date', async (_, { date, terminalId }) =>
-    await cashSessionRepo.getByDate(date, terminalId || 'T1')
+  ipcMain.handle('db:get-today-cash-session', async (_, arg?: string | { terminalId?: string; shopId?: string }) => {
+    const terminalId = typeof arg === 'string' ? arg : arg?.terminalId
+    const shopId = typeof arg === 'object' ? arg?.shopId : undefined
+    return await cashSessionRepo.getTodaySession(terminalId || 'T1', shopId)
+  })
+  ipcMain.handle('db:get-cash-session-by-date', async (_, { date, terminalId, shopId }) =>
+    await cashSessionRepo.getByDate(date, terminalId || 'T1', shopId)
   )
   ipcMain.handle('db:create-cash-session', async (_, data) => {
     const res = await cashSessionRepo.create(data)
-    syncService.triggerSync()
+    syncService.triggerSync(50)
     return res
   })
   ipcMain.handle('db:get-recent-cash-sessions', async (_, limit?: number) =>

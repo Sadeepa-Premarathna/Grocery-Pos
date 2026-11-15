@@ -409,6 +409,25 @@ async function pullCloudCatalog(): Promise<{ success: boolean; tables: Record<st
                   continue
                 }
               } catch (_) {}
+            } else if (table === 'cash_sessions') {
+              try {
+                const match = db.queryOne<{ id: string; sync_status?: string; created_at?: string }>(
+                  `SELECT id, sync_status, created_at FROM cash_sessions
+                   WHERE session_date = ? AND terminal_id = ?
+                   LIMIT 1;`,
+                  [row.session_date, row.terminal_id || 'T1']
+                )
+                if (match?.id && match.sync_status !== 'pending') {
+                  const cloudStamp = String(row.updated_at || row.created_at || '')
+                  const localStamp = String(match.created_at || '')
+                  if (!localStamp || cloudStamp >= localStamp) {
+                    exec(`DELETE FROM cash_sessions WHERE id = ?;`, [match.id])
+                    exec(buildUpsertSql(table, keys, conflict, hasSyncStatus), keys.map((k) => row[k]))
+                    merged++
+                    continue
+                  }
+                }
+              } catch (_) {}
             }
             // Otherwise the record already exists locally under another key – keep local copy.
             skipped++
@@ -1181,24 +1200,57 @@ export const syncService = {
               created_at: cs.created_at || new Date().toISOString()
             }
 
-            // 1. Try direct table insert
-            // NOTE: If Supabase RLS blocks anon writes (42501) we fall through
-            //       gracefully and mirror to sync_queue below.
+            // 1. Try direct table upsert (reusing existing cloud session id if same shop/date/terminal)
+            let syncedId = csId
             try {
-              const csPayloadNoFk = { ...csPayload }
+              const { url, key } = getSupabaseConfig()
+              const csPayloadNoFk: any = { ...csPayload }
+              let existingCloudRows: any[] = []
               try {
-                await postSupabase('cash_sessions', [csPayloadNoFk])
-                console.log(`[AutoSync] ✅ Synced Cash Session (${sessionDate}) directly to Supabase.`)
-              } catch (postErr: any) {
-                const isRls = postErr.message?.match(/42501|RLS|security policy/i)
-                const isFk  = postErr.message?.match(/23503|foreign key/i)
-                if (isFk) {
-                  csPayloadNoFk.cashier_id = null
+                const checkRes = await axios.get(
+                  `${url}/rest/v1/cash_sessions?shop_id=eq.${encodeURIComponent(csShopId)}&session_date=eq.${encodeURIComponent(sessionDate)}&terminal_id=eq.${encodeURIComponent(csPayload.terminal_id)}&select=id`,
+                  { headers: buildSupabaseHeaders(key), timeout: 6000 }
+                )
+                if (Array.isArray(checkRes.data)) existingCloudRows = checkRes.data
+              } catch (_) {}
+
+              const matchingSameId = existingCloudRows.find((r) => r.id === csId)
+              if (!matchingSameId && existingCloudRows.length > 0 && existingCloudRows[0]?.id) {
+                const canonicalCloudId = existingCloudRows[0].id
+                const patchBody: any = {
+                  cashier_id: csPayloadNoFk.cashier_id,
+                  cashier_name: csPayloadNoFk.cashier_name,
+                  opening_float: csPayloadNoFk.opening_float,
+                  notes: csPayloadNoFk.notes
+                }
+                let patched = await patchSupabase(`cash_sessions?id=eq.${canonicalCloudId}`, patchBody)
+                if (!patched && patchBody.cashier_id) {
+                  patchBody.cashier_id = null
+                  patched = await patchSupabase(`cash_sessions?id=eq.${canonicalCloudId}`, patchBody)
+                }
+                if (patched) {
+                  syncedId = canonicalCloudId
+                  csPayload.id = canonicalCloudId
+                  try {
+                    db.run(`UPDATE cash_sessions SET id = ? WHERE id = ?;`, [canonicalCloudId, cs.id])
+                  } catch (_) {}
+                  console.log(`[AutoSync] ✅ Updated existing Cash Session (${sessionDate} / ${csPayload.terminal_id}) in Supabase.`)
+                }
+              } else {
+                try {
                   await postSupabase('cash_sessions', [csPayloadNoFk])
-                } else if (isRls) {
-                  console.warn(`[AutoSync] ⚠️ Cash Session blocked by RLS – stored in sync_queue instead.`)
-                } else {
-                  console.warn('[AutoSync] ⚠️ Cash session direct post notice:', postErr.message)
+                  console.log(`[AutoSync] ✅ Synced Cash Session (${sessionDate}) directly to Supabase.`)
+                } catch (postErr: any) {
+                  const isRls = postErr.message?.match(/42501|RLS|security policy/i)
+                  const isFk = postErr.message?.match(/23503|foreign key/i)
+                  if (isFk) {
+                    csPayloadNoFk.cashier_id = null
+                    await postSupabase('cash_sessions', [csPayloadNoFk])
+                  } else if (isRls) {
+                    console.warn(`[AutoSync] ⚠️ Cash Session blocked by RLS – stored in sync_queue instead.`)
+                  } else {
+                    console.warn('[AutoSync] ⚠️ Cash session direct post notice:', postErr.message)
+                  }
                 }
               }
             } catch (_) {}
@@ -1208,15 +1260,15 @@ export const syncService = {
               await postSupabase('sync_queue', [{
                 table_name: 'cash_sessions',
                 operation: 'UPSERT',
-                record_id: csId,
+                record_id: syncedId,
                 payload: csPayload,
                 status: 'synced',
                 created_at: new Date().toISOString()
               }])
             } catch (_) {}
 
-            db.run(`UPDATE cash_sessions SET sync_status = 'synced' WHERE id = ?;`, [cs.id])
-            db.run(`UPDATE sync_queue SET status = 'synced', synced_at = datetime('now') WHERE table_name = 'cash_sessions' AND record_id = ?;`, [cs.id])
+            db.run(`UPDATE cash_sessions SET sync_status = 'synced' WHERE id = ?;`, [syncedId])
+            db.run(`UPDATE sync_queue SET status = 'synced', synced_at = datetime('now') WHERE table_name = 'cash_sessions' AND (record_id = ? OR record_id = ?);`, [cs.id, syncedId])
             totalSynced++
             console.log(`[AutoSync] ✅ Mirrored Cash Session (${sessionDate} / Terminal ${csPayload.terminal_id} / Rs. ${csPayload.opening_float}) to Supabase Cloud.`)
           } catch (csErr: any) {

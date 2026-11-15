@@ -36,9 +36,9 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
 
   const owner = analytics.ownerMetrics || {}
   const summary = analytics.summary || {}
-  const shopName = currentShop?.name || 'Wasana Cake - Katugastota'
-  const shopAddress = currentShop?.address || 'Katugastota, Kandy, Sri Lanka'
-  const shopPhone = currentShop?.phone || '+94 81 249 2000'
+  const shopName = currentShop?.name || 'Rajawaththa Super'
+  const shopAddress = currentShop?.address || 'Rajawaththa, Peradeniya'
+  const shopPhone = currentShop?.phone || '0711-950100'
   const generatedTime = dayjs().format('YYYY-MM-DD hh:mm A')
 
   // CSV Export for the chosen report type (Pure single-table per report, uniform columns, no metadata noise)
@@ -57,7 +57,7 @@ export const ReportGeneratorModal: React.FC<ReportGeneratorModalProps> = ({
         ['1. REVENUE', 'Customer Discounts', money(summary.total_discount), pct(pctOfRevenue(Number(summary.total_discount) || 0)), 'Customer promotions and coupon deductions'],
         ['1. REVENUE', 'Tax / VAT Collected', money(summary.total_tax), pct(pctOfRevenue(Number(summary.total_tax) || 0)), 'Sales tax collected on completed orders'],
         ['1. REVENUE', 'Net Sales Revenue', money(revenue), '100.0%', 'Gross Subtotal minus Customer Discounts'],
-        ['2. COST OF SALES', 'Cost of Goods Sold (COGS)', money(summary.total_cost), pct(pctOfRevenue(Number(summary.total_cost) || 0)), 'Direct recipe and wholesale cost of sold products'],
+        ['2. COST OF SALES', 'Cost of Goods Sold (COGS)', money(summary.total_cost), pct(pctOfRevenue(Number(summary.total_cost) || 0)), 'Wholesale and purchase cost of sold products'],
         ['3. PROFITABILITY', 'Gross Profit', money(owner.grossProfit ?? summary.estimated_profit), pct(owner.grossProfitMargin ?? summary.profit_margin_pct), 'Net Sales Revenue minus Cost of Goods Sold'],
         ['4. OPERATING EXPENSES', 'Total Operating Expenses', money(owner.totalExpenses), pct(pctOfRevenue(Number(owner.totalExpenses) || 0)), 'Salaries, utilities, packaging, rent and maintenance'],
         ['5. PROFITABILITY', 'Net Operating Profit (Bottom Line)', money(owner.netProfit), pct(owner.netProfitMargin), 'Gross Profit minus Operating Expenses'],
