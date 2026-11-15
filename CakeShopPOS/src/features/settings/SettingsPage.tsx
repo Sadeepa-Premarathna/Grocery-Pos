@@ -87,6 +87,22 @@ export const SettingsPage: React.FC = () => {
   const [appVersion, setAppVersion] = useState<string>('v1.3.0')
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false)
   const [updateStatusText, setUpdateStatusText] = useState<string>('')
+  const [supabaseUrl, setSupabaseUrl] = useState<string>('')
+  const [supabaseKey, setSupabaseKey] = useState<string>('')
+  const [isSavingSupabase, setIsSavingSupabase] = useState<boolean>(false)
+  const [cloudReachable, setCloudReachable] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    if (window.electronAPI?.getSupabaseConfig) {
+      window.electronAPI.getSupabaseConfig().then((cfg) => {
+        if (cfg) {
+          setSupabaseUrl(cfg.url || '')
+          setSupabaseKey(cfg.anonKey || '')
+          setCloudReachable(cfg.isReachable)
+        }
+      }).catch(() => {})
+    }
+  }, [])
 
   useEffect(() => {
     if (window.electronAPI?.getAppVersion) {
@@ -199,7 +215,12 @@ export const SettingsPage: React.FC = () => {
     try {
       if (window.electronAPI) {
         const res = await window.electronAPI.triggerSync()
-        if (res.success) message.success(`Sync complete! ${res.count} records uploaded.`)
+        if (res.success) {
+          message.success(`Sync complete! ${res.count || 0} records uploaded.`)
+          setCloudReachable(true)
+        } else {
+          message.warning(res.error || 'Cloud is currently offline')
+        }
       } else {
         await new Promise(r => setTimeout(r, 1500))
         message.success('Sync simulation complete!')
@@ -208,6 +229,59 @@ export const SettingsPage: React.FC = () => {
       message.error(err.message || 'Sync failed')
     } finally {
       setIsSyncing(false)
+    }
+  }
+
+  const handleSaveSupabaseConfig = async () => {
+    const cleanUrl = supabaseUrl.trim()
+    const cleanKey = supabaseKey.trim()
+    if (!cleanUrl || !cleanUrl.startsWith('https://')) {
+      message.warning('Please enter a valid Supabase Project URL starting with https://')
+      return
+    }
+    if (!cleanKey || cleanKey.length < 20) {
+      message.warning('Please enter a valid Supabase Anon / Public API Key')
+      return
+    }
+
+    setIsSavingSupabase(true)
+    try {
+      if (window.electronAPI?.saveSupabaseConfig) {
+        const res = await window.electronAPI.saveSupabaseConfig({
+          url: cleanUrl,
+          anonKey: cleanKey,
+          resyncAll: true
+        })
+        if (res.success) {
+          message.success(res.message)
+          const cfg = await window.electronAPI.getSupabaseConfig()
+          if (cfg) setCloudReachable(cfg.isReachable)
+        } else {
+          message.error(res.message || 'Failed to save Supabase configuration')
+        }
+      } else {
+        localStorage.setItem('VITE_SUPABASE_URL', cleanUrl)
+        localStorage.setItem('VITE_SUPABASE_ANON_KEY', cleanKey)
+        message.success('Supabase credentials saved locally!')
+      }
+    } catch (err: any) {
+      message.error(err.message || 'Failed to update Supabase connection')
+    } finally {
+      setIsSavingSupabase(false)
+    }
+  }
+
+  const handleCopySetupSql = async () => {
+    try {
+      if (window.electronAPI?.getSupabaseSetupSql) {
+        const sql = await window.electronAPI.getSupabaseSetupSql()
+        await navigator.clipboard.writeText(sql)
+        message.success('Supabase Database Schema SQL copied to clipboard! Paste & Run it in your new Supabase SQL Editor.')
+      } else {
+        message.info('Open database/schema.sql in the project folder to copy the SQL schema.')
+      }
+    } catch (err: any) {
+      message.error('Failed to copy SQL schema to clipboard')
     }
   }
 
@@ -558,18 +632,107 @@ export const SettingsPage: React.FC = () => {
                   display: 'inline-block',
                   boxShadow: isOnline ? '0 0 6px rgba(22, 163, 74, 0.6)' : 'none'
                 }} />
-                {isOnline ? 'Online — Cloud Sync Active' : 'Offline — Data saved locally'}
+                {(cloudReachable ?? isOnline) ? 'Online — Cloud Sync Active' : 'Offline — Data saved locally'}
               </div>
             </SettingRow>
-            <SettingRow label="API Endpoint" value={apiUrl} />
+
+            <SettingRow label="Supabase Project URL">
+              <input
+                type="text"
+                value={supabaseUrl}
+                onChange={(e) => setSupabaseUrl(e.target.value)}
+                placeholder="https://your-project-id.supabase.co"
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: 10,
+                  border: '1.5px solid #cbd5e1',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  color: '#0f172a',
+                  background: '#ffffff',
+                  outline: 'none',
+                  fontFamily: 'monospace'
+                }}
+              />
+            </SettingRow>
+
+            <SettingRow label="Supabase Anon Public Key">
+              <input
+                type="password"
+                value={supabaseKey}
+                onChange={(e) => setSupabaseKey(e.target.value)}
+                placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: 10,
+                  border: '1.5px solid #cbd5e1',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  color: '#0f172a',
+                  background: '#ffffff',
+                  outline: 'none',
+                  fontFamily: 'monospace'
+                }}
+              />
+            </SettingRow>
+
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                disabled={isSavingSupabase}
+                onClick={handleSaveSupabaseConfig}
+                style={{
+                  flex: 1,
+                  height: 40,
+                  borderRadius: 10,
+                  background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+                  color: '#ffffff',
+                  border: 'none',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  cursor: isSavingSupabase ? 'not-allowed' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6
+                }}
+              >
+                <Database size={14} />
+                {isSavingSupabase ? 'Connecting & Syncing...' : 'Save & Connect New Supabase'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCopySetupSql}
+                title="Copy full PostgreSQL schema for a new Supabase project"
+                style={{
+                  height: 40,
+                  padding: '0 12px',
+                  borderRadius: 10,
+                  background: '#f8fafc',
+                  color: '#334155',
+                  border: '1.5px solid #cbd5e1',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                Copy Setup SQL
+              </button>
+            </div>
+
+            <SettingRow label="Local API Endpoint" value={apiUrl} />
             <button
-              disabled={isSyncing || !isOnline}
+              disabled={isSyncing}
               onClick={handleManualSync}
               style={{
                 width: '100%',
                 height: 42,
                 borderRadius: 10,
-                background: isOnline ? 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)' : '#cbd5e1',
+                background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
                 color: '#ffffff',
                 border: 'none',
                 fontSize: 13,
@@ -578,8 +741,8 @@ export const SettingsPage: React.FC = () => {
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: 8,
-                cursor: (isSyncing || !isOnline) ? 'not-allowed' : 'pointer',
-                boxShadow: isOnline ? '0 4px 12px rgba(2, 132, 199, 0.25)' : 'none',
+                cursor: isSyncing ? 'not-allowed' : 'pointer',
+                boxShadow: '0 4px 12px rgba(2, 132, 199, 0.25)',
                 transition: 'all 0.15s ease',
                 whiteSpace: 'nowrap'
               }}

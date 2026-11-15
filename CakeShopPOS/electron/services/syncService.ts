@@ -8,10 +8,17 @@ import crypto from 'crypto'
 let syncInterval: NodeJS.Timeout | null = null
 let isSyncInProgress = false
 
-const FALLBACK_SUPABASE_URL = 'https://lekvwqdqarnvqsksjtti.supabase.co'
-const FALLBACK_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imxla3Z3cWRxYXJudnFza3NqdHRpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkwNjc1NjcsImV4cCI6MjEwNDY0MzU2N30.qBSgDCiemOfQFwp3KsskqN7T30-d2pyofRh-X8wd_1E'
+const FALLBACK_SUPABASE_URL = 'https://zvhknxxuyjsyfybpxqrk.supabase.co'
+const FALLBACK_SUPABASE_ANON_KEY = 'sb_publishable_RCuWNXcxKIOcsSI39kncwA_eSl88-f8'
+
+let runtimeSupabaseUrl: string | null = null
+let runtimeSupabaseKey: string | null = null
 
 function getSupabaseConfig(): { url: string; key: string } {
+  if (runtimeSupabaseUrl && runtimeSupabaseKey) {
+    return { url: runtimeSupabaseUrl.replace(/\/$/, ''), key: runtimeSupabaseKey }
+  }
+
   let url = process.env.VITE_SUPABASE_URL || FALLBACK_SUPABASE_URL
   let key = process.env.VITE_SUPABASE_ANON_KEY || FALLBACK_SUPABASE_ANON_KEY
 
@@ -44,6 +51,18 @@ function getSupabaseConfig(): { url: string; key: string } {
   return { url: url.replace(/\/$/, ''), key }
 }
 
+async function loadSavedSupabaseConfigFromDb(): Promise<void> {
+  try {
+    const db = await getDatabase()
+    const urlRow = db.queryOne<{ value: string }>(`SELECT value FROM settings WHERE key = 'supabase_url' LIMIT 1;`)
+    const keyRow = db.queryOne<{ value: string }>(`SELECT value FROM settings WHERE key = 'supabase_anon_key' LIMIT 1;`)
+    if (urlRow?.value && keyRow?.value) {
+      runtimeSupabaseUrl = urlRow.value.trim().replace(/\/$/, '')
+      runtimeSupabaseKey = keyRow.value.trim()
+    }
+  } catch (_) {}
+}
+
 export function toValidUuid(id?: string | null): string | null {
   if (!id) return null
   const str = String(id).trim()
@@ -68,20 +87,87 @@ export function toValidUuid(id?: string | null): string | null {
 const defaultTenantId = 'a0000000-0000-0000-0000-000000000001'
 const defaultShopId = 'b0000000-0000-0000-0000-000000000001'
 
+export function isNetworkError(err: any): boolean {
+  if (!err) return false
+  const code = err.code || err.cause?.code
+  const msg = String(err.message || '')
+  return (
+    code === 'ENOTFOUND' ||
+    code === 'ECONNREFUSED' ||
+    code === 'ETIMEDOUT' ||
+    code === 'ENETUNREACH' ||
+    code === 'EAI_AGAIN' ||
+    code === 'ECONNABORTED' ||
+    msg.includes('ENOTFOUND') ||
+    msg.includes('ECONNREFUSED') ||
+    msg.includes('ETIMEDOUT') ||
+    msg.includes('Network Error') ||
+    msg.includes('getaddrinfo')
+  )
+}
+
+let lastReachabilityCheck = 0
+let lastReachabilityResult: boolean | null = null
+const REACHABILITY_CACHE_MS = 20000 // Cache offline status for 20s to avoid hammering DNS
+
+export async function checkCloudReachability(): Promise<boolean> {
+  const now = Date.now()
+  if (lastReachabilityResult === false && (now - lastReachabilityCheck < REACHABILITY_CACHE_MS)) {
+    return false
+  }
+
+  const { url, key } = getSupabaseConfig()
+  if (!url || !url.startsWith('http')) {
+    lastReachabilityResult = false
+    return false
+  }
+
+  try {
+    lastReachabilityCheck = now
+    await axios.get(`${url}/rest/v1/`, {
+      headers: { apikey: key },
+      timeout: 3000,
+      validateStatus: () => true
+    })
+    lastReachabilityResult = true
+    return true
+  } catch (err: any) {
+    lastReachabilityCheck = now
+    lastReachabilityResult = false
+    return false
+  }
+}
+
+function buildSupabaseHeaders(key: string, extra: Record<string, string> = {}): Record<string, string> {
+  const headers: Record<string, string> = {
+    apikey: key,
+    ...extra
+  }
+  // Legacy anon keys are JWTs (eyJ...) and expect Authorization: Bearer <jwt>.
+  // New Supabase publishable keys (sb_publishable_...) authenticate via the `apikey` header
+  // and Supabase's gateway automatically injects the project anon JWT into Authorization.
+  if (key.startsWith('eyJ')) {
+    headers.Authorization = `Bearer ${key}`
+  }
+  return headers
+}
+
 async function postSupabase(endpoint: string, data: any): Promise<boolean> {
   const { url, key } = getSupabaseConfig()
   try {
     const res = await axios.post(`${url}/rest/v1/${endpoint}`, data, {
-      headers: {
-        apikey: key,
-        Authorization: `Bearer ${key}`,
+      headers: buildSupabaseHeaders(key, {
         'Content-Type': 'application/json',
         Prefer: 'resolution=merge-duplicates'
-      },
-      timeout: 10000
+      }),
+      timeout: 8000
     })
     return res.status >= 200 && res.status < 300
   } catch (err: any) {
+    if (isNetworkError(err)) {
+      lastReachabilityResult = false
+      throw new Error(`[Cloud Offline] Network or DNS unreachable (${err.code || 'ENOTFOUND'})`)
+    }
     const msg = err.response?.data?.message || err.response?.data?.details || err.response?.data?.hint || err.message
     console.error(`[AutoSync] ❌ Post error on ${endpoint}:`, msg, err.response?.data)
     throw new Error(`[Supabase ${endpoint}] ${msg}`)
@@ -92,15 +178,17 @@ async function patchSupabase(endpoint: string, data: any): Promise<boolean> {
   const { url, key } = getSupabaseConfig()
   try {
     const res = await axios.patch(`${url}/rest/v1/${endpoint}`, data, {
-      headers: {
-        apikey: key,
-        Authorization: `Bearer ${key}`,
+      headers: buildSupabaseHeaders(key, {
         'Content-Type': 'application/json'
-      },
-      timeout: 10000
+      }),
+      timeout: 8000
     })
     return res.status >= 200 && res.status < 300
   } catch (err: any) {
+    if (isNetworkError(err)) {
+      lastReachabilityResult = false
+      return false
+    }
     const msg = err.response?.data?.message || err.message
     console.warn(`[AutoSync] Patch notice on ${endpoint}:`, msg)
     return false
@@ -111,14 +199,15 @@ async function deleteSupabase(endpoint: string): Promise<boolean> {
   const { url, key } = getSupabaseConfig()
   try {
     const res = await axios.delete(`${url}/rest/v1/${endpoint}`, {
-      headers: {
-        apikey: key,
-        Authorization: `Bearer ${key}`
-      },
-      timeout: 10000
+      headers: buildSupabaseHeaders(key),
+      timeout: 8000
     })
     return res.status >= 200 && res.status < 300
   } catch (err: any) {
+    if (isNetworkError(err)) {
+      lastReachabilityResult = false
+      return false
+    }
     const msg = err.response?.data?.message || err.message
     console.warn(`[AutoSync] Delete notice on ${endpoint}:`, msg)
     return false
@@ -142,6 +231,7 @@ const PULL_TABLES: Array<{ table: string; conflict: string }> = [
   { table: 'categories', conflict: 'id' },
   { table: 'users', conflict: 'id' },
   { table: 'suppliers', conflict: 'id' },
+  { table: 'customers', conflict: 'id' },
   { table: 'products', conflict: 'id' },
   { table: 'inventory', conflict: 'product_id' },
   { table: 'orders', conflict: 'id' },
@@ -149,7 +239,9 @@ const PULL_TABLES: Array<{ table: string; conflict: string }> = [
   { table: 'payments', conflict: 'id' },
   { table: 'stock_movements', conflict: 'id' },
   { table: 'expenses', conflict: 'id' },
-  { table: 'cash_sessions', conflict: 'id' }
+  { table: 'cash_sessions', conflict: 'id' },
+  { table: 'supplier_payments', conflict: 'id' },
+  { table: 'customer_payments', conflict: 'id' }
 ]
 
 let isPullInProgress = false
@@ -161,7 +253,7 @@ async function fetchAllCloudRows(url: string, key: string, table: string): Promi
   for (let guard = 0; guard < 1000; guard++) {
     const res = await axios.get(
       `${url}/rest/v1/${table}?select=*&order=id.asc&limit=${PULL_PAGE_SIZE}&offset=${offset}`,
-      { headers: { apikey: key, Authorization: `Bearer ${key}` }, timeout: 20000 }
+      { headers: buildSupabaseHeaders(key), timeout: 20000 }
     )
     const page = Array.isArray(res.data) ? res.data : []
     if (page.length === 0) break
@@ -260,6 +352,12 @@ async function pullCloudCatalog(): Promise<{ success: boolean; tables: Record<st
   isPullInProgress = true
 
   try {
+    const isOnline = await checkCloudReachability()
+    if (!isOnline) {
+      console.log('[CloudPull] Cloud is offline or unreachable. Operating in local offline-first mode.')
+      return { success: true, tables: summary }
+    }
+
     const { url, key } = getSupabaseConfig()
     const db = await getDatabase()
 
@@ -268,6 +366,10 @@ async function pullCloudCatalog(): Promise<{ success: boolean; tables: Record<st
       try {
         cloudRows = await fetchAllCloudRows(url, key, table)
       } catch (fetchErr: any) {
+        if (isNetworkError(fetchErr)) {
+          console.log('[CloudPull] Network disconnected during pull. Deferring to local mode.')
+          break
+        }
         console.warn(`[CloudPull] Could not fetch ${table}:`, fetchErr?.message || fetchErr)
         continue
       }
@@ -340,7 +442,10 @@ export function countPendingDatabaseUpdates(db: any): number {
         (SELECT COUNT(*) FROM stock_movements WHERE sync_status = 'pending' OR sync_status IS NULL) +
         (SELECT COUNT(*) FROM expenses WHERE sync_status = 'pending' OR sync_status IS NULL) +
         (SELECT COUNT(*) FROM suppliers WHERE sync_status = 'pending' OR sync_status IS NULL) +
-        (SELECT COUNT(*) FROM cash_sessions WHERE sync_status = 'pending' OR sync_status IS NULL)
+        (SELECT COUNT(*) FROM cash_sessions WHERE sync_status = 'pending' OR sync_status IS NULL) +
+        (SELECT COUNT(*) FROM customers WHERE sync_status = 'pending' OR sync_status IS NULL) +
+        (SELECT COUNT(*) FROM supplier_payments WHERE sync_status = 'pending' OR sync_status IS NULL) +
+        (SELECT COUNT(*) FROM customer_payments WHERE sync_status = 'pending' OR sync_status IS NULL)
       ) AS cnt;
     `) as { cnt: number } | undefined
     return res?.cnt || 0
@@ -350,6 +455,137 @@ export function countPendingDatabaseUpdates(db: any): number {
 }
 
 export const syncService = {
+  getCloudConfig: async (): Promise<{ url: string; anonKey: string; isReachable: boolean }> => {
+    await loadSavedSupabaseConfigFromDb()
+    const { url, key } = getSupabaseConfig()
+    const isReachable = await checkCloudReachability()
+    return { url, anonKey: key, isReachable }
+  },
+
+  saveCloudConfig: async (params: { url: string; anonKey: string; resyncAll?: boolean }): Promise<{ success: boolean; message: string; syncedCount?: number }> => {
+    const cleanUrl = (params.url || '').trim().replace(/\/$/, '')
+    const cleanKey = (params.anonKey || '').trim()
+
+    if (!cleanUrl || !cleanUrl.startsWith('https://')) {
+      return { success: false, message: 'Please enter a valid Supabase Project URL starting with https://' }
+    }
+    if (!cleanKey || cleanKey.length < 20) {
+      return { success: false, message: 'Please enter a valid Supabase Anon / Public API Key' }
+    }
+
+    const db = await getDatabase()
+    const previousUrl = getSupabaseConfig().url
+    const urlChanged = previousUrl !== cleanUrl
+
+    // 1. Update in-memory runtime config
+    runtimeSupabaseUrl = cleanUrl
+    runtimeSupabaseKey = cleanKey
+    process.env.VITE_SUPABASE_URL = cleanUrl
+    process.env.VITE_SUPABASE_ANON_KEY = cleanKey
+
+    // 2. Persist to SQLite settings table
+    try {
+      db.run(
+        `INSERT INTO settings (id, shop_id, key, value, updated_at)
+         VALUES ('cfg-supabase-url', ?, 'supabase_url', ?, datetime('now'))
+         ON CONFLICT(shop_id, key) DO UPDATE SET value = excluded.value, updated_at = datetime('now');`,
+        [defaultShopId, cleanUrl]
+      )
+      db.run(
+        `INSERT INTO settings (id, shop_id, key, value, updated_at)
+         VALUES ('cfg-supabase-key', ?, 'supabase_anon_key', ?, datetime('now'))
+         ON CONFLICT(shop_id, key) DO UPDATE SET value = excluded.value, updated_at = datetime('now');`,
+        [defaultShopId, cleanKey]
+      )
+    } catch (_) {
+      try {
+        db.run(`DELETE FROM settings WHERE key IN ('supabase_url', 'supabase_anon_key');`)
+        db.run(`INSERT INTO settings (id, shop_id, key, value) VALUES ('cfg-supabase-url', ?, 'supabase_url', ?);`, [defaultShopId, cleanUrl])
+        db.run(`INSERT INTO settings (id, shop_id, key, value) VALUES ('cfg-supabase-key', ?, 'supabase_anon_key', ?);`, [defaultShopId, cleanKey])
+      } catch (_) {}
+    }
+
+    // 3. Also write to .env so Vite renderer and future restarts read the new credentials
+    try {
+      const targetEnvDirs = [
+        process.cwd(),
+        path.join(process.cwd(), 'CakeShopPOS'),
+        path.resolve(__dirname, '../..')
+      ]
+      for (const dir of targetEnvDirs) {
+        if (fs.existsSync(path.join(dir, 'package.json'))) {
+          const envContent = [
+            `# Supabase Cloud Configuration`,
+            `VITE_SUPABASE_URL=${cleanUrl}`,
+            `VITE_SUPABASE_ANON_KEY=${cleanKey}`,
+            ``
+          ].join('\n')
+          fs.writeFileSync(path.join(dir, '.env'), envContent, 'utf8')
+        }
+      }
+    } catch (_) {}
+
+    // 4. Reset reachability cache and test new connection
+    lastReachabilityCheck = 0
+    lastReachabilityResult = null
+    const reachable = await checkCloudReachability()
+
+    // 5. If switching to a new Supabase project or resyncAll is requested, mark all local records pending so they push to the new database
+    if (params.resyncAll !== false || urlChanged) {
+      const tablesToResync = [
+        'suppliers',
+        'products',
+        'orders',
+        'stock_movements',
+        'expenses',
+        'cash_sessions',
+        'customers',
+        'supplier_payments',
+        'customer_payments'
+      ]
+      for (const tbl of tablesToResync) {
+        try {
+          db.run(`UPDATE ${tbl} SET sync_status = 'pending';`)
+        } catch (_) {}
+      }
+    }
+
+    db.save()
+
+    if (!reachable) {
+      return {
+        success: true,
+        message: 'Supabase credentials saved! Cloud server is currently unreachable or offline — data will automatically sync once connected.'
+      }
+    }
+
+    // 6. Trigger immediate pull & push sync to the new Supabase account
+    await pullCloudCatalog().catch(() => {})
+    const syncRes = await syncService.processSyncQueue()
+    return {
+      success: true,
+      message: `Connected to ${cleanUrl} and synced ${syncRes.count || 0} records!`,
+      syncedCount: syncRes.count || 0
+    }
+  },
+
+  getSetupSql: async (): Promise<string> => {
+    const candidatePaths = [
+      path.resolve(process.cwd(), '../database/schema.sql'),
+      path.resolve(process.cwd(), 'database/schema.sql'),
+      path.resolve(__dirname, '../../../database/schema.sql'),
+      path.resolve(__dirname, '../../database/schema.sql')
+    ]
+    for (const p of candidatePaths) {
+      if (fs.existsSync(p)) {
+        try {
+          return fs.readFileSync(p, 'utf8')
+        } catch (_) {}
+      }
+    }
+    return '-- database/schema.sql not found in workspace'
+  },
+
   /**
    * Trigger an immediate event-driven sync when a database mutation occurs (insert, update, delete).
    * Debounces multiple fast sequential updates (e.g. order + items + payment).
@@ -372,7 +608,8 @@ export const syncService = {
     console.log(`[SyncService] Event-Driven Cloud Sync Engine active (syncs strictly when database updates occur).`)
 
     // Initial single check on application startup
-    setTimeout(() => {
+    setTimeout(async () => {
+      await loadSavedSupabaseConfigFromDb()
       pullCloudCatalog().catch(() => {})
       syncService.processSyncQueue(getApiUrl?.()).catch(() => {})
     }, 2500)
@@ -407,6 +644,11 @@ export const syncService = {
       return { success: true, count: 0 }
     }
 
+    const isOnline = await checkCloudReachability()
+    if (!isOnline) {
+      return { success: false, error: 'Offline' }
+    }
+
     isSyncInProgress = true
     try {
       if (apiUrl) {
@@ -414,6 +656,34 @@ export const syncService = {
       }
 
       let totalSynced = 0
+
+      // =========================================================================
+      // 0. ENSURE TENANT & SHOPS ANCHORS EXIST IN SUPABASE (Vital for new Supabase accounts)
+      // =========================================================================
+      try {
+        await postSupabase('tenants', [{
+          id: defaultTenantId,
+          name: 'Nexzt POS',
+          plan: 'pro',
+          is_active: true
+        }])
+        const localShops = db.query<any>(`SELECT * FROM shops;`)
+        if (localShops && localShops.length > 0) {
+          const shopPayload = localShops.map((sh) => ({
+            id: toValidUuid(sh.id) || defaultShopId,
+            tenant_id: defaultTenantId,
+            name: sh.name || 'Main Store',
+            branch_code: sh.branch_code || 'B1',
+            address: sh.address || null,
+            phone: sh.phone || null,
+            email: sh.email || null,
+            currency: sh.currency || 'LKR',
+            receipt_footer: sh.receipt_footer || null,
+            is_active: sh.is_active !== 0
+          }))
+          await postSupabase('shops', shopPayload)
+        }
+      } catch (_) {}
 
       // =========================================================================
       // 1. DIRECT SYNC: Suppliers (Sync FIRST so expenses/movements can reference)
@@ -526,6 +796,10 @@ export const syncService = {
               unit: p.unit || 'pcs',
               track_inventory: p.track_inventory === 1 || p.track_inventory === true,
               is_active: p.is_active !== undefined ? (p.is_active ? true : false) : true,
+              discount_type: p.discount_type || 'none',
+              discount_value: Number(p.discount_value) || 0,
+              discount_min_qty: Number(p.discount_min_qty) || 1,
+              discount_label: p.discount_label || null,
               sync_status: 'synced'
             }
 
@@ -533,7 +807,12 @@ export const syncService = {
               await postSupabase('products', [row])
             } catch (postErr: any) {
               const errMsg = postErr.message || ''
-              if (errMsg.includes('23503') || errMsg.includes('foreign key') || errMsg.includes('category')) {
+              if (errMsg.includes('discount_')) {
+                const { discount_type, discount_value, discount_min_qty, discount_label, ...baseRow } = row
+                try {
+                  await postSupabase('products', [baseRow])
+                } catch (_) {}
+              } else if (errMsg.includes('23503') || errMsg.includes('foreign key') || errMsg.includes('category')) {
                 row.category_id = null
                 try {
                   await postSupabase('products', [row])
@@ -943,6 +1222,132 @@ export const syncService = {
           } catch (csErr: any) {
             console.error('[AutoSync] ❌ Cash session sync error:', csErr.message)
           }
+        }
+      }
+
+      // =========================================================================
+      // 8b. DIRECT SYNC: Customers, Supplier Payments & Customer Payments
+      // =========================================================================
+      const pendingCustomers = db.query<any>(
+        `SELECT * FROM customers WHERE sync_status = 'pending' OR sync_status IS NULL LIMIT 50;`
+      )
+      if (pendingCustomers && pendingCustomers.length > 0) {
+        for (const cust of pendingCustomers) {
+          try {
+            const custId = toValidUuid(cust.id) || cust.id
+            const custShopId = toValidUuid(cust.shop_id) || defaultShopId
+            const custPayload = {
+              id: custId,
+              shop_id: custShopId,
+              name: cust.name,
+              phone: cust.phone || null,
+              nic: cust.nic || null,
+              address: cust.address || null,
+              credit_limit: Number(cust.credit_limit) || 0,
+              notes: cust.notes || null,
+              is_active: cust.is_active !== 0,
+              sync_status: 'synced',
+              created_at: cust.created_at || new Date().toISOString()
+            }
+            try {
+              await postSupabase('customers', [custPayload])
+            } catch (_) {}
+            try {
+              await postSupabase('sync_queue', [{
+                table_name: 'customers',
+                operation: 'UPSERT',
+                record_id: custId,
+                payload: custPayload,
+                status: 'synced',
+                created_at: new Date().toISOString()
+              }])
+            } catch (_) {}
+            db.run(`UPDATE customers SET sync_status = 'synced' WHERE id = ?;`, [cust.id])
+            totalSynced++
+          } catch (_) {}
+        }
+      }
+
+      const pendingSupplierPayments = db.query<any>(
+        `SELECT * FROM supplier_payments WHERE sync_status = 'pending' OR sync_status IS NULL LIMIT 50;`
+      )
+      if (pendingSupplierPayments && pendingSupplierPayments.length > 0) {
+        for (const sp of pendingSupplierPayments) {
+          try {
+            const spId = toValidUuid(sp.id) || sp.id
+            const spShopId = toValidUuid(sp.shop_id) || defaultShopId
+            const spPayload = {
+              id: spId,
+              shop_id: spShopId,
+              supplier_id: toValidUuid(sp.supplier_id),
+              supplier_name: sp.supplier_name || null,
+              amount: Number(sp.amount) || 0,
+              payment_method: sp.payment_method || 'CASH',
+              reference_no: sp.reference_no || null,
+              notes: sp.notes || null,
+              payment_date: sp.payment_date ? String(sp.payment_date).slice(0, 10) : new Date().toISOString().split('T')[0],
+              paid_by: toValidUuid(sp.paid_by),
+              sync_status: 'synced',
+              created_at: sp.created_at || new Date().toISOString()
+            }
+            try {
+              await postSupabase('supplier_payments', [spPayload])
+            } catch (_) {}
+            try {
+              await postSupabase('sync_queue', [{
+                table_name: 'supplier_payments',
+                operation: 'UPSERT',
+                record_id: spId,
+                payload: spPayload,
+                status: 'synced',
+                created_at: new Date().toISOString()
+              }])
+            } catch (_) {}
+            db.run(`UPDATE supplier_payments SET sync_status = 'synced' WHERE id = ?;`, [sp.id])
+            totalSynced++
+          } catch (_) {}
+        }
+      }
+
+      const pendingCustomerPayments = db.query<any>(
+        `SELECT * FROM customer_payments WHERE sync_status = 'pending' OR sync_status IS NULL LIMIT 50;`
+      )
+      if (pendingCustomerPayments && pendingCustomerPayments.length > 0) {
+        for (const cp of pendingCustomerPayments) {
+          try {
+            const cpId = toValidUuid(cp.id) || cp.id
+            const cpShopId = toValidUuid(cp.shop_id) || defaultShopId
+            const cpPayload = {
+              id: cpId,
+              shop_id: cpShopId,
+              customer_id: toValidUuid(cp.customer_id),
+              customer_name: cp.customer_name || null,
+              order_id: toValidUuid(cp.order_id),
+              amount: Number(cp.amount) || 0,
+              payment_method: cp.payment_method || 'CASH',
+              reference_no: cp.reference_no || null,
+              notes: cp.notes || null,
+              payment_date: cp.payment_date ? String(cp.payment_date).slice(0, 10) : new Date().toISOString().split('T')[0],
+              received_by: toValidUuid(cp.received_by),
+              sync_status: 'synced',
+              created_at: cp.created_at || new Date().toISOString()
+            }
+            try {
+              await postSupabase('customer_payments', [cpPayload])
+            } catch (_) {}
+            try {
+              await postSupabase('sync_queue', [{
+                table_name: 'customer_payments',
+                operation: 'UPSERT',
+                record_id: cpId,
+                payload: cpPayload,
+                status: 'synced',
+                created_at: new Date().toISOString()
+              }])
+            } catch (_) {}
+            db.run(`UPDATE customer_payments SET sync_status = 'synced' WHERE id = ?;`, [cp.id])
+            totalSynced++
+          } catch (_) {}
         }
       }
 

@@ -17,7 +17,6 @@ import {
 } from 'antd'
 import {
   UserCheck,
-  Plus,
   Search,
   Banknote,
   Receipt,
@@ -27,9 +26,7 @@ import {
   Eye,
   FileSpreadsheet,
   Phone,
-  User,
   MapPin,
-  Calendar,
   AlertCircle,
   ShoppingBag,
   UserPlus

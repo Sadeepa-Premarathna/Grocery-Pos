@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { X, Banknote, CreditCard, Building2, CheckCircle2, UserCheck, UserPlus, User, AlertCircle } from 'lucide-react'
+import { X, Banknote, CreditCard, Building2, CheckCircle2, UserCheck, UserPlus } from 'lucide-react'
 import { useCartStore } from '../../store/cartStore'
 import { useAppStore } from '../../store/appStore'
 import { formatCurrency, generateOrderNumber } from '../../lib/formatters'
@@ -8,7 +8,7 @@ import { ordersApi, CreateSaleRequest } from '../../api/ordersApi'
 import { customersApi, CustomerDto } from '../../api/customersApi'
 import { AddCustomerModal } from '../credit/AddCustomerModal'
 import { v4 as uuidv4 } from 'uuid'
-import { message, Select, Button, Tag, InputNumber } from 'antd'
+import { message, Select, Button, InputNumber } from 'antd'
 
 interface PaymentModalProps {
   isOpen: boolean

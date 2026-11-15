@@ -145,12 +145,17 @@ export const BAKERY_IMAGE_PRESETS: ImagePreset[] = [
 export const CATEGORY_IMAGE_MAP: Record<string, string> = {
   'birthday deco & party items': '/images/products/party_deco.jpg',
   'sweet items & desserts': '/images/products/choco_fudge_cupcake.jpg',
+  'sweets & chocolates': '/images/products/choco_fudge_cupcake.jpg',
   'cakes & gateaux': '/images/products/chocolate_cake.jpg',
   'biscuits & cookies': '/images/products/cookies_biscuits.jpg',
+  'biscuits & snacks': '/images/products/cookies_biscuits.jpg',
   'ice cream & frozen treats': '/images/products/ice_cream.jpg',
+  'meat, fish & frozen': '/images/products/ice_cream.jpg',
   'pastries & savories': '/images/products/savoury_pastries.jpg',
   'breads & buns': '/images/products/fish_bun.jpg',
-  'beverages & coffee': '/images/products/iced_caramel_latte.jpg'
+  'bakery & breads': '/images/products/fish_bun.jpg',
+  'beverages & coffee': '/images/products/iced_caramel_latte.jpg',
+  'beverages & drinks': '/images/products/iced_caramel_latte.jpg'
 }
 
 /**

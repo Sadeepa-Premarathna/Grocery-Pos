@@ -14,6 +14,8 @@ export interface Category {
   createdAt?: string
 }
 
+export type ProductDiscountType = 'NONE' | 'PERCENT' | 'FLAT' | 'QTY_PERCENT' | 'QTY_FLAT'
+
 export interface Product {
   id: string
   shop_id?: string
@@ -42,6 +44,14 @@ export interface Product {
   currentStock?: number
   is_low_stock?: boolean
   isLowStock?: boolean
+  discount_type?: ProductDiscountType
+  discountType?: ProductDiscountType
+  discount_value?: number
+  discountValue?: number
+  discount_min_qty?: number
+  discountMinQty?: number
+  discount_label?: string
+  discountLabel?: string
   created_at?: string
   createdAt?: string
   updated_at?: string
@@ -77,6 +87,14 @@ export function normalizeProduct(raw: any, shopId: string = 'default'): Product 
     currentStock: raw.currentStock !== undefined ? Number(raw.currentStock) : (raw.current_stock !== undefined ? Number(raw.current_stock) : 0),
     is_low_stock: raw.is_low_stock !== undefined ? Boolean(raw.is_low_stock) : Boolean(raw.isLowStock),
     isLowStock: raw.isLowStock !== undefined ? Boolean(raw.isLowStock) : Boolean(raw.is_low_stock),
+    discount_type: raw.discount_type || raw.discountType || 'NONE',
+    discountType: raw.discountType || raw.discount_type || 'NONE',
+    discount_value: raw.discount_value !== undefined ? Number(raw.discount_value) : (raw.discountValue !== undefined ? Number(raw.discountValue) : 0),
+    discountValue: raw.discountValue !== undefined ? Number(raw.discountValue) : (raw.discount_value !== undefined ? Number(raw.discount_value) : 0),
+    discount_min_qty: raw.discount_min_qty !== undefined ? Number(raw.discount_min_qty) : (raw.discountMinQty !== undefined ? Number(raw.discountMinQty) : 1),
+    discountMinQty: raw.discountMinQty !== undefined ? Number(raw.discountMinQty) : (raw.discount_min_qty !== undefined ? Number(raw.discount_min_qty) : 1),
+    discount_label: raw.discount_label || raw.discountLabel || '',
+    discountLabel: raw.discountLabel || raw.discount_label || '',
     created_at: raw.created_at || raw.createdAt,
     createdAt: raw.createdAt || raw.created_at,
     updated_at: raw.updated_at || raw.updatedAt,

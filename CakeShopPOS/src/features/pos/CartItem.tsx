@@ -1,5 +1,5 @@
 import React from 'react'
-import { Plus, Minus, Trash2, Cake } from 'lucide-react'
+import { Plus, Minus, Trash2, Cake, Tag, Sparkles } from 'lucide-react'
 import { CartItem as CartItemType } from '../../store/cartStore'
 import { formatCurrency } from '../../lib/formatters'
 
@@ -117,6 +117,47 @@ export const CartItem: React.FC<CartItemProps> = ({ item, onUpdateQuantity, onRe
                   : `Store: ${availableStock} ${item.unit || 'pcs'}`}
               </span>
             )}
+            {item.discount > 0 ? (
+              <span
+                style={{
+                  fontSize: 10,
+                  fontWeight: 800,
+                  color: '#15803d',
+                  background: '#dcfce7',
+                  border: '1px solid #86efac',
+                  borderRadius: 4,
+                  padding: '1px 6px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 3,
+                  width: 'fit-content',
+                  marginTop: 1
+                }}
+              >
+                <Tag size={10} />
+                <span>{item.promo_label || 'Promo'} (-{formatCurrency(item.discount)})</span>
+              </span>
+            ) : item.promo_label ? (
+              <span
+                style={{
+                  fontSize: 10,
+                  fontWeight: 700,
+                  color: '#b45309',
+                  background: '#fef3c7',
+                  border: '1px solid #fde68a',
+                  borderRadius: 4,
+                  padding: '1px 6px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 3,
+                  width: 'fit-content',
+                  marginTop: 1
+                }}
+              >
+                <Sparkles size={10} />
+                <span>{item.promo_label}</span>
+              </span>
+            ) : null}
           </div>
           <button
             type="button"
@@ -198,7 +239,14 @@ export const CartItem: React.FC<CartItemProps> = ({ item, onUpdateQuantity, onRe
             </div>
 
             {/* Subtotal */}
-            <span className="cart-item-subtotal">{formatCurrency(item.subtotal)}</span>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 1 }}>
+              <span className="cart-item-subtotal">{formatCurrency(item.subtotal)}</span>
+              {item.discount > 0 && (
+                <span style={{ fontSize: 10, color: '#94a3b8', textDecoration: 'line-through', fontWeight: 600 }}>
+                  {formatCurrency(item.quantity * item.unit_price)}
+                </span>
+              )}
+            </div>
           </div>
         </div>
       </div>

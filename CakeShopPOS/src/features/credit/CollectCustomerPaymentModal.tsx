@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
-import { Modal, Form, Input, InputNumber, Select, DatePicker, Checkbox, message, Button } from 'antd'
-import { Banknote, User, CheckCircle2 } from 'lucide-react'
+import { Modal, Form, Input, InputNumber, Select, DatePicker, message, Button } from 'antd'
+import { Banknote } from 'lucide-react'
 import { customersApi, CustomerDto } from '../../api/customersApi'
 import { formatCurrency } from '../../lib/formatters'
 import { useAppStore } from '../../store/appStore'
@@ -28,7 +28,6 @@ export const CollectCustomerPaymentModal: React.FC<CollectCustomerPaymentModalPr
   const [form] = Form.useForm()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | undefined>(preselectedCustomerId)
-  const [paymentMethod, setPaymentMethod] = useState<string>('CASH')
   const [internalCustomers, setInternalCustomers] = useState<CustomerDto[]>([])
 
   const currentUser = useAppStore((s) => s.currentUser)
@@ -59,7 +58,6 @@ export const CollectCustomerPaymentModal: React.FC<CollectCustomerPaymentModalPr
         notes: '',
         recordCashDrawer: true
       })
-      setPaymentMethod('CASH')
     }
   }, [open, preselectedCustomerId, activeCustomers, form])
 
@@ -296,7 +294,6 @@ export const CollectCustomerPaymentModal: React.FC<CollectCustomerPaymentModalPr
             >
               <Select
                 size="large"
-                onChange={(val) => setPaymentMethod(val)}
                 options={[
                   { value: 'CASH', label: '💵 Cash' },
                   { value: 'BANK', label: '🏦 Bank Transfer' },

@@ -27,6 +27,14 @@ export interface ProductDto {
   imagePath?: string
   image_path?: string
   shop_id?: string
+  discountType?: string
+  discount_type?: string
+  discountValue?: number
+  discount_value?: number
+  discountMinQty?: number
+  discount_min_qty?: number
+  discountLabel?: string
+  discount_label?: string
 }
 
 export interface CreateProductRequest {
@@ -48,14 +56,24 @@ export interface CreateProductRequest {
   image_path?: string
   shopId?: string
   shop_id?: string
+  discountType?: string
+  discount_type?: string
+  discountValue?: number
+  discount_value?: number
+  discountMinQty?: number
+  discount_min_qty?: number
+  discountLabel?: string
+  discount_label?: string
 }
 
 export interface UpdateProductRequest {
   categoryId?: string
+  category_id?: string
   name: string
   description?: string
   price: number
   costPrice?: number
+  cost_price?: number
   barcode?: string
   unit: string
   trackInventory: boolean
@@ -64,6 +82,14 @@ export interface UpdateProductRequest {
   image_path?: string
   shop_id?: string
   shopId?: string
+  discountType?: string
+  discount_type?: string
+  discountValue?: number
+  discount_value?: number
+  discountMinQty?: number
+  discount_min_qty?: number
+  discountLabel?: string
+  discount_label?: string
 }
 
 export const productsApi = {
@@ -109,7 +135,15 @@ export const productsApi = {
             currentStock: Number(p.current_stock) || 0,
             isLowStock: Boolean(p.track_inventory && (Number(p.current_stock) || 0) <= 5),
             imagePath: p.image_path || p.imagePath || '',
-            image_path: p.image_path || p.imagePath || ''
+            image_path: p.image_path || p.imagePath || '',
+            discount_type: p.discount_type || p.discountType || 'NONE',
+            discountType: p.discountType || p.discount_type || 'NONE',
+            discount_value: p.discount_value !== undefined ? Number(p.discount_value) : 0,
+            discountValue: p.discount_value !== undefined ? Number(p.discount_value) : 0,
+            discount_min_qty: p.discount_min_qty !== undefined ? Number(p.discount_min_qty) : 1,
+            discountMinQty: p.discount_min_qty !== undefined ? Number(p.discount_min_qty) : 1,
+            discount_label: p.discount_label || p.discountLabel || '',
+            discountLabel: p.discount_label || p.discountLabel || ''
           }))
         }
       }
@@ -182,7 +216,15 @@ export const productsApi = {
         image_path: img || null,
         initialStock: data.initialStock || 0,
         shop_id: shopId,
-        shopId: shopId
+        shopId: shopId,
+        discount_type: data.discountType || data.discount_type || 'NONE',
+        discountType: data.discountType || data.discount_type || 'NONE',
+        discount_value: data.discountValue !== undefined ? Number(data.discountValue) : (data.discount_value !== undefined ? Number(data.discount_value) : 0),
+        discountValue: data.discountValue !== undefined ? Number(data.discountValue) : (data.discount_value !== undefined ? Number(data.discount_value) : 0),
+        discount_min_qty: data.discountMinQty !== undefined ? Number(data.discountMinQty) : (data.discount_min_qty !== undefined ? Number(data.discount_min_qty) : 1),
+        discountMinQty: data.discountMinQty !== undefined ? Number(data.discountMinQty) : (data.discount_min_qty !== undefined ? Number(data.discount_min_qty) : 1),
+        discount_label: data.discountLabel || data.discount_label || '',
+        discountLabel: data.discountLabel || data.discount_label || ''
       }
       if (api.upsertProduct) {
         await api.upsertProduct(newProduct)
@@ -241,6 +283,14 @@ export const productsApi = {
         track_inventory: data.trackInventory ? 1 : 0,
         is_active: data.isActive ? 1 : 0,
         image_path: img,
+        discount_type: data.discountType || data.discount_type || 'NONE',
+        discountType: data.discountType || data.discount_type || 'NONE',
+        discount_value: data.discountValue !== undefined ? Number(data.discountValue) : (data.discount_value !== undefined ? Number(data.discount_value) : 0),
+        discountValue: data.discountValue !== undefined ? Number(data.discountValue) : (data.discount_value !== undefined ? Number(data.discount_value) : 0),
+        discount_min_qty: data.discountMinQty !== undefined ? Number(data.discountMinQty) : (data.discount_min_qty !== undefined ? Number(data.discount_min_qty) : 1),
+        discountMinQty: data.discountMinQty !== undefined ? Number(data.discountMinQty) : (data.discount_min_qty !== undefined ? Number(data.discount_min_qty) : 1),
+        discount_label: data.discountLabel || data.discount_label || '',
+        discountLabel: data.discountLabel || data.discount_label || '',
         ...(shopId ? { shop_id: shopId, shopId: shopId } : {})
       }
       if (api.upsertProduct) {

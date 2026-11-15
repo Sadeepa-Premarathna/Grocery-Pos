@@ -106,6 +106,10 @@ CREATE TABLE IF NOT EXISTS products (
     unit            VARCHAR(20)    DEFAULT 'pcs', -- pcs | kg | slice | box
     track_inventory BOOLEAN        DEFAULT true,
     is_active       BOOLEAN        DEFAULT true,
+    discount_type   VARCHAR(20)    DEFAULT 'none',
+    discount_value  DECIMAL(10,2)  DEFAULT 0,
+    discount_min_qty DECIMAL(10,2) DEFAULT 1,
+    discount_label  VARCHAR(50),
     sync_status     VARCHAR(20)    DEFAULT 'synced' CHECK (sync_status IN ('pending', 'synced', 'conflict')),
     created_at      TIMESTAMPTZ    DEFAULT now(),
     updated_at      TIMESTAMPTZ    DEFAULT now(),
@@ -165,6 +169,11 @@ CREATE TABLE IF NOT EXISTS orders (
     total_amount    DECIMAL(10,2) NOT NULL,
     status          VARCHAR(20)   DEFAULT 'completed' CHECK (status IN ('completed', 'cancelled', 'refunded', 'voided')),
     note            TEXT,
+    customer_id     UUID,
+    customer_name   VARCHAR(150),
+    customer_phone  VARCHAR(30),
+    is_credit       BOOLEAN       DEFAULT false,
+    credit_amount   DECIMAL(10,2) DEFAULT 0,
     time_drift_flag BOOLEAN       DEFAULT false,
     local_id        VARCHAR(50),               -- Offline sync identifier
     sync_status     VARCHAR(20)   DEFAULT 'synced' CHECK (sync_status IN ('pending', 'synced', 'conflict')),
@@ -199,7 +208,7 @@ CREATE TABLE IF NOT EXISTS payments (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     shop_id       UUID          REFERENCES shops(id) ON DELETE CASCADE,
     order_id      UUID          NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-    method        VARCHAR(20)   NOT NULL CHECK (method IN ('CASH', 'CARD', 'TRANSFER', 'MIXED')),
+    method        VARCHAR(20)   NOT NULL CHECK (method IN ('CASH', 'CARD', 'TRANSFER', 'MIXED', 'CREDIT')),
     amount        DECIMAL(10,2) NOT NULL,
     cash_given    DECIMAL(10,2),
     change_given  DECIMAL(10,2),
@@ -301,6 +310,66 @@ CREATE TRIGGER trg_settings_updated_at
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 -- ============================================================================
+-- 14e. SUPPLIER PAYMENTS (Debt & Credit Settlements to Suppliers)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS supplier_payments (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    shop_id         UUID REFERENCES shops(id) ON DELETE CASCADE,
+    supplier_id     UUID REFERENCES suppliers(id) ON DELETE CASCADE,
+    supplier_name   VARCHAR(150),
+    amount          DECIMAL(12,2) NOT NULL DEFAULT 0,
+    payment_method  VARCHAR(20)   DEFAULT 'CASH',
+    reference_no    VARCHAR(100),
+    notes           TEXT,
+    payment_date    DATE          NOT NULL DEFAULT CURRENT_DATE,
+    paid_by         UUID REFERENCES users(id) ON DELETE SET NULL,
+    sync_status     VARCHAR(20)   DEFAULT 'synced',
+    created_at      TIMESTAMPTZ   DEFAULT now()
+);
+
+-- ============================================================================
+-- 14f. CUSTOMERS (Credit / Debt Customer Profiles)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS customers (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    shop_id         UUID REFERENCES shops(id) ON DELETE CASCADE,
+    name            VARCHAR(150) NOT NULL,
+    phone           VARCHAR(30),
+    nic             VARCHAR(30),
+    address         TEXT,
+    credit_limit    DECIMAL(12,2) DEFAULT 0,
+    notes           TEXT,
+    is_active       BOOLEAN       DEFAULT true,
+    sync_status     VARCHAR(20)   DEFAULT 'synced',
+    created_at      TIMESTAMPTZ   DEFAULT now(),
+    updated_at      TIMESTAMPTZ   DEFAULT now()
+);
+
+DROP TRIGGER IF EXISTS trg_customers_updated_at ON customers;
+CREATE TRIGGER trg_customers_updated_at
+    BEFORE UPDATE ON customers
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+-- ============================================================================
+-- 14g. CUSTOMER PAYMENTS (Credit Settlement Receipts from Customers)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS customer_payments (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    shop_id         UUID REFERENCES shops(id) ON DELETE CASCADE,
+    customer_id     UUID REFERENCES customers(id) ON DELETE CASCADE,
+    customer_name   VARCHAR(150),
+    order_id        UUID REFERENCES orders(id) ON DELETE SET NULL,
+    amount          DECIMAL(12,2) NOT NULL DEFAULT 0,
+    payment_method  VARCHAR(20)   DEFAULT 'CASH',
+    reference_no    VARCHAR(100),
+    notes           TEXT,
+    payment_date    DATE          NOT NULL DEFAULT CURRENT_DATE,
+    received_by     UUID REFERENCES users(id) ON DELETE SET NULL,
+    sync_status     VARCHAR(20)   DEFAULT 'synced',
+    created_at      TIMESTAMPTZ   DEFAULT now()
+);
+
+-- ============================================================================
 -- 15. AUTOMATED UPDATED_AT TRIGGERS
 -- ============================================================================
 DROP TRIGGER IF EXISTS trg_tenants_updated_at ON tenants;
@@ -361,6 +430,9 @@ ALTER TABLE sync_queue ENABLE ROW LEVEL SECURITY;
 ALTER TABLE suppliers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE cash_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE supplier_payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE customers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE customer_payments ENABLE ROW LEVEL SECURITY;
 
 -- Allow read/write access via API Service Role or authenticated POS client
 CREATE POLICY "Allow public access for POS operations" ON tenants FOR ALL USING (true) WITH CHECK (true);
@@ -375,10 +447,13 @@ CREATE POLICY "Allow public access for POS operations" ON order_items FOR ALL US
 CREATE POLICY "Allow public access for POS operations" ON payments FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY "Allow public access for POS operations" ON expenses FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY "Allow public access for POS operations" ON sync_queue FOR ALL USING (true) WITH CHECK (true);
--- NEW tables (suppliers, cash_sessions, settings) — allow anon POS client writes
-CREATE POLICY "Allow public access for POS operations" ON suppliers     FOR ALL USING (true) WITH CHECK (true);
-CREATE POLICY "Allow public access for POS operations" ON cash_sessions FOR ALL USING (true) WITH CHECK (true);
-CREATE POLICY "Allow public access for POS operations" ON settings      FOR ALL USING (true) WITH CHECK (true);
+-- NEW tables (suppliers, cash_sessions, settings, credit & supplier payments) — allow anon POS client writes
+CREATE POLICY "Allow public access for POS operations" ON suppliers         FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "Allow public access for POS operations" ON cash_sessions     FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "Allow public access for POS operations" ON settings          FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "Allow public access for POS operations" ON supplier_payments FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "Allow public access for POS operations" ON customers         FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "Allow public access for POS operations" ON customer_payments FOR ALL USING (true) WITH CHECK (true);
 
 -- ============================================================================
 -- 18. SUPABASE REALTIME REPLICATION (For instant live sync across terminals)
@@ -388,7 +463,8 @@ BEGIN
     IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
         ALTER PUBLICATION supabase_realtime ADD TABLE
             products, inventory, orders, order_items, stock_movements,
-            categories, expenses, suppliers, cash_sessions, settings;
+            categories, expenses, suppliers, cash_sessions, settings,
+            supplier_payments, customers, customer_payments;
     END IF;
 EXCEPTION
     WHEN duplicate_object THEN NULL;
@@ -414,17 +490,21 @@ VALUES (
 )
 ON CONFLICT (id) DO NOTHING;
 
--- 8 Core Categories
+-- 12 Core Grocery Shop Categories
 INSERT INTO categories (id, tenant_id, shop_id, name, code_prefix, color, icon, sort_order)
 VALUES 
-    ('10eb67e2-985f-4ed6-9339-4504e9ada336', 'a0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Cakes & Gateaux', 'CAK', '#ec4899', 'cake', 1),
-    ('50990b73-4919-460f-85f1-848b8f0838f7', 'a0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Sweet Items & Desserts', 'SWT', '#a855f7', 'cookie', 2),
-    ('48685b8b-b44d-4caa-b9c1-490155e87ea3', 'a0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Biscuits & Cookies', 'BIS', '#f59e0b', 'cookie', 3),
-    ('0e801936-12bf-4872-a59d-e3ae989c2ce0', 'a0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Birthday Deco & Party Items', 'BDY', '#3b82f6', 'party-popper', 4),
-    ('56187eec-97ca-41b4-9d11-171e664a79af', 'a0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Ice Cream & Frozen Treats', 'ICE', '#06b6d4', 'ice-cream', 5),
-    ('6b9be91b-1297-425c-9395-27cf952c8358', 'a0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Pastries & Savories', 'PAS', '#e11d48', 'croissant', 6),
-    ('c40fc4e3-9a5b-477b-aa4d-b256f0a74267', 'a0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Breads & Buns', 'BRD', '#d97706', 'package', 7),
-    ('536a3768-5597-4c7c-ad09-c877796aff54', 'a0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Beverages & Coffee', 'BEV', '#10b981', 'coffee', 8)
+    ('10eb67e2-985f-4ed6-9339-4504e9ada336', 'a0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Rice, Grains & Pulses', 'RIC', '#d97706', 'wheat', 1),
+    ('6b9be91b-1297-425c-9395-27cf952c8358', 'a0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Spices, Oil & Cooking', 'SPC', '#ea580c', 'flame', 2),
+    ('56187eec-97ca-41b4-9d11-171e664a79af', 'a0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Dairy, Eggs & Chilled', 'DRY', '#0284c7', 'milk', 3),
+    ('0e801936-12bf-4872-a59d-e3ae989c2ce0', 'a0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Fresh Veg & Fruits', 'VEG', '#16a34a', 'apple', 4),
+    ('536a3768-5597-4c7c-ad09-c877796aff54', 'a0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Beverages & Drinks', 'BEV', '#0d9488', 'coffee', 5),
+    ('50990b73-4919-460f-85f1-848b8f0838f7', 'a0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Sweets & Chocolates', 'SWT', '#9333ea', 'candy', 6),
+    ('48685b8b-b44d-4caa-b9c1-490155e87ea3', 'a0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Biscuits & Snacks', 'BIS', '#f59e0b', 'cookie', 7),
+    ('c40fc4e3-9a5b-477b-aa4d-b256f0a74267', 'a0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Bakery & Breads', 'BRD', '#b45309', 'croissant', 8),
+    ('7a112233-4455-4666-8777-8899aabbcc01', 'a0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Meat, Fish & Frozen', 'MFF', '#e11d48', 'Snowflake', 9),
+    ('7a112233-4455-4666-8777-8899aabbcc02', 'a0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Personal Care & Health', 'PCH', '#ec4899', 'heart-pulse', 10),
+    ('7a112233-4455-4666-8777-8899aabbcc03', 'a0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Household & Cleaning', 'HHC', '#6366f1', 'sparkles', 11),
+    ('7a112233-4455-4666-8777-8899aabbcc04', 'a0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Stationery & General', 'GEN', '#64748b', 'package', 12)
 ON CONFLICT (id) DO NOTHING;
 
 -- Staff Users (PIN: 843522)

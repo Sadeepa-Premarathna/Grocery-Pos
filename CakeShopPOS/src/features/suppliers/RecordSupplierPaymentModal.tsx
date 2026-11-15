@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { Modal, Form, Input, InputNumber, Select, DatePicker, Checkbox, message, Button } from 'antd'
-import { DollarSign, Banknote, Calendar, FileText, CheckCircle2 } from 'lucide-react'
+import { Banknote } from 'lucide-react'
 import { suppliersApi, SupplierDto } from '../../api/suppliersApi'
 import { formatCurrency } from '../../lib/formatters'
 import { useAppStore } from '../../store/appStore'

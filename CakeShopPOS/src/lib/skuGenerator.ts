@@ -11,12 +11,18 @@ export const getCategoryPrefix = (categoryName?: string): string => {
   if (!categoryName) return 'ITM'
   const clean = categoryName.trim().toLowerCase()
 
-  if (clean.includes('cake') || clean.includes('gateau')) return 'CK'
-  if (clean.includes('pastr') || clean.includes('savor') || clean.includes('bun') || clean.includes('roll') || clean.includes('patty')) return 'PS'
-  if (clean.includes('dessert') || clean.includes('sweet') || clean.includes('cupcake') || clean.includes('pudding') || clean.includes('eclair')) return 'DS'
-  if (clean.includes('beverage') || clean.includes('coffee') || clean.includes('tea') || clean.includes('drink') || clean.includes('juice')) return 'BV'
-  if (clean.includes('bread') || clean.includes('toast') || clean.includes('loaf')) return 'BR'
-  if (clean.includes('cookie') || clean.includes('biscuit')) return 'CK'
+  if (clean.includes('rice') || clean.includes('grain') || clean.includes('pulse')) return 'RCE'
+  if (clean.includes('spice') || clean.includes('oil') || clean.includes('cook')) return 'SPC'
+  if (clean.includes('dairy') || clean.includes('egg') || clean.includes('milk')) return 'DRY'
+  if (clean.includes('veg') || clean.includes('fruit') || clean.includes('produce')) return 'PRD'
+  if (clean.includes('frozen') || clean.includes('meat') || clean.includes('fish') || clean.includes('ice')) return 'FRZ'
+  if (clean.includes('personal') || clean.includes('health') || clean.includes('care')) return 'PER'
+  if (clean.includes('household') || clean.includes('clean')) return 'HHD'
+  if (clean.includes('stationery') || clean.includes('general')) return 'GEN'
+  if (clean.includes('snack') || clean.includes('biscuit') || clean.includes('cookie')) return 'SNK'
+  if (clean.includes('sweet') || clean.includes('chocolate') || clean.includes('dessert')) return 'SWT'
+  if (clean.includes('beverage') || clean.includes('coffee') || clean.includes('tea') || clean.includes('drink') || clean.includes('juice')) return 'BEV'
+  if (clean.includes('bakery') || clean.includes('bread') || clean.includes('bun') || clean.includes('cake')) return 'BAK'
   if (clean.includes('ingredient') || clean.includes('raw') || clean.includes('material')) return 'RM'
 
   // If multi-word category (e.g. "Hot Kitchen" -> "HK")
@@ -32,14 +38,14 @@ export const getCategoryPrefix = (categoryName?: string): string => {
 /**
  * Auto-generates a unique SKU / Barcode based on the selected category and existing items.
  * Example:
- * - Category "Signature Cakes" -> "CK-001", "CK-002", "CK-003"...
- * - Category "Pastries & Savories" -> "PS-001", "PS-002"...
+ * - Category "Rice, Grains & Pulses" -> "RCE-001", "RCE-002"...
+ * - Category "Beverages & Drinks" -> "BEV-001", "BEV-002"...
  */
 export const generateCategoryItemCode = (
-  category?: Category | { id?: string; name?: string } | null,
+  category?: (Category | { id?: string; name?: string; code_prefix?: string }) | null,
   existingProducts: Product[] = []
 ): string => {
-  const prefix = getCategoryPrefix(category?.name)
+  const prefix = (category as any)?.code_prefix || getCategoryPrefix(category?.name)
   
   // Count how many products belong to this category or have this prefix
   const categoryProducts = existingProducts.filter(

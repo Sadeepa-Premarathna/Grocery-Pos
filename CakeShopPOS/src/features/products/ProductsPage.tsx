@@ -10,7 +10,8 @@ import {
   Trash2,
   Layers,
   Sparkles,
-  Scan
+  Scan,
+  Percent
 } from 'lucide-react'
 import { Modal, Form, Input, InputNumber, Select, Switch, message, Popconfirm } from 'antd'
 import { Product, Category, normalizeProduct, normalizeCategory } from '../../types/product'
@@ -24,6 +25,7 @@ import { RefreshButton } from '../../components/RefreshButton'
 import { ProductCardItem } from './ProductCardItem'
 import { ProductImagePicker } from './ProductImagePicker'
 import { InventoryFilters } from '../inventory/InventoryFilters'
+import { ItemDiscountModal } from '../inventory/ItemDiscountModal'
 import { useBarcodeScanner, playScanBeep } from '../../hooks/useBarcodeScanner'
 
 export const ProductsPage: React.FC = () => {
@@ -44,6 +46,8 @@ export const ProductsPage: React.FC = () => {
   // Live margin preview in Modal
   const [modalSellingPrice, setModalSellingPrice] = useState<number>(0)
   const [modalCostPrice, setModalCostPrice] = useState<number>(0)
+  const [modalDiscountType, setModalDiscountType] = useState<string>('NONE')
+  const [quickDiscountProduct, setQuickDiscountProduct] = useState<Product | null>(null)
   const [barcodeScannedHighlight, setBarcodeScannedHighlight] = useState<boolean>(false)
   const hasScannedBarcodeRef = useRef<boolean>(false)
   const nameInputRef = useRef<any>(null)
@@ -95,6 +99,8 @@ export const ProductsPage: React.FC = () => {
       setEditingProduct(product)
       setModalSellingPrice(product.price || 0)
       setModalCostPrice(product.cost_price || 0)
+      const pDiscType = product.discount_type || (product as any).discountType || 'NONE'
+      setModalDiscountType(pDiscType)
       setProdStockWeightMode(product.unit?.toLowerCase() === 'g' ? 'g' : 'kg')
 
       form.setFieldsValue({
@@ -105,6 +111,10 @@ export const ProductsPage: React.FC = () => {
         cost_price: product.cost_price || 0,
         unit: product.unit || 'pcs',
         track_inventory: Boolean(product.track_inventory),
+        discount_type: pDiscType,
+        discount_value: product.discount_value !== undefined ? Number(product.discount_value) : ((product as any).discountValue !== undefined ? Number((product as any).discountValue) : 0),
+        discount_min_qty: product.discount_min_qty !== undefined ? Number(product.discount_min_qty) : ((product as any).discountMinQty !== undefined ? Number((product as any).discountMinQty) : 1),
+        discount_label: product.discount_label || (product as any).discountLabel || '',
         description: product.description || '',
         image_path: product.image_path || (product as any).imagePath || undefined
       })
@@ -112,6 +122,7 @@ export const ProductsPage: React.FC = () => {
       setEditingProduct(null)
       setModalSellingPrice(0)
       setModalCostPrice(0)
+      setModalDiscountType('NONE')
       setProdStockWeightMode('kg')
       form.resetFields()
 
@@ -125,6 +136,10 @@ export const ProductsPage: React.FC = () => {
         unit: 'pcs',
         price: 0,
         cost_price: 0,
+        discount_type: 'NONE',
+        discount_value: 0,
+        discount_min_qty: 1,
+        discount_label: '',
         initial_stock: 10,
         initial_stock_kg: 1,
         initial_stock_g: 0,
@@ -233,6 +248,11 @@ export const ProductsPage: React.FC = () => {
       // Automatically match image if none was explicitly picked or keep existing
       const finalImagePath = values.image_path || (editingProduct ? (editingProduct.image_path || (editingProduct as any).imagePath) : undefined) || getAutoMatchedProductImage(values.name, selCat?.name)
 
+      const discountType = values.discount_type || 'NONE'
+      const discountValue = Number(values.discount_value) || 0
+      const discountMinQty = Number(values.discount_min_qty) || 1
+      const discountLabel = values.discount_label ? values.discount_label.trim() : ''
+
       if (editingProduct) {
         await productsApi.update(editingProduct.id, {
           shopId: currentShop.id,
@@ -246,7 +266,11 @@ export const ProductsPage: React.FC = () => {
           unit: values.unit || 'pcs',
           trackInventory: Boolean(values.track_inventory),
           imagePath: finalImagePath,
-          isActive: true
+          isActive: true,
+          discountType,
+          discountValue,
+          discountMinQty,
+          discountLabel
         })
         message.success('Product details updated successfully via Backend API!')
       } else {
@@ -263,7 +287,11 @@ export const ProductsPage: React.FC = () => {
           imagePath: finalImagePath,
           minStockAlert: 5,
           shopId: currentShop.id,
-          shop_id: currentShop.id
+          shop_id: currentShop.id,
+          discountType,
+          discountValue,
+          discountMinQty,
+          discountLabel
         })
         message.success(`Product "${values.name}" (Code: ${itemCode}) created via Backend API!`)
       }
@@ -890,6 +918,71 @@ export const ProductsPage: React.FC = () => {
                           <div style={{ fontWeight: 800, color: '#0f172a', fontSize: 14 }}>
                             {formatCurrency(product.price)}
                           </div>
+                          {product.discount_type && product.discount_type !== 'NONE' ? (
+                            <div style={{ marginTop: 3 }}>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setQuickDiscountProduct(product)
+                                }}
+                                style={{
+                                  fontSize: 10.5,
+                                  fontWeight: 800,
+                                  color: '#15803d',
+                                  background: '#dcfce7',
+                                  border: '1px solid #86efac',
+                                  padding: '2px 7px',
+                                  borderRadius: 5,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 4,
+                                  cursor: 'pointer',
+                                  transition: 'all 0.15s ease'
+                                }}
+                                title="Click to view or edit discount tabs"
+                              >
+                                <Percent size={10} />
+                                <span>
+                                  {product.discount_type === 'PERCENT'
+                                    ? `${product.discount_value}% OFF`
+                                    : product.discount_type === 'FLAT'
+                                    ? `-Rs. ${product.discount_value}/item`
+                                    : product.discount_type === 'QTY_PERCENT'
+                                    ? `Qty ${product.discount_min_qty}+ → ${product.discount_value}%`
+                                    : `Qty ${product.discount_min_qty}+ → -Rs. ${product.discount_value}`}
+                                </span>
+                              </button>
+                            </div>
+                          ) : (
+                            <div style={{ marginTop: 3 }}>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setQuickDiscountProduct(product)
+                                }}
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                  color: '#64748b',
+                                  background: '#f8fafc',
+                                  border: '1px dashed #cbd5e1',
+                                  padding: '1px 6px',
+                                  borderRadius: 4,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 3,
+                                  cursor: 'pointer',
+                                  transition: 'all 0.15s ease'
+                                }}
+                                title="Click to add discount"
+                              >
+                                <Percent size={9} />
+                                <span>+ Discount</span>
+                              </button>
+                            </div>
+                          )}
                         </td>
 
                         {/* Cost Price & Margin */}
@@ -1625,8 +1718,150 @@ export const ProductsPage: React.FC = () => {
               }}
             </Form.Item>
           )}
+
+          {/* Discount & Promotion Configuration */}
+          <div
+            style={{
+              marginTop: 14,
+              padding: '14px 16px',
+              borderRadius: 10,
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Percent size={15} color="#16a34a" />
+                <span style={{ fontSize: 13, fontWeight: 700, color: '#1e293b' }}>
+                  Discount &amp; Promotion Settings
+                </span>
+              </div>
+              <span style={{ fontSize: 11, color: '#64748b' }}>
+                Auto-applies in POS Cart
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <Form.Item
+                name="discount_type"
+                label={<span style={{ fontWeight: 600, fontSize: 12, color: '#475569' }}>Discount Rule</span>}
+                initialValue="NONE"
+                style={{ marginBottom: 0 }}
+              >
+                <Select
+                  size="large"
+                  style={{ width: '100%', borderRadius: 8 }}
+                  value={modalDiscountType}
+                  onChange={(val) => setModalDiscountType(val)}
+                  options={[
+                    { value: 'NONE', label: 'None (No Discount)' },
+                    { value: 'PERCENT', label: 'Flat % Discount (Unconditional)' },
+                    { value: 'FLAT', label: 'Flat Rs. Off / Item (Unconditional)' },
+                    { value: 'QTY_PERCENT', label: 'Quantity Tier: % Off (e.g. 3+ Items)' },
+                    { value: 'QTY_FLAT', label: 'Quantity Tier: Rs. Off (e.g. 3+ Items)' }
+                  ]}
+                />
+              </Form.Item>
+
+              {modalDiscountType !== 'NONE' && (
+                <>
+                  <div style={{ display: 'grid', gridTemplateColumns: (modalDiscountType === 'QTY_PERCENT' || modalDiscountType === 'QTY_FLAT') ? '1fr 1fr' : '1fr', gap: 10 }}>
+                    <Form.Item
+                      name="discount_value"
+                      label={
+                        <span style={{ fontWeight: 600, fontSize: 12, color: '#475569' }}>
+                          {modalDiscountType.includes('PERCENT') ? 'Discount Percentage (%)' : 'Amount Off Per Item (Rs.)'}
+                        </span>
+                      }
+                      rules={[{ required: true, message: 'Please enter discount value' }]}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <InputNumber
+                        min={0.01}
+                        max={modalDiscountType.includes('PERCENT') ? 100 : 100000}
+                        size="large"
+                        style={{ width: '100%', borderRadius: 8 }}
+                        placeholder={modalDiscountType.includes('PERCENT') ? 'e.g. 10' : 'e.g. 25'}
+                      />
+                    </Form.Item>
+
+                    {(modalDiscountType === 'QTY_PERCENT' || modalDiscountType === 'QTY_FLAT') && (
+                      <Form.Item
+                        name="discount_min_qty"
+                        label={<span style={{ fontWeight: 600, fontSize: 12, color: '#475569' }}>Minimum Quantity Threshold</span>}
+                        rules={[{ required: true, message: 'Enter minimum quantity' }]}
+                        initialValue={2}
+                        style={{ marginBottom: 0 }}
+                      >
+                        <InputNumber
+                          min={1}
+                          size="large"
+                          style={{ width: '100%', borderRadius: 8 }}
+                          placeholder="e.g. 3"
+                        />
+                      </Form.Item>
+                    )}
+                  </div>
+
+                  <Form.Item
+                    name="discount_label"
+                    label={<span style={{ fontWeight: 600, fontSize: 12, color: '#475569' }}>Promo Badge Label (Optional)</span>}
+                    style={{ marginBottom: 0 }}
+                  >
+                    <Input
+                      size="large"
+                      style={{ borderRadius: 8 }}
+                      placeholder="e.g. Special Offer or Buy 3+ Save 10%"
+                    />
+                  </Form.Item>
+                </>
+              )}
+            </div>
+          </div>
         </Form>
       </Modal>
+
+      {/* Dedicated Tabbed Item Discount Modal */}
+      {quickDiscountProduct && (
+        <ItemDiscountModal
+          open={!!quickDiscountProduct}
+          onClose={() => setQuickDiscountProduct(null)}
+          productName={quickDiscountProduct.name}
+          sellingPrice={quickDiscountProduct.price}
+          costPrice={quickDiscountProduct.cost_price}
+          unit={quickDiscountProduct.unit}
+          barcode={quickDiscountProduct.barcode}
+          initialConfig={{
+            discountType: (quickDiscountProduct.discount_type || (quickDiscountProduct as any).discountType || 'NONE') as any,
+            discountValue: quickDiscountProduct.discount_value !== undefined ? Number(quickDiscountProduct.discount_value) : ((quickDiscountProduct as any).discountValue !== undefined ? Number((quickDiscountProduct as any).discountValue) : 0),
+            discountMinQty: quickDiscountProduct.discount_min_qty !== undefined ? Number(quickDiscountProduct.discount_min_qty) : ((quickDiscountProduct as any).discountMinQty !== undefined ? Number((quickDiscountProduct as any).discountMinQty) : 1),
+            discountLabel: quickDiscountProduct.discount_label || (quickDiscountProduct as any).discountLabel || ''
+          }}
+          onApply={async (cfg) => {
+            try {
+              await productsApi.update(quickDiscountProduct.id, {
+                discount_type: cfg.discountType,
+                discountType: cfg.discountType,
+                discount_value: cfg.discountValue,
+                discountValue: cfg.discountValue,
+                discount_min_qty: cfg.discountMinQty,
+                discountMinQty: cfg.discountMinQty,
+                discount_label: cfg.discountLabel,
+                discountLabel: cfg.discountLabel
+              } as any)
+              if (cfg.discountType !== 'NONE') {
+                message.success(`Discount updated for ${quickDiscountProduct.name}`)
+              } else {
+                message.info(`Discount removed for ${quickDiscountProduct.name}`)
+              }
+              await loadData()
+            } catch (err: any) {
+              message.error(`Failed to update discount: ${err.message || 'Error'}`)
+            }
+            setQuickDiscountProduct(null)
+          }}
+        />
+      )}
     </div>
   )
 }

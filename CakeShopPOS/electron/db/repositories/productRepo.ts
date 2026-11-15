@@ -17,6 +17,10 @@ export interface DBProduct {
   track_inventory: number
   is_active: number
   shop_id?: string
+  discount_type?: string
+  discount_value?: number
+  discount_min_qty?: number
+  discount_label?: string
   created_at: string
   updated_at: string
   category_name?: string
@@ -114,6 +118,10 @@ export const productRepo = {
     const itemCode = product.item_code || product.itemCode || product.barcode || ('ITM-' + Date.now().toString().slice(-6))
     const cleanBarcode = product.barcode ? String(product.barcode).trim() : null
     const shopId = product.shop_id || product.shopId || KATUGASTOTA_ID
+    const discountType = product.discount_type || product.discountType || 'NONE'
+    const discountValue = Number(product.discount_value ?? product.discountValue ?? 0)
+    const discountMinQty = Number(product.discount_min_qty ?? product.discountMinQty ?? 1)
+    const discountLabel = String(product.discount_label || product.discountLabel || '')
 
     // If an existing product has this id OR this item_code OR this barcode in this shop, reuse existing id to update it safely
     const existing = db.queryOne<any>(
@@ -150,8 +158,10 @@ export const productRepo = {
       `
       INSERT INTO products (
         id, category_id, item_code, name, description, price, cost_price,
-        barcode, image_path, unit, track_inventory, is_active, shop_id, updated_at, sync_status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), 'pending')
+        barcode, image_path, unit, track_inventory, is_active, shop_id,
+        discount_type, discount_value, discount_min_qty, discount_label,
+        updated_at, sync_status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), 'pending')
       ON CONFLICT(id) DO UPDATE SET
         category_id = excluded.category_id,
         item_code = excluded.item_code,
@@ -168,6 +178,10 @@ export const productRepo = {
         track_inventory = excluded.track_inventory,
         is_active = excluded.is_active,
         shop_id = excluded.shop_id,
+        discount_type = excluded.discount_type,
+        discount_value = excluded.discount_value,
+        discount_min_qty = excluded.discount_min_qty,
+        discount_label = excluded.discount_label,
         sync_status = 'pending',
         updated_at = datetime('now')
     `,
@@ -184,7 +198,11 @@ export const productRepo = {
         product.unit || 'pcs',
         product.track_inventory ? 1 : 0,
         product.is_active !== undefined ? (product.is_active ? 1 : 0) : 1,
-        shopId
+        shopId,
+        discountType,
+        discountValue,
+        discountMinQty,
+        discountLabel
       ]
     )
 
@@ -210,7 +228,7 @@ export const productRepo = {
       INSERT INTO sync_queue (table_name, operation, record_id, payload, status, created_at)
       VALUES ('products', 'UPSERT', ?, ?, 'pending', datetime('now'))
     `,
-      [targetId, JSON.stringify({ ...product, id: targetId, category_id: categoryId, item_code: itemCode, barcode: cleanBarcode, shop_id: shopId })]
+      [targetId, JSON.stringify({ ...product, id: targetId, category_id: categoryId, item_code: itemCode, barcode: cleanBarcode, shop_id: shopId, discount_type: discountType, discount_value: discountValue, discount_min_qty: discountMinQty, discount_label: discountLabel })]
     )
 
     db.save()

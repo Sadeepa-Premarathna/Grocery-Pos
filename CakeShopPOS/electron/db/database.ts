@@ -52,7 +52,7 @@ export const getDatabase = async (): Promise<POSDatabase> => {
   const dbPath = path.join(projectDbDir, 'cakeshop_local.db')
   console.log(`[Database] Initializing SQLite database (packaged=${isPackaged}) at: ${dbPath}`)
 
-  const MASTER_DB_VERSION = 14 // v14: Customer Credit & Debt Accounts management
+  const MASTER_DB_VERSION = 17 // v17: Switch to new Supabase account (zvhknxxuyjsyfybpxqrk) & resync all local records
 
   // Helper: read product count from a DB buffer
   const getProductCount = (buf: Buffer): number => {
@@ -720,6 +720,93 @@ export const getDatabase = async (): Promise<POSDatabase> => {
       console.warn('[Migration-14] Customer Credit migration error:', e)
     }
 
+    // Migration 15: Product Discounts (unconditional % / flat Rs., or quantity-tier based)
+    try {
+      const discountCols = [
+        "discount_type TEXT DEFAULT 'NONE'",
+        "discount_value REAL DEFAULT 0",
+        "discount_min_qty REAL DEFAULT 1",
+        "discount_label TEXT DEFAULT ''"
+      ]
+      for (const col of discountCols) {
+        try {
+          db.run(`ALTER TABLE products ADD COLUMN ${col};`)
+        } catch (_) { /* column already exists */ }
+      }
+      console.log('[Migration-15] Product discount columns initialized.')
+    } catch (e) {
+      console.warn('[Migration-15] Product discount columns migration error:', e)
+    }
+
+    // Migration 16: Transition Categories to Grocery Shop Categories
+    try {
+      const mig16Check = db.exec("SELECT value FROM settings WHERE key = 'grocery_categories_v16'")
+      const mig16Done = mig16Check?.[0]?.values?.[0]?.[0] === '1'
+      if (!mig16Done) {
+        // 1. Update reusable legacy categories in-place so existing products keep their category links
+        db.run(`UPDATE categories SET name = 'Beverages & Drinks', code_prefix = 'BEV', color = '#10b981', icon = 'coffee', sort_order = 5, is_active = 1 WHERE id = '536a3768-5597-4c7c-ad09-c877796aff54';`)
+        db.run(`UPDATE categories SET name = 'Sweets & Chocolates', code_prefix = 'SWT', color = '#a855f7', icon = 'cookie', sort_order = 6, is_active = 1 WHERE id = '50990b73-4919-460f-85f1-848b8f0838f7';`)
+        db.run(`UPDATE categories SET name = 'Biscuits & Snacks', code_prefix = 'SNK', color = '#f59e0b', icon = 'cookie', sort_order = 7, is_active = 1 WHERE id = '48685b8b-b44d-4caa-b9c1-490155e87ea3';`)
+        db.run(`UPDATE categories SET name = 'Bakery & Breads', code_prefix = 'BAK', color = '#ec4899', icon = 'croissant', sort_order = 8, is_active = 1 WHERE id = 'c40fc4e3-9a5b-477b-aa4d-b256f0a74267';`)
+        db.run(`UPDATE categories SET name = 'Meat, Fish & Frozen', code_prefix = 'FRZ', color = '#06b6d4', icon = 'snowflake', sort_order = 9, is_active = 1 WHERE id = '56187eec-97ca-41b4-9d11-171e664a79af';`)
+
+        // 2. Insert core Grocery Shop categories
+        db.run(`
+          INSERT OR IGNORE INTO categories (id, name, code_prefix, color, icon, sort_order, is_active)
+          VALUES
+            ('cat-groc-rice', 'Rice, Grains & Pulses', 'RCE', '#b45309', 'package', 1, 1),
+            ('cat-groc-spices', 'Spices, Oil & Cooking', 'SPC', '#dc2626', 'flame', 2, 1),
+            ('cat-groc-dairy', 'Dairy, Eggs & Chilled', 'DRY', '#0ea5e9', 'droplet', 3, 1),
+            ('cat-groc-produce', 'Fresh Veg & Fruits', 'PRD', '#16a34a', 'leaf', 4, 1),
+            ('cat-groc-personal', 'Personal Care & Health', 'PER', '#8b5cf6', 'sparkles', 10, 1),
+            ('cat-groc-household', 'Household & Cleaning', 'HHD', '#3b82f6', 'home', 11, 1),
+            ('cat-groc-general', 'Stationery & General', 'GEN', '#64748b', 'tag', 12, 1);
+        `)
+
+        // 3. Reassign any products from legacy cake-only categories and deactivate those 3 categories
+        db.run(`UPDATE products SET category_id = 'c40fc4e3-9a5b-477b-aa4d-b256f0a74267' WHERE category_id IN ('10eb67e2-985f-4ed6-9339-4504e9ada336', '6b9be91b-1297-425c-9395-27cf952c8358');`)
+        db.run(`UPDATE products SET category_id = 'cat-groc-general' WHERE category_id = '0e801936-12bf-4872-a59d-e3ae989c2ce0';`)
+        db.run(`UPDATE categories SET is_active = 0 WHERE id IN ('10eb67e2-985f-4ed6-9339-4504e9ada336', '6b9be91b-1297-425c-9395-27cf952c8358', '0e801936-12bf-4872-a59d-e3ae989c2ce0');`)
+
+        db.run("INSERT OR REPLACE INTO settings (key, value) VALUES ('grocery_categories_v16', '1');")
+        console.log('[Migration-16] Grocery shop categories initialized.')
+      }
+    } catch (e) {
+      console.warn('[Migration-16] Grocery categories migration error:', e)
+    }
+
+    // Migration 17: Connect to new Supabase project (zvhknxxuyjsyfybpxqrk) & queue all local data for sync
+    try {
+      const mig17Check = db.exec("SELECT value FROM settings WHERE key = 'supabase_account_v17'")
+      const mig17Done = mig17Check?.[0]?.values?.[0]?.[0] === '1'
+      if (!mig17Done) {
+        db.run("INSERT OR REPLACE INTO settings (key, value) VALUES ('supabase_url', 'https://zvhknxxuyjsyfybpxqrk.supabase.co');")
+        db.run("INSERT OR REPLACE INTO settings (key, value) VALUES ('supabase_anon_key', 'sb_publishable_RCuWNXcxKIOcsSI39kncwA_eSl88-f8');")
+
+        const tablesToQueue = [
+          'suppliers',
+          'products',
+          'orders',
+          'stock_movements',
+          'expenses',
+          'cash_sessions',
+          'customers',
+          'supplier_payments',
+          'customer_payments'
+        ]
+        for (const tbl of tablesToQueue) {
+          try {
+            db.run(`UPDATE ${tbl} SET sync_status = 'pending';`)
+          } catch (_) {}
+        }
+
+        db.run("INSERT OR REPLACE INTO settings (key, value) VALUES ('supabase_account_v17', '1');")
+        console.log('[Migration-17] Configured new Supabase project (zvhknxxuyjsyfybpxqrk) and queued all local records for cloud sync.')
+      }
+    } catch (e) {
+      console.warn('[Migration-17] New Supabase account migration error:', e)
+    }
+
     console.log(`[Migration] All migrations applied. DB version set to ${MASTER_DB_VERSION}.`)
   }
 
@@ -863,18 +950,22 @@ export const seedInitialLocalData = (db: any) => {
       ('u0000000-0000-0000-0000-000000000005', 'b0000000-0000-0000-0000-000000000002', 'Wasana Cake - Poojapitiya', 'branch2@wasanacake.com', '886655', '886655', 'cashier', 1);
   `)
 
-  // 3. Seed 8 Main Categories
+  // 3. Seed 12 Core Grocery Shop Categories
   db.run(`
     INSERT OR REPLACE INTO categories (id, name, code_prefix, color, icon, sort_order, is_active)
     VALUES 
-      ('10eb67e2-985f-4ed6-9339-4504e9ada336', 'Cakes & Gateaux', 'CAK', '#ec4899', 'cake', 1, 1),
-      ('50990b73-4919-460f-85f1-848b8f0838f7', 'Sweet Items & Desserts', 'SWT', '#a855f7', 'cookie', 2, 1),
-      ('48685b8b-b44d-4caa-b9c1-490155e87ea3', 'Biscuits & Cookies', 'BIS', '#f59e0b', 'cookie', 3, 1),
-      ('0e801936-12bf-4872-a59d-e3ae989c2ce0', 'Birthday Deco & Party Items', 'BDY', '#3b82f6', 'party-popper', 4, 1),
-      ('56187eec-97ca-41b4-9d11-171e664a79af', 'Ice Cream & Frozen Treats', 'ICE', '#06b6d4', 'ice-cream', 5, 1),
-      ('6b9be91b-1297-425c-9395-27cf952c8358', 'Pastries & Savories', 'PAS', '#e11d48', 'croissant', 6, 1),
-      ('c40fc4e3-9a5b-477b-aa4d-b256f0a74267', 'Breads & Buns', 'BRD', '#d97706', 'package', 7, 1),
-      ('536a3768-5597-4c7c-ad09-c877796aff54', 'Beverages & Coffee', 'BEV', '#10b981', 'coffee', 8, 1);
+      ('cat-groc-rice', 'Rice, Grains & Pulses', 'RCE', '#b45309', 'package', 1, 1),
+      ('cat-groc-spices', 'Spices, Oil & Cooking', 'SPC', '#dc2626', 'flame', 2, 1),
+      ('cat-groc-dairy', 'Dairy, Eggs & Chilled', 'DRY', '#0ea5e9', 'droplet', 3, 1),
+      ('cat-groc-produce', 'Fresh Veg & Fruits', 'PRD', '#16a34a', 'leaf', 4, 1),
+      ('536a3768-5597-4c7c-ad09-c877796aff54', 'Beverages & Drinks', 'BEV', '#10b981', 'coffee', 5, 1),
+      ('50990b73-4919-460f-85f1-848b8f0838f7', 'Sweets & Chocolates', 'SWT', '#a855f7', 'cookie', 6, 1),
+      ('48685b8b-b44d-4caa-b9c1-490155e87ea3', 'Biscuits & Snacks', 'SNK', '#f59e0b', 'cookie', 7, 1),
+      ('c40fc4e3-9a5b-477b-aa4d-b256f0a74267', 'Bakery & Breads', 'BAK', '#ec4899', 'croissant', 8, 1),
+      ('56187eec-97ca-41b4-9d11-171e664a79af', 'Meat, Fish & Frozen', 'FRZ', '#06b6d4', 'snowflake', 9, 1),
+      ('cat-groc-personal', 'Personal Care & Health', 'PER', '#8b5cf6', 'sparkles', 10, 1),
+      ('cat-groc-household', 'Household & Cleaning', 'HHD', '#3b82f6', 'home', 11, 1),
+      ('cat-groc-general', 'Stationery & General', 'GEN', '#64748b', 'tag', 12, 1);
   `)
 
   // 4. Seed Products (Ritzbury) & Inventory

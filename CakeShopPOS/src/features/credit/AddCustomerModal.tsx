@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { Modal, Form, Input, InputNumber, message } from 'antd'
-import { User, Phone, MapPin, CreditCard } from 'lucide-react'
+import { User, Phone, MapPin } from 'lucide-react'
 import { customersApi, CustomerDto } from '../../api/customersApi'
 import { useAppStore } from '../../store/appStore'
 

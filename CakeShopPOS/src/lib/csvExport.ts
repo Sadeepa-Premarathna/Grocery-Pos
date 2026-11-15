@@ -69,8 +69,20 @@ const escapeCell = (value: CsvCell): string => {
   return s
 }
 
-export const buildCsv = (rows: CsvRow[]): string =>
-  rows.map((r) => r.map(escapeCell).join(',')).join('\r\n')
+export type CsvInput = CsvRow[] | Record<string, CsvCell>[]
+
+export const buildCsv = (rows: CsvInput): string => {
+  if (!rows || rows.length === 0) return ''
+  const first = rows[0]
+  if (Array.isArray(first)) {
+    return (rows as CsvRow[]).map((r) => r.map(escapeCell).join(',')).join('\r\n')
+  }
+  const objRows = rows as Record<string, CsvCell>[]
+  const headers = Object.keys(objRows[0])
+  const headerLine = headers.map(escapeCell).join(',')
+  const bodyLines = objRows.map((row) => headers.map((h) => escapeCell(row[h])).join(','))
+  return [headerLine, ...bodyLines].join('\r\n')
+}
 
 const safeFilename = (name: string): string => {
   const cleaned = name.replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, '_')
@@ -82,7 +94,7 @@ const safeFilename = (name: string): string => {
  * Automatically adds UTF-8 BOM (\uFEFF) so Excel and third-party tools
  * open Unicode and Sinhala characters cleanly without encoding glitches.
  */
-export const downloadCsv = (filename: string, rows: CsvRow[]): void => {
+export const downloadCsv = (filename: string, rows: CsvInput): void => {
   const csv = '\uFEFF' + buildCsv(rows)
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
   const url = URL.createObjectURL(blob)

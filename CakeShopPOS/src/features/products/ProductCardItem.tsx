@@ -355,6 +355,36 @@ export const ProductCardItem: React.FC<ProductCardItemProps> = ({
             </div>
           </div>
 
+          {/* Active Discount / Promo badge */}
+          {product.discount_type && product.discount_type !== 'NONE' && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <span
+                style={{
+                  fontSize: 10,
+                  fontWeight: 800,
+                  color: '#15803d',
+                  background: '#dcfce7',
+                  border: '1px solid #86efac',
+                  padding: '1px 6px',
+                  borderRadius: 4,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 3
+                }}
+              >
+                <span>
+                  {product.discount_type === 'PERCENT'
+                    ? `${product.discount_value}% OFF`
+                    : product.discount_type === 'FLAT'
+                    ? `-Rs. ${product.discount_value}/item`
+                    : product.discount_type === 'QTY_PERCENT'
+                    ? `Qty ${product.discount_min_qty}+ → ${product.discount_value}%`
+                    : `Qty ${product.discount_min_qty}+ → -Rs. ${product.discount_value}`}
+                </span>
+              </span>
+            </div>
+          )}
+
           {/* Cost Price & Margin Line */}
           <div
             style={{

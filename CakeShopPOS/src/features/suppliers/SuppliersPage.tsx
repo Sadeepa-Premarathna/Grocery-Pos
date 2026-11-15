@@ -3,7 +3,6 @@ import {
   Table,
   Button,
   Input,
-  Select,
   Tag,
   Card,
   Row,
@@ -14,8 +13,7 @@ import {
   message,
   Space,
   Badge,
-  Tooltip,
-  Divider
+  Tooltip
 } from 'antd'
 import {
   Truck,
@@ -28,16 +26,10 @@ import {
   Trash2,
   Eye,
   FileSpreadsheet,
-  Printer,
   Phone,
   User,
   MapPin,
-  Calendar,
   AlertCircle,
-  CheckCircle2,
-  Clock,
-  ArrowUpRight,
-  TrendingDown,
   ShoppingBag
 } from 'lucide-react'
 import { suppliersApi, SupplierDto, SupplierPaymentDto } from '../../api/suppliersApi'
@@ -52,7 +44,6 @@ import dayjs from 'dayjs'
 
 export const SuppliersPage: React.FC = () => {
   const currentShop = useAppStore((s) => s.currentShop)
-  const currentUser = useAppStore((s) => s.currentUser)
 
   // Data states
   const [suppliers, setSuppliers] = useState<SupplierDto[]>([])

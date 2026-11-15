@@ -76,6 +76,9 @@ export interface ElectronAPI {
   // Sync & Cloud
   getPendingSyncCount: () => Promise<number>
   triggerSync: () => Promise<{ success: boolean; count?: number; error?: string }>
+  getSupabaseConfig: () => Promise<{ url: string; anonKey: string; isReachable: boolean }>
+  saveSupabaseConfig: (params: { url: string; anonKey: string; resyncAll?: boolean }) => Promise<{ success: boolean; message: string; syncedCount?: number }>
+  getSupabaseSetupSql: () => Promise<string>
   
   // Local .NET API Info
   getApiUrl: () => Promise<string>
@@ -157,6 +160,9 @@ const electronAPI: ElectronAPI = {
   selectImageDialog: () => ipcRenderer.invoke('image:select-dialog'),
   getPendingSyncCount: () => ipcRenderer.invoke('sync:pending-count'),
   triggerSync: () => ipcRenderer.invoke('sync:trigger'),
+  getSupabaseConfig: () => ipcRenderer.invoke('sync:get-config'),
+  saveSupabaseConfig: (params) => ipcRenderer.invoke('sync:save-config', params),
+  getSupabaseSetupSql: () => ipcRenderer.invoke('sync:get-setup-sql'),
   getApiUrl: () => ipcRenderer.invoke('app:get-api-url'),
   getAppVersion: () => ipcRenderer.invoke('app:get-version'),
 

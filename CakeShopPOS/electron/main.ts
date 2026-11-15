@@ -3,6 +3,14 @@ delete process.env.ELECTRON_RUN_AS_NODE
 
 import { app, BrowserWindow, ipcMain, Menu } from 'electron'
 import path from 'path'
+
+// Set application identity and configure switches before app is ready
+if (typeof app !== 'undefined') {
+  app.name = 'NexztPOS'
+  // Prevent Windows GPU shader disk cache locks and Chromium cache move permission errors (0x5)
+  app.commandLine.appendSwitch('disable-gpu-shader-disk-cache')
+  app.commandLine.appendSwitch('disable-http-cache')
+}
 import detectPort from 'detect-port'
 import { getDatabase } from './db/database'
 import { productRepo } from './db/repositories/productRepo'
@@ -488,8 +496,14 @@ function setupIpcHandlers() {
 
   ipcMain.handle('sync:pending-count', async () => await syncRepo.getPendingCount())
   ipcMain.handle('sync:trigger', async () => {
+    await syncService.pullCatalogNow().catch(() => {})
     return await syncService.processSyncQueue()
   })
+  ipcMain.handle('sync:get-config', async () => await syncService.getCloudConfig())
+  ipcMain.handle('sync:save-config', async (_, params: { url: string; anonKey: string; resyncAll?: boolean }) =>
+    await syncService.saveCloudConfig(params)
+  )
+  ipcMain.handle('sync:get-setup-sql', async () => await syncService.getSetupSql())
   ipcMain.handle('app:get-api-url', () => `http://127.0.0.1:${activeApiPort}`)
   ipcMain.handle('app:get-version', () => app.getVersion())
 

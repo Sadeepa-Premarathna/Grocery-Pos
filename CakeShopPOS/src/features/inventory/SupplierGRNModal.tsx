@@ -16,7 +16,8 @@ import {
   CheckCircle2,
   Package,
   PlusCircle,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Percent
 } from 'lucide-react'
 import dayjs from 'dayjs'
 import { formatCurrency, formatStockQty } from '../../lib/formatters'
@@ -26,9 +27,10 @@ import { expensesApi } from '../../api/expensesApi'
 import { suppliersApi, SupplierDto } from '../../api/suppliersApi'
 import { categoriesApi } from '../../api/categoriesApi'
 import { useAppStore } from '../../store/appStore'
-import { Product, Category } from '../../types/product'
+import { Product, Category, normalizeProduct, normalizeCategory } from '../../types/product'
 import { useBarcodeScanner, playScanBeep } from '../../hooks/useBarcodeScanner'
 import { AddSupplierModal } from './AddSupplierModal'
+import { ItemDiscountModal } from './ItemDiscountModal'
 
 export interface GRNItem {
   id: string // temporary unique row id
@@ -44,6 +46,14 @@ export interface GRNItem {
   originalCostPrice: number
   originalSellingPrice: number
   isWeight: boolean
+  discountType: 'NONE' | 'PERCENT' | 'FLAT' | 'QTY_PERCENT' | 'QTY_FLAT'
+  discountValue: number
+  discountMinQty: number
+  discountLabel: string
+  originalDiscountType?: string
+  originalDiscountValue?: number
+  originalDiscountMinQty?: number
+  originalDiscountLabel?: string
 }
 
 interface SupplierGRNModalProps {
@@ -80,11 +90,18 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
 
   useEffect(() => {
     if (open) {
+      const shopId = effectiveShop?.id || ''
       if (!products || products.length === 0) {
-        productsApi.getAll(effectiveShop?.id).then((res) => setInternalProducts(res || [])).catch(() => {})
+        productsApi
+          .getAll(true, shopId)
+          .then((res) => setInternalProducts((res || []).map((p) => normalizeProduct(p, shopId))))
+          .catch(() => {})
       }
       if (!categories || categories.length === 0) {
-        categoriesApi.getAll(effectiveShop?.id).then((res) => setInternalCategories(res || [])).catch(() => {})
+        categoriesApi
+          .getAll(shopId)
+          .then((res) => setInternalCategories((res || []).map((c) => normalizeCategory(c, shopId))))
+          .catch(() => {})
       }
       if (!suppliers || suppliers.length === 0) {
         suppliersApi.getAll().then((res) => setInternalSuppliers(res || [])).catch(() => {})
@@ -108,6 +125,7 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
   const [billItems, setBillItems] = useState<GRNItem[]>([])
   const [searchSelectVal, setSearchSelectVal] = useState<string | undefined>(undefined)
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false)
+  const [selectedDiscountItem, setSelectedDiscountItem] = useState<GRNItem | null>(null)
 
   // ── Modals / Sub-flows ─────────────────────────────────────────────────────
   const [isAddSupplierOpen, setIsAddSupplierOpen] = useState<boolean>(false)
@@ -164,6 +182,10 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
       const costP = Number(product.cost_price || (product as any).costPrice || 0)
       const sellP = Number(product.price || 0)
       const isWeight = product.unit?.toLowerCase() === 'kg' || product.unit?.toLowerCase() === 'g'
+      const discType = ((product.discount_type || (product as any).discountType || 'NONE') as any)
+      const discVal = Number(product.discount_value ?? (product as any).discountValue ?? 0)
+      const discMin = Number(product.discount_min_qty ?? (product as any).discountMinQty ?? 1)
+      const discLbl = String(product.discount_label || (product as any).discountLabel || '')
 
       const newItem: GRNItem = {
         id: 'grn-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
@@ -178,7 +200,15 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
         sellingPrice: sellP,
         originalCostPrice: costP,
         originalSellingPrice: sellP,
-        isWeight
+        isWeight,
+        discountType: discType,
+        discountValue: discVal,
+        discountMinQty: discMin,
+        discountLabel: discLbl,
+        originalDiscountType: discType,
+        originalDiscountValue: discVal,
+        originalDiscountMinQty: discMin,
+        originalDiscountLabel: discLbl
       }
       return [newItem, ...prev]
     })
@@ -352,11 +382,16 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
           shopId
         )
 
-        // B. If cost price or selling price changed, update product catalog
+        // B. If cost price, selling price, or discount changed, update product catalog
         const costChanged = item.costPrice !== item.originalCostPrice
         const priceChanged = item.sellingPrice !== item.originalSellingPrice && item.sellingPrice > 0
+        const discountChanged =
+          item.discountType !== item.originalDiscountType ||
+          item.discountValue !== item.originalDiscountValue ||
+          item.discountMinQty !== item.originalDiscountMinQty ||
+          item.discountLabel !== item.originalDiscountLabel
 
-        if (costChanged || priceChanged) {
+        if (costChanged || priceChanged || discountChanged) {
           try {
             await productsApi.update(item.productId, {
               shopId,
@@ -367,10 +402,14 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
               costPrice: costChanged ? item.costPrice : item.originalCostPrice,
               unit: item.unit,
               trackInventory: true,
-              isActive: true
+              isActive: true,
+              discountType: item.discountType,
+              discountValue: item.discountValue,
+              discountMinQty: item.discountMinQty,
+              discountLabel: item.discountLabel
             })
           } catch (updateErr) {
-            console.warn(`Price update note skipped for ${item.productName}:`, updateErr)
+            console.warn(`Catalog update note skipped for ${item.productName}:`, updateErr)
           }
         }
       }
@@ -856,6 +895,7 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
                       <th style={{ padding: '12px 14px', width: 160, color: '#15803d', fontWeight: 800, textAlign: 'center' }}>Received Qty</th>
                       <th style={{ padding: '12px 14px', width: 130, color: '#0f172a', fontWeight: 700, textAlign: 'right' }}>Cost Price (Rs.)</th>
                       <th style={{ padding: '12px 14px', width: 130, color: '#0f172a', fontWeight: 700, textAlign: 'right' }}>Selling Price (Rs.)</th>
+                      <th style={{ padding: '12px 14px', width: 140, color: '#334155', fontWeight: 700, textAlign: 'center' }}>Discount / Promo</th>
                       <th style={{ padding: '12px 14px', width: 90, color: '#64748b', fontWeight: 700, textAlign: 'center' }}>Margin</th>
                       <th style={{ padding: '12px 14px', width: 140, color: '#15803d', fontWeight: 800, textAlign: 'right' }}>Line Total (Rs.)</th>
                       <th style={{ padding: '12px 14px', width: 50, textAlign: 'center' }}></th>
@@ -971,6 +1011,43 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
                             />
                           </td>
 
+                          {/* Discount / Promo */}
+                          <td style={{ padding: '12px 14px', textAlign: 'center' }}>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedDiscountItem(item)}
+                              style={{
+                                background: item.discountType && item.discountType !== 'NONE' ? '#f0fdf4' : '#ffffff',
+                                border: `1.5px solid ${item.discountType && item.discountType !== 'NONE' ? '#86efac' : '#cbd5e1'}`,
+                                color: item.discountType && item.discountType !== 'NONE' ? '#15803d' : '#64748b',
+                                borderRadius: 8,
+                                padding: '6px 12px',
+                                fontSize: 12,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 5,
+                                boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+                                transition: 'all 0.15s ease'
+                              }}
+                              title="Click to open discount configuration tab"
+                            >
+                              <Percent size={12} color={item.discountType && item.discountType !== 'NONE' ? '#16a34a' : '#64748b'} />
+                              <span>
+                                {item.discountType === 'PERCENT'
+                                  ? `${item.discountValue}% OFF`
+                                  : item.discountType === 'FLAT'
+                                  ? `-Rs. ${item.discountValue}/item`
+                                  : item.discountType === 'QTY_PERCENT'
+                                  ? `Qty ${item.discountMinQty}+ → ${item.discountValue}%`
+                                  : item.discountType === 'QTY_FLAT'
+                                  ? `Qty ${item.discountMinQty}+ → -Rs. ${item.discountValue}`
+                                  : '+ Add Discount'}
+                              </span>
+                            </button>
+                          </td>
+
                           {/* Margin */}
                           <td style={{ padding: '12px 14px', textAlign: 'center' }}>
                             <span
@@ -1033,7 +1110,9 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
         onClose={() => setIsAddSupplierOpen(false)}
         zIndex={1150}
         onSuccess={(newSupplier) => {
+          setInternalSuppliers((prev) => [newSupplier, ...prev])
           setSelectedSupplierId(newSupplier.id)
+          onSupplierAdded?.()
         }}
       />
 
@@ -1189,6 +1268,46 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
           </div>
         </div>
       </Modal>
+
+      {/* Dedicated Tabbed Item Discount Modal */}
+      {selectedDiscountItem && (
+        <ItemDiscountModal
+          open={!!selectedDiscountItem}
+          onClose={() => setSelectedDiscountItem(null)}
+          productName={selectedDiscountItem.productName}
+          sellingPrice={selectedDiscountItem.sellingPrice}
+          costPrice={selectedDiscountItem.costPrice}
+          unit={selectedDiscountItem.unit}
+          barcode={selectedDiscountItem.barcode}
+          initialConfig={{
+            discountType: selectedDiscountItem.discountType,
+            discountValue: selectedDiscountItem.discountValue,
+            discountMinQty: selectedDiscountItem.discountMinQty,
+            discountLabel: selectedDiscountItem.discountLabel
+          }}
+          onApply={(cfg) => {
+            setBillItems((prev) =>
+              prev.map((r) =>
+                r.id === selectedDiscountItem.id
+                  ? {
+                      ...r,
+                      discountType: cfg.discountType,
+                      discountValue: cfg.discountValue,
+                      discountMinQty: cfg.discountMinQty,
+                      discountLabel: cfg.discountLabel
+                    }
+                  : r
+              )
+            )
+            if (cfg.discountType !== 'NONE') {
+              message.success(`Discount configured for ${selectedDiscountItem.productName}`)
+            } else {
+              message.info(`Discount removed for ${selectedDiscountItem.productName}`)
+            }
+            setSelectedDiscountItem(null)
+          }}
+        />
+      )}
     </>
   )
 }

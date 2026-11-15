@@ -18,7 +18,6 @@ import {
   Layers,
   ChevronLeft,
   ChevronRight,
-  Scan,
   FileSpreadsheet
 } from 'lucide-react'
 import { Modal, Form, Select, InputNumber, Input, Segmented, Switch, message } from 'antd'
@@ -550,7 +549,11 @@ export const InventoryPage: React.FC = () => {
             barcode: selectedProd.barcode,
             unit: selectedProd.unit,
             trackInventory: Boolean(selectedProd.track_inventory),
-            isActive: true
+            isActive: true,
+            discountType: selectedProd.discount_type || (selectedProd as any).discountType,
+            discountValue: selectedProd.discount_value,
+            discountMinQty: selectedProd.discount_min_qty,
+            discountLabel: selectedProd.discount_label
           })
           message.success(`Stock recorded & prices updated for "${selectedProd.name}"!`)
         } else {

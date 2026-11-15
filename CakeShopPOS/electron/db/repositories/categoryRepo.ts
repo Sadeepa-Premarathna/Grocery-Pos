@@ -45,7 +45,7 @@ export const categoryRepo = {
         category.name,
         category.code_prefix || category.codePrefix || 'CAT',
         category.color || '#6366f1',
-        category.icon || 'cake',
+        category.icon || 'package',
         category.sort_order ?? category.sortOrder ?? 0,
         category.is_active !== undefined ? (category.is_active ? 1 : 0) : 1
       ]

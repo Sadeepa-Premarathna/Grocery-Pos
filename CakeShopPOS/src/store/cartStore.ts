@@ -8,6 +8,57 @@ export interface CartItem extends OrderItem {
   unit: string
   current_stock?: number
   track_inventory?: boolean
+  discount_type?: string
+  discount_value?: number
+  discount_min_qty?: number
+  discount_label?: string
+  promo_label?: string
+}
+
+export function computeItemDiscount(
+  discountType: string | undefined,
+  discountValue: number | undefined,
+  discountMinQty: number | undefined,
+  discountLabel: string | undefined,
+  quantity: number,
+  unitPrice: number
+): { discount: number; promoLabel?: string } {
+  if (!discountType || discountType === 'NONE' || !discountValue || discountValue <= 0) {
+    return { discount: 0 }
+  }
+
+  const minQty = Math.max(1, discountMinQty || 1)
+  const isQtyTier = discountType === 'QTY_PERCENT' || discountType === 'QTY_FLAT'
+
+  if (isQtyTier && quantity < minQty) {
+    const diff = Math.round((minQty - quantity) * 1000) / 1000
+    return {
+      discount: 0,
+      promoLabel: `Add ${diff} ${discountType === 'QTY_PERCENT' ? 'more for' : 'more to get'} promo discount`
+    }
+  }
+
+  let totalDiscount = 0
+  let label = discountLabel ? discountLabel.trim() : ''
+
+  if (discountType === 'PERCENT' || discountType === 'QTY_PERCENT') {
+    const pct = Math.min(100, Math.max(0, discountValue))
+    totalDiscount = Math.round(quantity * unitPrice * (pct / 100) * 100) / 100
+    if (!label) {
+      label = isQtyTier ? `${pct}% OFF (Min ${minQty})` : `${pct}% OFF`
+    }
+  } else if (discountType === 'FLAT' || discountType === 'QTY_FLAT') {
+    const perItem = Math.min(unitPrice, discountValue)
+    totalDiscount = Math.round(quantity * perItem * 100) / 100
+    if (!label) {
+      label = isQtyTier ? `Rs. ${discountValue} OFF/item (Min ${minQty})` : `Rs. ${discountValue} OFF/item`
+    }
+  }
+
+  return {
+    discount: totalDiscount,
+    promoLabel: label
+  }
 }
 
 interface CartState {
@@ -77,11 +128,23 @@ export const useCartStore = create<CartState>((set, get) => ({
           }
         }
 
+        const disc = computeItemDiscount(
+          existing.discount_type,
+          existing.discount_value,
+          existing.discount_min_qty,
+          existing.discount_label,
+          newQty,
+          existing.unit_price
+        )
+
         const calculatedSubtotal = customSubtotal !== undefined
           ? Math.max(0, Math.round(customSubtotal * 100) / 100)
-          : Math.round((newQty * existing.unit_price - existing.discount) * 100) / 100
+          : Math.max(0, Math.round((newQty * existing.unit_price - disc.discount) * 100) / 100)
+
         existing.quantity = newQty
-        existing.subtotal = Math.max(0, calculatedSubtotal)
+        existing.discount = disc.discount
+        existing.promo_label = disc.promoLabel
+        existing.subtotal = calculatedSubtotal
         existing.current_stock = product.current_stock
         existing.track_inventory = Boolean(product.track_inventory)
         if (!existing.image_path && (product.image_path || (product as any).imagePath)) {
@@ -89,9 +152,17 @@ export const useCartStore = create<CartState>((set, get) => ({
         }
         return { items: updated }
       } else {
+        const discType = product.discount_type || (product as any).discountType || 'NONE'
+        const discVal = Number(product.discount_value ?? (product as any).discountValue ?? 0)
+        const discMin = Number(product.discount_min_qty ?? (product as any).discountMinQty ?? 1)
+        const discLbl = String(product.discount_label || (product as any).discountLabel || '')
+
+        const disc = computeItemDiscount(discType, discVal, discMin, discLbl, qty, product.price)
+
         const calculatedSubtotal = customSubtotal !== undefined
           ? Math.max(0, Math.round(customSubtotal * 100) / 100)
-          : Math.round((qty * product.price) * 100) / 100
+          : Math.max(0, Math.round((qty * product.price - disc.discount) * 100) / 100)
+
         const newItem: CartItem = {
           shop_id: product.shop_id || 'default',
           product_id: product.id,
@@ -99,13 +170,18 @@ export const useCartStore = create<CartState>((set, get) => ({
           unit_price: product.price,
           cost_price: product.cost_price,
           quantity: qty,
-          discount: 0,
+          discount: disc.discount,
+          promo_label: disc.promoLabel,
           subtotal: calculatedSubtotal,
           barcode: product.barcode,
           image_path: product.image_path || (product as any).imagePath,
           unit: product.unit || 'pcs',
           current_stock: product.current_stock,
-          track_inventory: Boolean(product.track_inventory)
+          track_inventory: Boolean(product.track_inventory),
+          discount_type: discType,
+          discount_value: discVal,
+          discount_min_qty: discMin,
+          discount_label: discLbl
         }
         return { items: [...state.items, newItem] }
       }
@@ -130,10 +206,20 @@ export const useCartStore = create<CartState>((set, get) => ({
           if (item.track_inventory && item.current_stock !== undefined && qty > item.current_stock) {
             qty = item.current_stock
           }
+          const disc = computeItemDiscount(
+            item.discount_type,
+            item.discount_value,
+            item.discount_min_qty,
+            item.discount_label,
+            qty,
+            item.unit_price
+          )
           return {
             ...item,
             quantity: qty,
-            subtotal: Math.max(0, Math.round((qty * item.unit_price - item.discount) * 100) / 100)
+            discount: disc.discount,
+            promo_label: disc.promoLabel,
+            subtotal: Math.max(0, Math.round((qty * item.unit_price - disc.discount) * 100) / 100)
           }
         }
         return item
@@ -153,10 +239,20 @@ export const useCartStore = create<CartState>((set, get) => ({
           if (item.track_inventory && item.current_stock !== undefined && qty > item.current_stock) {
             qty = item.current_stock
           }
+          const disc = computeItemDiscount(
+            item.discount_type,
+            item.discount_value,
+            item.discount_min_qty,
+            item.discount_label,
+            qty,
+            item.unit_price
+          )
           return {
             ...item,
             quantity: qty,
-            subtotal: Math.max(0, Math.round((qty * item.unit_price - item.discount) * 100) / 100)
+            discount: disc.discount,
+            promo_label: disc.promoLabel,
+            subtotal: Math.max(0, Math.round((qty * item.unit_price - disc.discount) * 100) / 100)
           }
         }
         return item
@@ -197,23 +293,23 @@ export const useCartStore = create<CartState>((set, get) => ({
 
   getSubtotal: () => {
     return Math.round(
-      get().items.reduce((sum, item) => sum + (item.subtotal ?? (item.quantity * item.unit_price)), 0) * 100
+      get().items.reduce((sum, item) => sum + (item.quantity * item.unit_price), 0) * 100
     ) / 100
   },
 
   getDiscountAmount: () => {
     const { discountType, discountValue, items } = get()
-    const itemDiscounts = items.reduce((sum, item) => sum + item.discount, 0)
-    const subtotal = get().getSubtotal()
+    const itemDiscounts = items.reduce((sum, item) => sum + (item.discount || 0), 0)
+    const grossSubtotal = get().getSubtotal()
 
     let orderDiscount = 0
     if (discountType === 'percent') {
-      orderDiscount = (subtotal * discountValue) / 100
+      orderDiscount = (grossSubtotal * discountValue) / 100
     } else {
       orderDiscount = discountValue
     }
 
-    return itemDiscounts + orderDiscount
+    return Math.round((itemDiscounts + orderDiscount) * 100) / 100
   },
 
   getTaxAmount: () => {
@@ -227,7 +323,7 @@ export const useCartStore = create<CartState>((set, get) => ({
     const subtotal = get().getSubtotal()
     const discount = get().getDiscountAmount()
     const tax = get().getTaxAmount()
-    return Math.max(0, subtotal - discount + tax)
+    return Math.max(0, Math.round((subtotal - discount + tax) * 100) / 100)
   },
 
   getChangeAmount: () => {

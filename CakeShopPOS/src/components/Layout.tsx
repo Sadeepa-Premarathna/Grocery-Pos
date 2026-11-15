@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import {
   ShoppingCart, Cake, Package, BarChart3,
-  Settings, LogOut, Clock, Store, Monitor, ReceiptText, Receipt, CalendarClock, Truck, UserCheck
+  Settings, LogOut, Clock, Store, Monitor, ReceiptText, Receipt, Truck, UserCheck
 } from 'lucide-react'
 import { useAppStore } from '../store/appStore'
 import { useStockAlertStore } from '../store/stockAlertStore'
