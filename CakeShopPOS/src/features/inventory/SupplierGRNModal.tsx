@@ -617,10 +617,10 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
             }}
           >
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 14, alignItems: 'end' }}>
               {/* Supplier Selector */}
               <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', height: 20, marginBottom: 6 }}>
                   <span style={{ fontSize: 12, fontWeight: 700, color: '#334155' }}>
                     Supplier <span style={{ color: '#ef4444' }}>*</span>
                   </span>
@@ -637,7 +637,8 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: 3,
-                      padding: 0
+                      padding: 0,
+                      whiteSpace: 'nowrap'
                     }}
                   >
                     <Plus size={13} />
@@ -647,8 +648,7 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
 
                 <Select
                   placeholder="Select supplier..."
-                  size="large"
-                  style={{ width: '100%', borderRadius: 8 }}
+                  style={{ width: '100%', height: 40, borderRadius: 8 }}
                   value={selectedSupplierId}
                   onChange={(val) => setSelectedSupplierId(val)}
                   showSearch
@@ -662,13 +662,12 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
 
               {/* Invoice / Bill No */}
               <div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', height: 20, lineHeight: '20px', marginBottom: 6 }}>
                   Invoice / Bill No
                 </div>
                 <Input
                   placeholder="e.g. INV-90428 or Slip #"
-                  size="large"
-                  style={{ borderRadius: 8, fontWeight: 600, fontFamily: 'monospace' }}
+                  style={{ height: 40, borderRadius: 8, fontWeight: 600, fontFamily: 'monospace' }}
                   value={invoiceNo}
                   onChange={(e) => setInvoiceNo(e.target.value)}
                 />
@@ -676,12 +675,11 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
 
               {/* Bill Date */}
               <div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', height: 20, lineHeight: '20px', marginBottom: 6 }}>
                   Invoice Date
                 </div>
                 <DatePicker
-                  size="large"
-                  style={{ width: '100%', borderRadius: 8 }}
+                  style={{ width: '100%', height: 40, borderRadius: 8 }}
                   value={invoiceDate}
                   onChange={(d) => setInvoiceDate(d || dayjs())}
                   format="YYYY-MM-DD"
@@ -690,12 +688,11 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
 
               {/* Payment Method */}
               <div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', height: 20, lineHeight: '20px', marginBottom: 6 }}>
                   Payment Method
                 </div>
                 <Select
-                  size="large"
-                  style={{ width: '100%', borderRadius: 8 }}
+                  style={{ width: '100%', height: 40, borderRadius: 8 }}
                   value={paymentMethod}
                   onChange={(val) => {
                     setPaymentMethod(val)
@@ -885,20 +882,20 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
               </div>
             ) : (
               <div style={{ overflowX: 'auto', width: '100%' }}>
-                <table style={{ width: '100%', minWidth: 980, borderCollapse: 'collapse', textAlign: 'left', fontSize: 13 }}>
+                <table style={{ width: '100%', minWidth: 1060, borderCollapse: 'collapse', textAlign: 'left', fontSize: 13 }}>
                   <thead>
                     <tr style={{ background: '#f8fafc', borderBottom: '1.5px solid #e2e8f0' }}>
-                      <th style={{ padding: '12px 14px', width: 44, color: '#64748b', fontWeight: 700, textAlign: 'center' }}>#</th>
-                      <th style={{ padding: '12px 14px', color: '#334155', fontWeight: 700 }}>Product Name &amp; Code</th>
-                      <th style={{ padding: '12px 14px', width: 80, color: '#334155', fontWeight: 700 }}>Unit</th>
-                      <th style={{ padding: '12px 14px', width: 110, color: '#64748b', fontWeight: 700, textAlign: 'right' }}>On Hand</th>
-                      <th style={{ padding: '12px 14px', width: 160, color: '#15803d', fontWeight: 800, textAlign: 'center' }}>Received Qty</th>
-                      <th style={{ padding: '12px 14px', width: 130, color: '#0f172a', fontWeight: 700, textAlign: 'right' }}>Cost Price (Rs.)</th>
-                      <th style={{ padding: '12px 14px', width: 130, color: '#0f172a', fontWeight: 700, textAlign: 'right' }}>Selling Price (Rs.)</th>
-                      <th style={{ padding: '12px 14px', width: 140, color: '#334155', fontWeight: 700, textAlign: 'center' }}>Discount / Promo</th>
-                      <th style={{ padding: '12px 14px', width: 90, color: '#64748b', fontWeight: 700, textAlign: 'center' }}>Margin</th>
-                      <th style={{ padding: '12px 14px', width: 140, color: '#15803d', fontWeight: 800, textAlign: 'right' }}>Line Total (Rs.)</th>
-                      <th style={{ padding: '12px 14px', width: 50, textAlign: 'center' }}></th>
+                      <th style={{ padding: '11px 10px', width: 38, color: '#64748b', fontWeight: 700, textAlign: 'center', whiteSpace: 'nowrap' }}>#</th>
+                      <th style={{ padding: '11px 12px', minWidth: 210, color: '#334155', fontWeight: 700, whiteSpace: 'nowrap' }}>Product Name &amp; Code</th>
+                      <th style={{ padding: '11px 10px', width: 68, color: '#334155', fontWeight: 700, textAlign: 'center', whiteSpace: 'nowrap' }}>Unit</th>
+                      <th style={{ padding: '11px 10px', width: 88, color: '#64748b', fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap' }}>On Hand</th>
+                      <th style={{ padding: '11px 10px', width: 132, color: '#15803d', fontWeight: 800, textAlign: 'center', whiteSpace: 'nowrap' }}>Received Qty</th>
+                      <th style={{ padding: '11px 10px', width: 124, color: '#0f172a', fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap' }}>Cost Price (Rs.)</th>
+                      <th style={{ padding: '11px 10px', width: 128, color: '#0f172a', fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap' }}>Selling Price (Rs.)</th>
+                      <th style={{ padding: '11px 10px', width: 152, color: '#334155', fontWeight: 700, textAlign: 'center', whiteSpace: 'nowrap' }}>Discount / Promo</th>
+                      <th style={{ padding: '11px 10px', width: 78, color: '#64748b', fontWeight: 700, textAlign: 'center', whiteSpace: 'nowrap' }}>Margin</th>
+                      <th style={{ padding: '11px 12px', width: 124, color: '#15803d', fontWeight: 800, textAlign: 'right', whiteSpace: 'nowrap' }}>Line Total (Rs.)</th>
+                      <th style={{ padding: '11px 8px', width: 42, textAlign: 'center' }}></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -919,16 +916,16 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
                           onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                         >
                           {/* Row # */}
-                          <td style={{ padding: '12px 14px', textAlign: 'center', color: '#94a3b8', fontWeight: 600 }}>
+                          <td style={{ padding: '14px 10px 20px', verticalAlign: 'middle', textAlign: 'center', color: '#94a3b8', fontWeight: 600 }}>
                             {idx + 1}
                           </td>
 
                           {/* Product Details */}
-                          <td style={{ padding: '12px 14px' }}>
-                            <div style={{ fontWeight: 700, color: '#0f172a', fontSize: 13.5 }}>
+                          <td style={{ padding: '14px 12px 20px', verticalAlign: 'middle' }}>
+                            <div style={{ fontWeight: 700, color: '#0f172a', fontSize: 13.5, lineHeight: 1.3 }}>
                               {item.productName}
                             </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
                               {item.barcode && (
                                 <span
                                   style={{
@@ -939,14 +936,16 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
                                     border: '1px solid #cbd5e1',
                                     padding: '1px 6px',
                                     borderRadius: 4,
-                                    color: '#475569'
+                                    color: '#475569',
+                                    whiteSpace: 'nowrap',
+                                    flexShrink: 0
                                   }}
                                 >
                                   {item.barcode}
                                 </span>
                               )}
                               {item.categoryName && (
-                                <span style={{ fontSize: 11, color: '#64748b' }}>
+                                <span style={{ fontSize: 11, color: '#64748b', whiteSpace: 'nowrap' }}>
                                   {item.categoryName}
                                 </span>
                               )}
@@ -954,86 +953,103 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
                           </td>
 
                           {/* Unit */}
-                          <td style={{ padding: '12px 14px' }}>
-                            <Tag color="default" style={{ fontWeight: 600, fontSize: 11 }}>
+                          <td style={{ padding: '14px 10px 20px', verticalAlign: 'middle', textAlign: 'center' }}>
+                            <Tag color="default" style={{ fontWeight: 600, fontSize: 11, margin: 0 }}>
                               {item.unit}
                             </Tag>
                           </td>
 
                           {/* On-hand Stock */}
-                          <td style={{ padding: '12px 14px', textAlign: 'right' }}>
+                          <td style={{ padding: '14px 10px 20px', verticalAlign: 'middle', textAlign: 'right', whiteSpace: 'nowrap' }}>
                             <span style={{ fontSize: 12.5, color: '#64748b', fontWeight: 600 }}>
                               {formatStockQty(item.currentStock, item.unit)}
                             </span>
                           </td>
 
                           {/* Received Qty */}
-                          <td style={{ padding: '12px 14px', textAlign: 'center' }}>
-                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+                          <td style={{ padding: '14px 10px 20px', verticalAlign: 'middle', textAlign: 'center' }}>
+                            <div style={{ position: 'relative', display: 'inline-flex', justifyContent: 'center' }}>
                               <InputNumber
                                 min={0.001}
                                 step={item.isWeight ? 0.5 : 1}
                                 value={item.receivedQty}
                                 onChange={(val) => handleUpdateItem(item.id, 'receivedQty', Number(val) || 0)}
                                 style={{
-                                  width: 110,
+                                  width: 104,
+                                  height: 36,
                                   borderRadius: 8,
                                   fontWeight: 800,
                                   color: '#15803d',
                                   textAlign: 'center'
                                 }}
                               />
-                              <div style={{ fontSize: 10.5, color: '#16a34a', fontWeight: 600 }}>
+                              <div
+                                style={{
+                                  position: 'absolute',
+                                  top: '100%',
+                                  left: 0,
+                                  right: 0,
+                                  marginTop: 2,
+                                  fontSize: 10,
+                                  color: '#16a34a',
+                                  fontWeight: 700,
+                                  whiteSpace: 'nowrap',
+                                  textAlign: 'center'
+                                }}
+                              >
                                 → New: {formatStockQty(expectedStock, item.unit)}
                               </div>
                             </div>
                           </td>
 
                           {/* Cost Price */}
-                          <td style={{ padding: '12px 14px', textAlign: 'right' }}>
+                          <td style={{ padding: '14px 10px 20px', verticalAlign: 'middle', textAlign: 'right' }}>
                             <InputNumber
                               min={0}
                               step={10}
                               value={item.costPrice}
                               onChange={(val) => handleUpdateItem(item.id, 'costPrice', Number(val) || 0)}
-                              style={{ width: 110, borderRadius: 8, fontWeight: 700 }}
+                              style={{ width: 104, height: 36, borderRadius: 8, fontWeight: 700 }}
                             />
                           </td>
 
                           {/* Selling Price */}
-                          <td style={{ padding: '12px 14px', textAlign: 'right' }}>
+                          <td style={{ padding: '14px 10px 20px', verticalAlign: 'middle', textAlign: 'right' }}>
                             <InputNumber
                               min={0.01}
                               step={10}
                               value={item.sellingPrice}
                               onChange={(val) => handleUpdateItem(item.id, 'sellingPrice', Number(val) || 0)}
-                              style={{ width: 110, borderRadius: 8, fontWeight: 700 }}
+                              style={{ width: 104, height: 36, borderRadius: 8, fontWeight: 700 }}
                             />
                           </td>
 
                           {/* Discount / Promo */}
-                          <td style={{ padding: '12px 14px', textAlign: 'center' }}>
+                          <td style={{ padding: '14px 10px 20px', verticalAlign: 'middle', textAlign: 'center' }}>
                             <button
                               type="button"
                               onClick={() => setSelectedDiscountItem(item)}
                               style={{
+                                height: 36,
                                 background: item.discountType && item.discountType !== 'NONE' ? '#f0fdf4' : '#ffffff',
                                 border: `1.5px solid ${item.discountType && item.discountType !== 'NONE' ? '#86efac' : '#cbd5e1'}`,
                                 color: item.discountType && item.discountType !== 'NONE' ? '#15803d' : '#64748b',
                                 borderRadius: 8,
-                                padding: '6px 12px',
+                                padding: '0 12px',
                                 fontSize: 12,
                                 fontWeight: 700,
                                 cursor: 'pointer',
                                 display: 'inline-flex',
                                 alignItems: 'center',
+                                justifyContent: 'center',
                                 gap: 5,
+                                whiteSpace: 'nowrap',
                                 boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
                                 transition: 'all 0.15s ease'
                               }}
                               title="Click to open discount configuration tab"
                             >
-                              <Percent size={12} color={item.discountType && item.discountType !== 'NONE' ? '#16a34a' : '#64748b'} />
+                              <Percent size={12} style={{ flexShrink: 0 }} color={item.discountType && item.discountType !== 'NONE' ? '#16a34a' : '#64748b'} />
                               <span>
                                 {item.discountType === 'PERCENT'
                                   ? `${item.discountValue}% OFF`
@@ -1049,13 +1065,15 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
                           </td>
 
                           {/* Margin */}
-                          <td style={{ padding: '12px 14px', textAlign: 'center' }}>
+                          <td style={{ padding: '14px 10px 20px', verticalAlign: 'middle', textAlign: 'center' }}>
                             <span
                               style={{
+                                display: 'inline-block',
                                 fontSize: 11.5,
                                 fontWeight: 700,
-                                padding: '2px 7px',
+                                padding: '3px 8px',
                                 borderRadius: 6,
+                                whiteSpace: 'nowrap',
                                 background: itemMargin >= 0 ? '#f0fdf4' : '#fef2f2',
                                 color: itemMargin >= 0 ? '#15803d' : '#dc2626',
                                 border: `1px solid ${itemMargin >= 0 ? '#bbf7d0' : '#fecaca'}`
@@ -1066,12 +1084,12 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
                           </td>
 
                           {/* Line Total */}
-                          <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 800, color: '#15803d', fontSize: 13.5 }}>
+                          <td style={{ padding: '14px 12px 20px', verticalAlign: 'middle', textAlign: 'right', fontWeight: 800, color: '#15803d', fontSize: 13.5, whiteSpace: 'nowrap' }}>
                             {formatCurrency(lineTotal)}
                           </td>
 
                           {/* Remove button */}
-                          <td style={{ padding: '12px 14px', textAlign: 'center' }}>
+                          <td style={{ padding: '14px 8px 20px', verticalAlign: 'middle', textAlign: 'center' }}>
                             <button
                               type="button"
                               onClick={() => handleRemoveItem(item.id)}

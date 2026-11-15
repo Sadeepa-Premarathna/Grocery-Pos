@@ -52,7 +52,7 @@ export const getDatabase = async (): Promise<POSDatabase> => {
   const dbPath = path.join(projectDbDir, 'cakeshop_local.db')
   console.log(`[Database] Initializing SQLite database (packaged=${isPackaged}) at: ${dbPath}`)
 
-  const MASTER_DB_VERSION = 17 // v17: Switch to new Supabase account (zvhknxxuyjsyfybpxqrk) & resync all local records
+  const MASTER_DB_VERSION = 18 // v18: Ensure stock_movements.shop_id column exists
 
   // Helper: read product count from a DB buffer
   const getProductCount = (buf: Buffer): number => {
@@ -803,6 +803,12 @@ export const getDatabase = async (): Promise<POSDatabase> => {
     } catch (e) {
       console.warn('[Migration-17] New Supabase account migration error:', e)
     }
+
+    // Migration 18: Ensure stock_movements has shop_id column
+    try {
+      db.run(`ALTER TABLE stock_movements ADD COLUMN shop_id TEXT DEFAULT 'b0000000-0000-0000-0000-000000000001';`)
+      console.log('[Migration-18] Added shop_id column to stock_movements.')
+    } catch (_) { /* column already exists */ }
 
     console.log(`[Migration] All migrations applied. DB version set to ${MASTER_DB_VERSION}.`)
   }

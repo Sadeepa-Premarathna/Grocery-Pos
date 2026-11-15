@@ -215,6 +215,10 @@ export const ProductsPage: React.FC = () => {
   }
 
   const handleGenerateBarcode = () => {
+    if (hasScannedBarcodeRef.current || (editingProduct && editingProduct.barcode)) {
+      message.warning('Scanned or existing product barcode is locked and will not be changed.')
+      return
+    }
     const curCatId = form.getFieldValue('category_id') || categories[0]?.id
     const selectedCat = categories.find((c) => c.id === curCatId)
     const code = generateCategoryItemCode(selectedCat, products)
@@ -1408,12 +1412,13 @@ export const ProductsPage: React.FC = () => {
                 data-barcode-input="true"
                 placeholder="Scan barcode with scanner or type e.g. 47910..."
                 size="large"
+                readOnly={barcodeScannedHighlight || Boolean(editingProduct && editingProduct.barcode)}
                 style={{
                   borderRadius: 10,
                   fontFamily: 'monospace',
                   fontWeight: 700,
-                  background: barcodeScannedHighlight ? '#f0fdf4' : undefined,
-                  borderColor: barcodeScannedHighlight ? '#4ade80' : undefined
+                  background: (barcodeScannedHighlight || Boolean(editingProduct && editingProduct.barcode)) ? '#f0fdf4' : undefined,
+                  borderColor: (barcodeScannedHighlight || Boolean(editingProduct && editingProduct.barcode)) ? '#4ade80' : undefined
                 }}
                 onChange={() => {
                   hasScannedBarcodeRef.current = true
@@ -1429,7 +1434,7 @@ export const ProductsPage: React.FC = () => {
                     nameInputRef.current?.focus?.()
                   }
                 }}
-                allowClear
+                allowClear={!barcodeScannedHighlight && !(editingProduct && editingProduct.barcode)}
               />
             </Form.Item>
 

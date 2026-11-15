@@ -76,6 +76,7 @@ export const OrdersPage: React.FC = () => {
 
       // Fetch from local SQLite DB first if running in Electron, or fallback to API
       let fetchedOrders: OrderDto[] = []
+      let loadedFromLocal = false
       if (window.electronAPI) {
         try {
           const res = await window.electronAPI.dbQuery('db:get-orders', {
@@ -83,15 +84,16 @@ export const OrdersPage: React.FC = () => {
             dateStr: dateKey,
             limit: 500
           })
-          if (Array.isArray(res) && res.length > 0) {
+          if (Array.isArray(res)) {
             fetchedOrders = res
+            loadedFromLocal = true
           }
         } catch (e) {
           console.warn('Failed to load orders from local db, falling back to API:', e)
         }
       }
 
-      if (fetchedOrders.length === 0) {
+      if (!loadedFromLocal) {
         try {
           fetchedOrders = await ordersApi.getByDateRange(fromStr, toStr)
         } catch {

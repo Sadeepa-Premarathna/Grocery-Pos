@@ -31,13 +31,17 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart, 
       onClick={() => !isOutOfStock && onAddToCart(product)}
     >
       {/*   Modern Rich Product Image Viewport */}
-      <div className="product-card-img-wrap">
+      <div
+        className="product-card-img-wrap"
+        style={{ background: '#ffffff', padding: 6 }}
+      >
         {imgSrc && !hasImgError ? (
           <img
             className="product-card-img"
             src={imgSrc}
             alt={product.name}
             loading="lazy"
+            style={{ objectFit: 'contain', background: '#ffffff' }}
             onError={(e) => {
               const clean = activeImagePath?.replace(/^\/+/, '') || ''
               if (e.currentTarget.src.startsWith('app-images:///')) {

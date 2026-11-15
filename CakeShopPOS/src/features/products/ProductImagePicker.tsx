@@ -340,7 +340,9 @@ export const ProductImagePicker: React.FC<ProductImagePickerProps> = ({
               style={{
                 width: '100%',
                 height: '100%',
-                objectFit: 'cover',
+                objectFit: 'contain',
+                padding: 4,
+                background: '#ffffff',
                 opacity: isProcessing ? 0.5 : 1
               }}
             />
@@ -473,7 +475,7 @@ export const ProductImagePicker: React.FC<ProductImagePickerProps> = ({
               }}
             >
               <Sparkles size={12} />
-              <span>Bakery Presets</span>
+              <span>Grocery Presets</span>
             </button>
 
             <button
@@ -634,6 +636,8 @@ export const ProductImagePicker: React.FC<ProductImagePickerProps> = ({
                           boxShadow: isSelected
                             ? '0 2px 8px rgba(22, 163, 74, 0.35)'
                             : 'none',
+                          background: '#ffffff',
+                          padding: 3,
                           position: 'relative',
                           transition: 'all 0.15s ease'
                         }}
@@ -641,7 +645,7 @@ export const ProductImagePicker: React.FC<ProductImagePickerProps> = ({
                         <img
                           src={preset.path}
                           alt={preset.name}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#ffffff' }}
                         />
                         {isSelected && (
                           <div

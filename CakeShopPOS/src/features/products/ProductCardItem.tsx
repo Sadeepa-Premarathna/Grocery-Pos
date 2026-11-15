@@ -70,7 +70,8 @@ export const ProductCardItem: React.FC<ProductCardItemProps> = ({
           width: '100%',
           height: 155,
           position: 'relative',
-          background: `linear-gradient(135deg, ${catColor}12 0%, #f8fafc 100%)`,
+          background: '#ffffff',
+          padding: 8,
           overflow: 'hidden',
           display: 'flex',
           alignItems: 'center',
@@ -86,7 +87,8 @@ export const ProductCardItem: React.FC<ProductCardItemProps> = ({
             style={{
               width: '100%',
               height: '100%',
-              objectFit: 'cover',
+              objectFit: 'contain',
+              background: '#ffffff',
               transform: isHovered ? 'scale(1.06)' : 'scale(1)',
               transition: 'transform 0.35s cubic-bezier(0.4, 0, 0.2, 1)'
             }}

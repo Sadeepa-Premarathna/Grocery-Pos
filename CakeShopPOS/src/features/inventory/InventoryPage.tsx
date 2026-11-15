@@ -68,6 +68,8 @@ export const InventoryPage: React.FC = () => {
   const [isAddSupplierModalOpen, setIsAddSupplierModalOpen] = useState(false)
 
   const [form] = Form.useForm()
+  const hasScannedNewBarcodeRef = React.useRef<boolean>(false)
+  const [isScannedBarcodeLocked, setIsScannedBarcodeLocked] = useState(false)
 
   const loadData = async () => {
     if (!currentShop) return
@@ -162,6 +164,8 @@ export const InventoryPage: React.FC = () => {
         cost_price: firstTracked?.cost_price || 0
       })
     }
+    hasScannedNewBarcodeRef.current = false
+    setIsScannedBarcodeLocked(false)
     setIsModalOpen(true)
   }
 
@@ -218,6 +222,8 @@ export const InventoryPage: React.FC = () => {
       playScanBeep('success')
       if (isModalOpen) {
         if (entryMode === 'NEW') {
+          hasScannedNewBarcodeRef.current = true
+          setIsScannedBarcodeLocked(true)
           form.setFieldsValue({ new_barcode: scannedCode })
           message.success(`✓ Scanned Barcode: ${scannedCode}`)
         } else if (matched) {
@@ -225,6 +231,8 @@ export const InventoryPage: React.FC = () => {
           handleProductSelectInMovementModal(matched.id)
           message.success(`✓ Selected "${matched.name}" (${scannedCode})`)
         } else {
+          hasScannedNewBarcodeRef.current = true
+          setIsScannedBarcodeLocked(true)
           setEntryMode('NEW')
           form.setFieldsValue({
             new_barcode: scannedCode,
@@ -243,6 +251,8 @@ export const InventoryPage: React.FC = () => {
         message.success(`✓ "${matched.name}" (${scannedCode}) selected — enter stock quantity!`)
       } else {
         form.resetFields()
+        hasScannedNewBarcodeRef.current = true
+        setIsScannedBarcodeLocked(true)
         setModalStep(0)
         setEntryMode('NEW')
         setNewProductEntryMode('weight')
@@ -367,12 +377,17 @@ export const InventoryPage: React.FC = () => {
   }
 
   const handleCategorySelectForNewItem = (categoryId: string) => {
+    if (hasScannedNewBarcodeRef.current) return
     const chosenCat = categories.find((c) => c.id === categoryId)
     const autoCode = generateCategoryItemCode(chosenCat, products)
     form.setFieldsValue({ new_barcode: autoCode })
   }
 
   const handleRegenerateNewItemCode = () => {
+    if (hasScannedNewBarcodeRef.current) {
+      message.warning('Scanned barcode is locked and will not be changed.')
+      return
+    }
     const curCatId = form.getFieldValue('new_category_id') || categories[0]?.id
     const chosenCat = categories.find((c) => c.id === curCatId)
     const autoCode = generateCategoryItemCode(chosenCat, products)
@@ -640,6 +655,14 @@ export const InventoryPage: React.FC = () => {
   const inStockCount = useMemo(() => tracked.filter((p) => (p.current_stock ?? 0) > 5).length, [tracked])
   const lowStockCount = useMemo(() => tracked.filter((p) => (p.current_stock ?? 0) <= 5 && (p.current_stock ?? 0) > 0).length, [tracked])
   const outOfStockCount = useMemo(() => tracked.filter((p) => (p.current_stock ?? 0) <= 0).length, [tracked])
+  const totalCostValue = useMemo(
+    () => tracked.reduce((sum, p) => sum + Math.max(0, p.current_stock ?? 0) * (p.cost_price || 0), 0),
+    [tracked]
+  )
+  const totalRetailValue = useMemo(
+    () => tracked.reduce((sum, p) => sum + Math.max(0, p.current_stock ?? 0) * (p.price || 0), 0),
+    [tracked]
+  )
 
   // Category counts for tracked inventory
   const categoryCounts = useMemo(() => {
@@ -897,7 +920,7 @@ export const InventoryPage: React.FC = () => {
           </div>
         </div>
 
-        {/* In Good Stock */}
+        {/* Stock Value */}
         <div
           style={{
             background: '#ffffff',
@@ -910,15 +933,15 @@ export const InventoryPage: React.FC = () => {
             boxShadow: '0 1px 3px rgba(0,0,0,0.03)'
           }}
         >
-          <div>
+          <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 11, fontWeight: 700, color: '#166534', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Healthy Stock
+              Stock Value
             </div>
-            <div style={{ fontSize: 24, fontWeight: 900, color: '#15803d', marginTop: 2 }}>
-              {inStockCount}
+            <div style={{ fontSize: 22, fontWeight: 900, color: '#15803d', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {formatCurrency(totalCostValue > 0 ? totalCostValue : totalRetailValue)}
             </div>
             <div style={{ fontSize: 11, color: '#16a34a', fontWeight: 600, marginTop: 1 }}>
-              Over 5 units available
+              {totalCostValue > 0 ? `Retail: ${formatCurrency(totalRetailValue)}` : 'Retail value of current stock'}
             </div>
           </div>
           <div
@@ -931,10 +954,11 @@ export const InventoryPage: React.FC = () => {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#16a34a'
+              color: '#16a34a',
+              flexShrink: 0
             }}
           >
-            <CheckCircle2 size={22} />
+            <Banknote size={22} />
           </div>
         </div>
 
@@ -1718,11 +1742,12 @@ export const InventoryPage: React.FC = () => {
                 setEntryMode(mode)
                 if (mode === 'NEW') {
                   const initCat = categories[0]
+                  const existingBarcode = form.getFieldValue('new_barcode')
                   const autoCode = generateCategoryItemCode(initCat, products)
                   form.setFieldsValue({
                     new_unit: 'pcs',
                     new_category_id: initCat?.id || undefined,
-                    new_barcode: autoCode,
+                    new_barcode: hasScannedNewBarcodeRef.current && existingBarcode ? existingBarcode : autoCode,
                     new_quantity: 10,
                     new_price: 0,
                     new_cost_price: 0,
@@ -2676,8 +2701,8 @@ export const InventoryPage: React.FC = () => {
                       label={
                         <span style={{ fontWeight: 700, fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                           <span>Item Code / Barcode</span>
-                          <span style={{ fontSize: 10, color: 'var(--primary)', background: 'var(--primary-bg)', padding: '1px 6px', borderRadius: 4 }}>
-                            Auto by Category
+                          <span style={{ fontSize: 10, color: isScannedBarcodeLocked ? '#15803d' : 'var(--primary)', background: isScannedBarcodeLocked ? '#dcfce7' : 'var(--primary-bg)', padding: '1px 6px', borderRadius: 4 }}>
+                            {isScannedBarcodeLocked ? 'Locked (Scanned)' : 'Auto by Category'}
                           </span>
                         </span>
                       }
@@ -2697,13 +2722,22 @@ export const InventoryPage: React.FC = () => {
                         data-barcode-input="true"
                         placeholder="Scan barcode or type e.g. CK-001..."
                         size="large"
-                        style={{ borderRadius: 8, fontFamily: 'monospace', fontWeight: 700 }}
+                        readOnly={isScannedBarcodeLocked}
+                        style={{
+                          borderRadius: 8,
+                          fontFamily: 'monospace',
+                          fontWeight: 700,
+                          background: isScannedBarcodeLocked ? '#f0fdf4' : undefined,
+                          borderColor: isScannedBarcodeLocked ? '#4ade80' : undefined
+                        }}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             e.preventDefault()
                             e.stopPropagation()
+                            hasScannedNewBarcodeRef.current = true
+                            setIsScannedBarcodeLocked(true)
                             playScanBeep('success')
-                            message.success('Barcode captured!')
+                            message.success('Barcode captured and locked!')
                           }
                         }}
                       />
@@ -2711,8 +2745,9 @@ export const InventoryPage: React.FC = () => {
 
                     <button
                       type="button"
+                      disabled={isScannedBarcodeLocked}
                       onClick={handleRegenerateNewItemCode}
-                      title="Generate Category Code"
+                      title={isScannedBarcodeLocked ? 'Scanned barcode is locked' : 'Generate Category Code'}
                       style={{
                         height: 40,
                         padding: '0 14px',

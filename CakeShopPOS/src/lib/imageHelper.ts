@@ -1,6 +1,6 @@
 /**
- * Bakery Product Image Presets & Auto-Matching Engine
- * Categorized specifically for Wasana Cake POS (8 core categories)
+ * Resolves a product image path for both Electron (desktop) and Web/Vite environments.
+ * Includes Grocery Shop studio white-background presets and smart keyword/category matching.
  */
 
 export interface ImagePreset {
@@ -12,237 +12,238 @@ export interface ImagePreset {
   categoryKey: string
 }
 
-export const BAKERY_IMAGE_PRESETS: ImagePreset[] = [
-  // ── 1. Cakes & Gateaux ──
+export const GROCERY_IMAGE_PRESETS: ImagePreset[] = [
   {
-    id: 'chocolate_cake',
-    name: 'Chocolate Fudge Cake',
-    path: '/images/products/chocolate_cake.jpg',
-    keywords: ['chocolate', 'choco', 'fudge', 'dark chocolate', 'gateau', 'torte', 'ganache', 'brownie'],
-    categories: ['Cakes & Gateaux', 'Cakes', 'Desserts'],
-    categoryKey: 'cakes'
+    id: 'rice_bag',
+    name: 'Rice & Basmati',
+    path: '/images/grocery/rice_bag.svg',
+    keywords: ['rice', 'samba', 'nadu', 'keeri', 'basmati', 'kakulu', 'red rice', 'white rice', 'suwandel', 'haal'],
+    categories: ['Rice, Grains & Pulses', 'Rice & Grains'],
+    categoryKey: 'grains'
   },
   {
-    id: 'black_forest',
-    name: 'Black Forest Cake',
-    path: '/images/products/black_forest.jpg',
-    keywords: ['black forest', 'forest', 'cherry', 'kirsch', 'schwarzwald'],
-    categories: ['Cakes & Gateaux', 'Cakes'],
-    categoryKey: 'cakes'
+    id: 'lentils_grains',
+    name: 'Lentils, Dhal & Pulses',
+    path: '/images/grocery/lentils_grains.svg',
+    keywords: ['dhal', 'dal', 'lentil', 'parippu', 'mysore', 'gram', 'chickpea', 'kadala', 'moong', 'mung', 'green gram', 'cowpea', 'kaupi', 'soy', 'soya meat', 'beans dry', 'oats', 'cereal', 'cornflakes'],
+    categories: ['Rice, Grains & Pulses', 'Grains & Pulses'],
+    categoryKey: 'grains'
   },
   {
-    id: 'red_velvet',
-    name: 'Red Velvet Gateau',
-    path: '/images/products/red_velvet.jpg',
-    keywords: ['red velvet', 'velvet', 'heart cake', 'cream cheese'],
-    categories: ['Cakes & Gateaux', 'Cakes'],
-    categoryKey: 'cakes'
+    id: 'flour_sugar',
+    name: 'Flour, Sugar & Salt',
+    path: '/images/grocery/flour_sugar.svg',
+    keywords: ['flour', 'atta', 'maida', 'kurakkan', 'wheat', 'piti', 'sugar', 'seeni', 'brown sugar', 'white sugar', 'jaggery', 'hakuru', 'salt', 'lunu', 'semolina', 'rava', 'baking powder', 'yeast', 'cornflour'],
+    categories: ['Rice, Grains & Pulses', 'Spices, Oil & Cooking'],
+    categoryKey: 'cooking'
   },
   {
-    id: 'ribbon_butter',
-    name: 'Butter & Ribbon Cake',
-    path: '/images/products/ribbon_butter.jpg',
-    keywords: ['ribbon', 'butter', 'vanilla', 'sponge', 'rainbow', 'birthday', 'celebration', 'bento', 'wedding'],
-    categories: ['Cakes & Gateaux', 'Cakes'],
-    categoryKey: 'cakes'
+    id: 'cooking_oil',
+    name: 'Cooking Oil & Ghee',
+    path: '/images/grocery/cooking_oil.svg',
+    keywords: ['oil', 'coconut oil', 'pol thel', 'vegetable oil', 'sunflower', 'palm oil', 'olive oil', 'sesame', 'gingelly', 'ghee', 'margarine', 'astra', 'flora'],
+    categories: ['Spices, Oil & Cooking'],
+    categoryKey: 'cooking'
   },
   {
-    id: 'strawberry_cheesecake',
-    name: 'Strawberry Cheesecake',
-    path: '/images/products/strawberry_cheesecake.jpg',
-    keywords: ['cheesecake', 'strawberry', 'berry', 'blueberry', 'fruit cake', 'cheese', 'raspberry'],
-    categories: ['Cakes & Gateaux', 'Sweet Items & Desserts', 'Desserts'],
-    categoryKey: 'cakes'
-  },
-
-  // ── 2. Pastries & Savories ──
-  {
-    id: 'savoury_pastries',
-    name: 'Savoury Patties & Rolls',
-    path: '/images/products/savoury_pastries.jpg',
-    keywords: ['patties', 'patty', 'roll', 'rolls', 'egg roll', 'chinese roll', 'cutlet', 'samosa', 'savoury', 'pastry'],
-    categories: ['Pastries & Savories', 'Savouries', 'Short Eats'],
-    categoryKey: 'pastries'
+    id: 'spices_masala',
+    name: 'Spices, Noodles & Sauces',
+    path: '/images/grocery/spices_masala.svg',
+    keywords: ['spice', 'masala', 'chilli', 'miris', 'turmeric', 'kaha', 'curry', 'thunapaha', 'pepper', 'gammiris', 'cumin', 'coriander', 'kottamalli', 'mustard', 'aba', 'cinnamon', 'kurundu', 'cardamom', 'clove', 'goraka', 'tamarind', 'siyambala', 'vinegar', 'sauce', 'ketchup', 'soya sauce', 'noodle', 'maggi', 'kottu', 'prima', 'pasta', 'macaroni', 'papadam', 'maldive fish', 'umbalakada', 'coconut milk', 'packet', 'soup', 'stock'],
+    categories: ['Spices, Oil & Cooking'],
+    categoryKey: 'cooking'
   },
   {
-    id: 'spicy_chicken',
-    name: 'Spicy Chicken Pastry',
-    path: '/images/products/spicy_chicken.jpg',
-    keywords: ['chicken', 'spicy', 'burger', 'sandwich', 'submarine', 'pizza', 'hot dog'],
-    categories: ['Pastries & Savories', 'Savouries', 'Short Eats'],
-    categoryKey: 'pastries'
+    id: 'milk_dairy',
+    name: 'Milk, Yogurt & Dairy',
+    path: '/images/grocery/milk_dairy.svg',
+    keywords: ['milk', 'kiri', 'anchor', 'ratthi', 'maliban milk', 'nespray', 'highland', 'pelwatte', 'kotmale', 'ambewela', 'yogurt', 'yoghurt', 'curd', 'meekiri', 'butter', 'cheese', 'happy cow', 'kraft', 'paneer', 'cream', 'condensed', 'milkmaid', 'ice cream'],
+    categories: ['Dairy, Eggs & Chilled'],
+    categoryKey: 'dairy'
   },
   {
-    id: 'vanilla_eclair',
-    name: 'Vanilla Eclair & Pastry',
-    path: '/images/products/vanilla_eclair.jpg',
-    keywords: ['eclair', 'pastry', 'choux', 'profiterole', 'cream puff', 'slice', 'gateau slice'],
-    categories: ['Pastries & Savories', 'Sweet Items & Desserts', 'Desserts'],
-    categoryKey: 'pastries'
+    id: 'eggs_tray',
+    name: 'Eggs (White & Brown)',
+    path: '/images/grocery/eggs_tray.svg',
+    keywords: ['egg', 'eggs', 'biththara', 'tray', 'farm egg', 'brown egg', 'white egg'],
+    categories: ['Dairy, Eggs & Chilled'],
+    categoryKey: 'dairy'
   },
-
-  // ── 3. Breads & Buns ──
   {
-    id: 'fish_bun',
-    name: 'Fresh Bakery Buns & Bread',
-    path: '/images/products/fish_bun.jpg',
-    keywords: ['fish bun', 'bun', 'buns', 'seeni sambal', 'egg bun', 'bread', 'roast paan', 'loaf', 'croissant'],
-    categories: ['Breads & Buns', 'Buns', 'Breads'],
-    categoryKey: 'breads'
+    id: 'fresh_vegetables',
+    name: 'Fresh Vegetables',
+    path: '/images/grocery/fresh_vegetables.svg',
+    keywords: ['vegetable', 'veg', 'potato', 'ala', 'onion', 'lunu', 'b onion', 'red onion', 'garlic', 'sudulunu', 'tomato', 'thakkali', 'carrot', 'beans', 'bonchi', 'leeks', 'cabbage', 'gowa', 'brinjal', 'wambatu', 'okra', 'bandakka', 'pumpkin', 'wattakka', 'cucumber', 'pipinya', 'beetroot', 'radish', 'capsicum', 'green chilli', 'amu miris', 'ginger', 'inguru', 'curry leaves', 'karapincha', 'gotukola', 'mukunuwenna', 'kankun', 'spinach', 'coconut', 'pol', 'king coconut', 'thambili'],
+    categories: ['Fresh Veg & Fruits'],
+    categoryKey: 'produce'
   },
-
-  // ── 4. Sweet Items & Desserts ──
   {
-    id: 'choco_fudge_cupcake',
-    name: 'Choco Fudge Cupcake',
-    path: '/images/products/choco_fudge_cupcake.jpg',
-    keywords: ['cupcake', 'muffin', 'fairy cake', 'mini cake', 'dessert', 'sweet', 'pudding'],
-    categories: ['Sweet Items & Desserts', 'Desserts'],
+    id: 'fresh_fruits',
+    name: 'Fresh Fruits',
+    path: '/images/grocery/fresh_fruits.svg',
+    keywords: ['fruit', 'apple', 'banana', 'kehel', 'ambul', 'kolikuttu', 'orange', 'dodam', 'mango', 'amba', 'papaya', 'papol', 'pineapple', 'annasi', 'grapes', 'midi', 'watermelon', 'komadu', 'woodapple', 'divul', 'avocado', 'guava', 'pera', 'lime', 'dehi', 'lemon', 'pomegranate', 'delum', 'passion'],
+    categories: ['Fresh Veg & Fruits'],
+    categoryKey: 'produce'
+  },
+  {
+    id: 'tea_coffee',
+    name: 'Tea, Coffee & Malted Drinks',
+    path: '/images/grocery/tea_coffee.svg',
+    keywords: ['tea', 'the', 'watawala', 'dilmah', 'lipton', 'zesta', 'laojee', 'kahata', 'green tea', 'coffee', 'nescafe', 'harischandra', 'milo', 'nestomalt', 'horlicks', 'viva', 'sustagen', 'cocoa'],
+    categories: ['Beverages & Drinks'],
+    categoryKey: 'beverages'
+  },
+  {
+    id: 'soft_drinks_water',
+    name: 'Water, Soft Drinks & Juices',
+    path: '/images/grocery/soft_drinks_water.svg',
+    keywords: ['water', 'bottle', 'knuckles', 'aquafina', 'soda', 'cola', 'coca', 'coke', 'pepsi', 'sprite', '7up', 'fanta', 'elephant', 'egb', 'ginger beer', 'cream soda', 'necto', 'portello', 'kalyani', 'juice', 'smak', 'kist', 'md', 'sunquick', 'cordial', 'energy', 'red bull', 'sting'],
+    categories: ['Beverages & Drinks'],
+    categoryKey: 'beverages'
+  },
+  {
+    id: 'chocolate_sweets',
+    name: 'Chocolates & Sweets',
+    path: '/images/grocery/chocolate_sweets.svg',
+    keywords: ['chocolate', 'choco', 'dairy milk', 'kandos', 'ritbury', 'revello', 'kitkat', 'snickers', 'mars', 'galaxy', 'ferrero', 'candy', 'toffee', 'sweet', 'lollipop', 'mint', 'halls', 'mentos', 'gum', 'jelly', 'pudding'],
+    categories: ['Sweets & Chocolates'],
     categoryKey: 'sweets'
   },
-
-  // ── 5. Biscuits & Cookies ──
   {
-    id: 'cookies_biscuits',
-    name: 'Baked Cookies & Biscuits',
-    path: '/images/products/cookies_biscuits.jpg',
-    keywords: ['cookie', 'cookies', 'biscuit', 'biscuits', 'shortbread', 'wafer', 'rusk'],
-    categories: ['Biscuits & Cookies', 'Cookies', 'Biscuits'],
-    categoryKey: 'cookies'
+    id: 'biscuits_snacks',
+    name: 'Biscuits, Chips & Snacks',
+    path: '/images/grocery/biscuits_snacks.svg',
+    keywords: ['biscuit', 'cookie', 'cracker', 'marie', 'cream cracker', 'munchee', 'maliban', 'nice', 'lemon puff', 'tikiri', 'ginger nut', 'kome', 'wafer', 'waffer', 'chips', 'lays', 'pringles', 'tipi tip', 'cassava', 'bite', 'mixture', 'murukku', 'peanut', 'rata kaju', 'cashew', 'kaju', 'popcorn', 'snack'],
+    categories: ['Biscuits & Snacks'],
+    categoryKey: 'snacks'
   },
-
-  // ── 6. Ice Cream & Frozen Treats ──
   {
-    id: 'ice_cream',
-    name: 'Ice Cream Sundae & Treats',
-    path: '/images/products/ice_cream.jpg',
-    keywords: ['ice cream', 'icecream', 'gelato', 'sundae', 'cone', 'frozen', 'popsicle'],
-    categories: ['Ice Cream & Frozen Treats', 'Ice Cream'],
-    categoryKey: 'icecream'
+    id: 'bread_bakery',
+    name: 'Bread, Buns & Bakery',
+    path: '/images/grocery/bread_bakery.svg',
+    keywords: ['bread', 'paan', 'roast', 'sandwich', 'bun', 'banis', 'jam bun', 'fish bun', 'cake', 'cupcake', 'brownie', 'pastry', 'roll', 'patis', 'samosa', 'croissant', 'donut', 'rusk', 'toast'],
+    categories: ['Bakery & Breads'],
+    categoryKey: 'bakery'
   },
-
-  // ── 7. Birthday Deco & Party Items ──
   {
-    id: 'party_deco',
-    name: 'Birthday Candles & Party Items',
-    path: '/images/products/party_deco.jpg',
-    keywords: ['candle', 'candles', 'topper', 'party', 'balloon', 'popper', 'deco', 'sparkler', 'card', 'snow spray'],
-    categories: ['Birthday Deco & Party Items', 'Party Deco'],
-    categoryKey: 'party'
+    id: 'meat_fish_frozen',
+    name: 'Meat, Fish & Frozen Foods',
+    path: '/images/grocery/meat_fish_frozen.svg',
+    keywords: ['meat', 'chicken', 'kukulu', 'beef', 'mutton', 'pork', 'fish', 'malu', 'tuna', 'salmon', 'canned fish', 'tin malu', 'sprats', 'halmasso', 'dry fish', 'karawala', 'prawn', 'isso', 'cuttlefish', 'sausage', 'meatball', 'nugget', 'ham', 'bacon', 'frozen'],
+    categories: ['Meat, Fish & Frozen'],
+    categoryKey: 'frozen'
   },
-
-  // ── 8. Beverages & Coffee ──
   {
-    id: 'iced_caramel_latte',
-    name: 'Coffee & Beverages',
-    path: '/images/products/iced_caramel_latte.jpg',
-    keywords: ['coffee', 'latte', 'tea', 'iced', 'caramel', 'mocha', 'frappe', 'juice', 'mojito', 'beverage', 'drink', 'shake', 'smoothie', 'faluda'],
-    categories: ['Beverages & Coffee', 'Beverages', 'Coffee', 'Drinks'],
-    categoryKey: 'beverages'
+    id: 'personal_care',
+    name: 'Personal Care & Health',
+    path: '/images/grocery/personal_care.svg',
+    keywords: ['soap', 'saban', 'lux', 'lifebuoy', 'dettol', 'pears', 'velvet', 'kohmba', 'shampoo', 'sunsilk', 'clear', 'dove', 'head', 'conditioner', 'toothpaste', 'signal', 'colgate', 'closeup', 'sudantha', 'toothbrush', 'face wash', 'lotion', 'cream', 'powder', 'talc', 'deodorant', 'perfume', 'razor', 'shave', 'sanitary', 'whisper', 'eva', 'diaper', 'pampers', 'cotton', 'panadol', 'bandage', 'sanitizer', 'hand wash'],
+    categories: ['Personal Care & Health'],
+    categoryKey: 'personal'
+  },
+  {
+    id: 'household_cleaning',
+    name: 'Household & Cleaning',
+    path: '/images/grocery/household_cleaning.svg',
+    keywords: ['detergent', 'washing', 'sunlight', 'rin', 'surf', 'ariel', 'diva', 'dishwash', 'vim', 'harpic', 'lizol', 'bleach', 'clorox', 'cleaner', 'floor', 'glass', 'tissue', 'serviette', 'toilet roll', 'paper towel', 'foil', 'cling film', 'garbage bag', 'sponge', 'scourer', 'broom', 'mop', 'brush', 'mosquito', 'coil', 'mortein', 'hit', 'air freshener'],
+    categories: ['Household & Cleaning'],
+    categoryKey: 'household'
+  },
+  {
+    id: 'stationery_general',
+    name: 'Stationery & General Items',
+    path: '/images/grocery/stationery_general.svg',
+    keywords: ['book', 'exercise', 'cr book', 'pen', 'atlas', 'ten', 'pencil', 'eraser', 'ruler', 'marker', 'highlighter', 'glue', 'gum', 'tape', 'cello', 'scissor', 'file', 'envelope', 'paper', 'a4', 'battery', 'duracell', 'eveready', 'candle', 'itipandam', 'match', 'ginipetti', 'lighter', 'bulb', 'led', 'umbrella', 'bag', 'polythene'],
+    categories: ['Stationery & General'],
+    categoryKey: 'general'
   }
 ]
 
+// Exported under both names for full compatibility
+export const BAKERY_IMAGE_PRESETS: ImagePreset[] = GROCERY_IMAGE_PRESETS
+
 export const CATEGORY_IMAGE_MAP: Record<string, string> = {
-  'birthday deco & party items': '/images/products/party_deco.jpg',
-  'sweet items & desserts': '/images/products/choco_fudge_cupcake.jpg',
-  'sweets & chocolates': '/images/products/choco_fudge_cupcake.jpg',
-  'cakes & gateaux': '/images/products/chocolate_cake.jpg',
-  'biscuits & cookies': '/images/products/cookies_biscuits.jpg',
-  'biscuits & snacks': '/images/products/cookies_biscuits.jpg',
-  'ice cream & frozen treats': '/images/products/ice_cream.jpg',
-  'meat, fish & frozen': '/images/products/ice_cream.jpg',
-  'pastries & savories': '/images/products/savoury_pastries.jpg',
-  'breads & buns': '/images/products/fish_bun.jpg',
-  'bakery & breads': '/images/products/fish_bun.jpg',
-  'beverages & coffee': '/images/products/iced_caramel_latte.jpg',
-  'beverages & drinks': '/images/products/iced_caramel_latte.jpg'
+  // Exact 12 Grocery Shop categories
+  'Rice, Grains & Pulses': '/images/grocery/rice_bag.svg',
+  'Spices, Oil & Cooking': '/images/grocery/spices_masala.svg',
+  'Dairy, Eggs & Chilled': '/images/grocery/milk_dairy.svg',
+  'Fresh Veg & Fruits': '/images/grocery/fresh_vegetables.svg',
+  'Beverages & Drinks': '/images/grocery/soft_drinks_water.svg',
+  'Sweets & Chocolates': '/images/grocery/chocolate_sweets.svg',
+  'Biscuits & Snacks': '/images/grocery/biscuits_snacks.svg',
+  'Bakery & Breads': '/images/grocery/bread_bakery.svg',
+  'Meat, Fish & Frozen': '/images/grocery/meat_fish_frozen.svg',
+  'Personal Care & Health': '/images/grocery/personal_care.svg',
+  'Household & Cleaning': '/images/grocery/household_cleaning.svg',
+  'Stationery & General': '/images/grocery/stationery_general.svg',
+  // Common category aliases
+  'Rice & Grains': '/images/grocery/rice_bag.svg',
+  'Grains & Pulses': '/images/grocery/lentils_grains.svg',
+  'Spices & Cooking': '/images/grocery/spices_masala.svg',
+  'Dairy & Eggs': '/images/grocery/milk_dairy.svg',
+  'Fruits & Vegetables': '/images/grocery/fresh_vegetables.svg',
+  'Beverages': '/images/grocery/soft_drinks_water.svg',
+  'Snacks & Biscuits': '/images/grocery/biscuits_snacks.svg',
+  'Bakery': '/images/grocery/bread_bakery.svg',
+  'Frozen Foods': '/images/grocery/meat_fish_frozen.svg',
+  'Personal Care': '/images/grocery/personal_care.svg',
+  'Household': '/images/grocery/household_cleaning.svg',
+  'General': '/images/grocery/stationery_general.svg'
 }
 
 /**
- * Automatically detects and returns the most suitable bakery image path
- * based on product name keywords and category.
+ * Matches a grocery item name and optional category to the best white-background preset image.
  */
-export const getAutoMatchedProductImage = (productName?: string, categoryName?: string): string => {
-  const pName = (productName || '').toLowerCase().trim()
-  const cName = (categoryName || '').toLowerCase().trim()
+export function getAutoMatchedProductImage(productName?: string, categoryName?: string): string {
+  const nameLower = (productName || '').toLowerCase().trim()
+  const catLower = (categoryName || '').toLowerCase().trim()
 
-  // 1. Keyword match in product name (highest priority)
-  if (pName) {
+  // 1. Direct keyword scoring on product name (prefer longer/more specific keyword matches)
+  if (nameLower) {
     let bestPreset: ImagePreset | null = null
-    let maxScore = 0
+    let bestScore = 0
 
-    for (const preset of BAKERY_IMAGE_PRESETS) {
-      let score = 0
+    for (const preset of GROCERY_IMAGE_PRESETS) {
       for (const kw of preset.keywords) {
-        if (pName.includes(kw)) {
-          score += kw.length * 2
+        if (nameLower.includes(kw)) {
+          const score = kw.length + (nameLower === kw ? 10 : 0)
+          if (score > bestScore) {
+            bestScore = score
+            bestPreset = preset
+          }
         }
-      }
-      for (const cat of preset.categories) {
-        if (cName.includes(cat.toLowerCase())) {
-          score += 6
-        }
-      }
-      if (score > maxScore) {
-        maxScore = score
-        bestPreset = preset
       }
     }
 
-    if (bestPreset && maxScore > 0) {
+    if (bestPreset) {
       return bestPreset.path
     }
   }
 
-  // 2. Direct category lookup
-  for (const [catKey, imgPath] of Object.entries(CATEGORY_IMAGE_MAP)) {
-    if (cName.includes(catKey) || catKey.includes(cName)) {
-      return imgPath
+  // 2. Exact or partial category match
+  if (categoryName && CATEGORY_IMAGE_MAP[categoryName]) {
+    return CATEGORY_IMAGE_MAP[categoryName]
+  }
+  if (catLower) {
+    for (const [cat, imgPath] of Object.entries(CATEGORY_IMAGE_MAP)) {
+      if (catLower.includes(cat.toLowerCase()) || cat.toLowerCase().includes(catLower)) {
+        return imgPath
+      }
     }
   }
 
-  // 3. Fallback based on category partial name
-  if (cName.includes('deco') || cName.includes('party') || cName.includes('candle')) {
-    return '/images/products/party_deco.jpg'
-  }
-  if (cName.includes('ice') || cName.includes('frozen') || cName.includes('cream')) {
-    return '/images/products/ice_cream.jpg'
-  }
-  if (cName.includes('biscuit') || cName.includes('cookie')) {
-    return '/images/products/cookies_biscuits.jpg'
-  }
-  if (cName.includes('sweet') || cName.includes('dessert') || cName.includes('cupcake')) {
-    return '/images/products/choco_fudge_cupcake.jpg'
-  }
-  if (cName.includes('bun') || cName.includes('bread') || cName.includes('paan')) {
-    return '/images/products/fish_bun.jpg'
-  }
-  if (cName.includes('pastr') || cName.includes('savour') || cName.includes('roll') || cName.includes('patty')) {
-    return '/images/products/savoury_pastries.jpg'
-  }
-  if (cName.includes('drink') || cName.includes('bever') || cName.includes('coffee') || cName.includes('tea')) {
-    return '/images/products/iced_caramel_latte.jpg'
-  }
-  if (cName.includes('cake') || cName.includes('gateaux')) {
-    return '/images/products/chocolate_cake.jpg'
-  }
-
-  return '/images/products/chocolate_cake.jpg'
+  // 3. Clean white-background grocery fallback
+  return '/images/grocery/stationery_general.svg'
 }
 
 /**
- * Resolves product image paths for Electron, Web Dev Server, and Production bundle.
- * If path is missing or invalid, automatically falls back to smart matching.
+ * Gets the displayable image URL for a product.
+ * Falls back to auto-matching if image_path is empty or invalid.
  */
-export const getProductImageSrc = (
-  path?: string,
-  productName?: string,
-  categoryName?: string
-): string | undefined => {
-  let targetPath = path
+export function getProductImageSrc(path?: string, productName?: string, categoryName?: string): string | undefined {
+  let targetPath = path?.trim()
 
-  // Auto-match if no path is provided
-  if (!targetPath || targetPath === '' || targetPath === 'default' || targetPath === 'none') {
+  if (!targetPath) {
     if (productName || categoryName) {
       targetPath = getAutoMatchedProductImage(productName, categoryName)
     } else {

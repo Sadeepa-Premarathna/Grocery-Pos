@@ -159,6 +159,7 @@ CREATE TABLE IF NOT EXISTS stock_movements (
     invoice_no      TEXT,
     payment_method  TEXT DEFAULT 'CASH',
     done_by         TEXT,
+    shop_id         TEXT DEFAULT 'b0000000-0000-0000-0000-000000000001',
     created_at      TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
     sync_status     TEXT DEFAULT 'pending' CHECK (sync_status IN ('pending','synced','conflict'))
 );
