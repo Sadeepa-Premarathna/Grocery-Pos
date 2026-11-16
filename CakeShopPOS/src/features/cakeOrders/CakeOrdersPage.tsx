@@ -1061,57 +1061,6 @@ export const CakeOrdersPage: React.FC = () => {
                     onChange={(val) => setWeightVal(Number(val) || 1)}
                   />
                 </Form.Item>
-
-                {/* Quick Weight Chips */}
-                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 10 }}>
-                  {weightUnit === 'kg' ? (
-                    [0.5, 1, 1.5, 2, 3].map((w) => (
-                      <button
-                        type="button"
-                        key={w}
-                        onClick={() => {
-                          setWeightVal(w)
-                          form.setFieldsValue({ weightInput: w })
-                        }}
-                        style={{
-                          background: weightVal === w ? '#f0fdf4' : '#ffffff',
-                          color: weightVal === w ? '#15803d' : '#334155',
-                          border: weightVal === w ? '1px solid #16a34a' : '1px solid #cbd5e1',
-                          borderRadius: 4,
-                          padding: '1px 6px',
-                          fontSize: 11,
-                          fontWeight: 700,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        {w} kg
-                      </button>
-                    ))
-                  ) : (
-                    [250, 500, 750, 1000, 1500, 2000].map((w) => (
-                      <button
-                        type="button"
-                        key={w}
-                        onClick={() => {
-                          setWeightVal(w)
-                          form.setFieldsValue({ weightInput: w })
-                        }}
-                        style={{
-                          background: weightVal === w ? '#f0fdf4' : '#ffffff',
-                          color: weightVal === w ? '#15803d' : '#334155',
-                          border: weightVal === w ? '1px solid #16a34a' : '1px solid #cbd5e1',
-                          borderRadius: 4,
-                          padding: '1px 6px',
-                          fontSize: 11,
-                          fontWeight: 700,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        {w} g
-                      </button>
-                    ))
-                  )}
-                </div>
               </Col>
 
               <Col span={7}>

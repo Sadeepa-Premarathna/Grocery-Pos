@@ -173,56 +173,6 @@ export const DiscountModal: React.FC<DiscountModalProps> = ({ isOpen, onClose })
           </div>
         </div>
 
-        {/* Quick Preset Buttons */}
-        <div>
-          <label style={{ fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase', marginBottom: 6, display: 'block' }}>
-            Quick Presets
-          </label>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
-            {type === 'percent' ? (
-              [5, 10, 15, 20].map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setVal(p)}
-                  style={{
-                    padding: '8px 4px',
-                    borderRadius: 8,
-                    border: '1px solid #e2e8f0',
-                    background: val === p ? 'var(--primary-bg)' : '#ffffff',
-                    color: val === p ? 'var(--primary-dark)' : '#475569',
-                    fontWeight: 700,
-                    fontSize: 12,
-                    cursor: 'pointer'
-                  }}
-                >
-                  {p}%
-                </button>
-              ))
-            ) : (
-              [100, 200, 500, 1000].map((amt) => (
-                <button
-                  key={amt}
-                  type="button"
-                  onClick={() => setVal(amt)}
-                  style={{
-                    padding: '8px 4px',
-                    borderRadius: 8,
-                    border: '1px solid #e2e8f0',
-                    background: val === amt ? 'var(--primary-bg)' : '#ffffff',
-                    color: val === amt ? 'var(--primary-dark)' : '#475569',
-                    fontWeight: 700,
-                    fontSize: 12,
-                    cursor: 'pointer'
-                  }}
-                >
-                  Rs. {amt}
-                </button>
-              ))
-            )}
-          </div>
-        </div>
-
         {/* Live Calculation Preview */}
         <div style={{
           background: '#f8fafc',

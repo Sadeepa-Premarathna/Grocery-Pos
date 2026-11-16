@@ -141,18 +141,6 @@ export const EXPENSE_CATEGORIES: ExpenseCategoryDef[] = [
   }
 ]
 
-export const QUICK_PRESETS = [
-  { category: 'Utilities', description: 'Litro Gas Refill 12.5kg', amount: 3690 },
-  { category: 'Ingredients', description: 'Fresh Cow Milk 10 Litres', amount: 3200 },
-  { category: 'Ingredients', description: 'Anchor Butter 5kg Slab', amount: 12500 },
-  { category: 'Ingredients', description: 'White Sugar 50kg Sack', amount: 14000 },
-  { category: 'Ingredients', description: 'Fresh Farm Eggs (100 pcs)', amount: 3800 },
-  { category: 'Packaging', description: 'Cake Boxes & Golden Boards (100 pcs)', amount: 4500 },
-  { category: 'Transport', description: 'Delivery Van Diesel Fuel', amount: 3000 },
-  { category: 'Staff Meals', description: 'Morning / Evening Staff Tea & Snacks', amount: 1200 },
-  { category: 'Maintenance', description: 'Store Cleaning & Sanitizer Supplies', amount: 850 }
-]
-
 type DateFilterMode = 'day' | 'range' | 'all'
 
 // ─── Component ────────────────────────────────────────────────────────────────

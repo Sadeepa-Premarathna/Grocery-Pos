@@ -48,7 +48,6 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ 
         { key: 'F1 / Alt+1', desc: 'Select Cash payment' },
         { key: 'F2 / Alt+2', desc: 'Select Card payment' },
         { key: 'F3 / Alt+3', desc: 'Select Bank Transfer' },
-        { key: 'F5..F8 / Alt+5..8', desc: 'Select Quick Cash Presets' },
         { key: 'F10 / Enter / Alt+S', desc: 'Complete Sale & Print Receipt' },
         { key: 'Esc', desc: 'Close Payment Dialog' }
       ]

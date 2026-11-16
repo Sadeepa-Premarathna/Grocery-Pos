@@ -1079,7 +1079,7 @@ export const ProductsPage: React.FC = () => {
                                 title="Click to add discount"
                               >
                                 <Percent size={9} />
-                                <span>+ Discount</span>
+                                <span>Add Discount</span>
                               </button>
                             </div>
                           )}
@@ -1326,7 +1326,7 @@ export const ProductsPage: React.FC = () => {
           >
             <Input
               ref={nameInputRef}
-              placeholder="e.g. Chocolate Fudge Gateau 1kg"
+              placeholder="e.g. Munchee Super Cream Cracker 190g"
               size="large"
               style={{ borderRadius: 8 }}
             />
@@ -1763,31 +1763,6 @@ export const ProductsPage: React.FC = () => {
                         <Form.Item name="initial_stock" hidden initialValue={curUnit === 'g' ? 1000 : 1}>
                           <Input />
                         </Form.Item>
-
-                        {/* Quick Presets for weight - clean & compact */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <span style={{ fontSize: 11, fontWeight: 600, color: '#64748b' }}>Quick Presets:</span>
-                          {[
-                            { label: '250g', kg: 0, g: 250 },
-                            { label: '500g', kg: 0, g: 500 },
-                            { label: '1 kg', kg: 1, g: 0 },
-                            { label: '2 kg', kg: 2, g: 0 }
-                          ].map((p) => (
-                            <span
-                              key={p.label}
-                              className="form-quick-chip"
-                              onClick={() => {
-                                form.setFieldsValue({
-                                  initial_stock_kg: p.kg,
-                                  initial_stock_g: p.g,
-                                  initial_stock: curUnit === 'g' ? (p.kg * 1000 + p.g) : (p.kg + p.g / 1000)
-                                })
-                              }}
-                            >
-                              {p.label}
-                            </span>
-                          ))}
-                        </div>
                       </div>
                     ) : (
                       <>
@@ -1812,7 +1787,7 @@ export const ProductsPage: React.FC = () => {
                               }
                             }
                           ]}
-                          style={{ marginBottom: 8 }}
+                          style={{ marginBottom: 0 }}
                         >
                           <InputNumber
                             min={0}
@@ -1820,20 +1795,6 @@ export const ProductsPage: React.FC = () => {
                             style={{ width: '100%', borderRadius: 8, fontWeight: 600 }}
                           />
                         </Form.Item>
-
-                        {/* Quick Presets */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <span style={{ fontSize: 11, fontWeight: 600, color: '#64748b' }}>Quick Presets:</span>
-                          {[5, 10, 25, 50].map((q) => (
-                            <span
-                              key={q}
-                              className="form-quick-chip"
-                              onClick={() => form.setFieldsValue({ initial_stock: q })}
-                            >
-                              {q} {curUnit}
-                            </span>
-                          ))}
-                        </div>
                       </>
                     )}
                   </div>

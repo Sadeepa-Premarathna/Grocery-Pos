@@ -3164,7 +3164,7 @@ export const ReportsPage: React.FC = () => {
                 }}
               >
                 <Wallet size={13} color="#0284c7" />
-                <span>+ Add / Update Drawer Float</span>
+                <span>Add / Update Drawer Float</span>
               </button>
             )}
           </div>

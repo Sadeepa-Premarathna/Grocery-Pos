@@ -26,7 +26,7 @@ export const ProductImagePicker: React.FC<ProductImagePickerProps> = ({
   productName = '',
   categoryName = ''
 }) => {
-  const [activeTab, setActiveTab] = useState<'upload' | 'presets' | 'url'>('upload')
+  const [activeTab, setActiveTab] = useState<'upload' | 'gallery' | 'url'>('upload')
   const [urlInput, setUrlInput] = useState('')
   const [isDragging, setIsDragging] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
@@ -260,7 +260,7 @@ export const ProductImagePicker: React.FC<ProductImagePickerProps> = ({
                 gap: 4
               }}
             >
-              Preset
+              Shop Icon
             </span>
           )}
 
@@ -455,27 +455,27 @@ export const ProductImagePicker: React.FC<ProductImagePickerProps> = ({
 
             <button
               type="button"
-              onClick={() => setActiveTab('presets')}
+              onClick={() => setActiveTab('gallery')}
               style={{
                 flex: 1,
                 padding: '4px 8px',
                 fontSize: 11.5,
-                fontWeight: activeTab === 'presets' ? 700 : 500,
+                fontWeight: activeTab === 'gallery' ? 700 : 500,
                 borderRadius: 6,
                 border: 'none',
-                background: activeTab === 'presets' ? '#ffffff' : 'transparent',
-                color: activeTab === 'presets' ? '#0f172a' : '#64748b',
+                background: activeTab === 'gallery' ? '#ffffff' : 'transparent',
+                color: activeTab === 'gallery' ? '#0f172a' : '#64748b',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: 5,
-                boxShadow: activeTab === 'presets' ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
+                boxShadow: activeTab === 'gallery' ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
                 transition: 'all 0.15s ease'
               }}
             >
               <Sparkles size={12} />
-              <span>Grocery Presets</span>
+              <span>Shop Gallery</span>
             </button>
 
             <button
@@ -593,8 +593,8 @@ export const ProductImagePicker: React.FC<ProductImagePickerProps> = ({
             </div>
           )}
 
-          {/* ─── Tab 2: Bakery Presets ─── */}
-          {activeTab === 'presets' && (
+          {/* ─── Tab 2: Shop Gallery ─── */}
+          {activeTab === 'gallery' && (
             <div>
               <div
                 style={{

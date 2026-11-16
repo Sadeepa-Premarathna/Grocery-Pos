@@ -922,7 +922,7 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
               }}
             >
               <PlusCircle size={15} />
-              <span>+ Register New Item</span>
+              <span>Register New Item</span>
             </button>
           </div>
 
@@ -1149,7 +1149,7 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
                                   discountMinQty: item.discountMinQty,
                                   discountLabel: item.discountLabel,
                                   discountTiers: item.discountTiers
-                                }) || '+ Add Discount'}
+                                }) || 'Add Discount'}
                               </span>
                             </button>
                           </td>

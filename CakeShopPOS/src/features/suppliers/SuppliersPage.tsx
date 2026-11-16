@@ -671,7 +671,7 @@ export const SuppliersPage: React.FC = () => {
               color: '#0284c7'
             }}
           >
-            + Record Payment
+            Record Payment
           </Button>
 
           {/* Add Supplier */}
@@ -690,7 +690,7 @@ export const SuppliersPage: React.FC = () => {
               color: '#334155'
             }}
           >
-            + New Supplier
+            New Supplier
           </Button>
 
           {/* Inward Bill (GRN) Button */}

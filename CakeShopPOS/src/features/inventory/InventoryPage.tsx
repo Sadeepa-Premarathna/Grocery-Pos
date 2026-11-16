@@ -911,42 +911,55 @@ export const InventoryPage: React.FC = () => {
           </button>
         </div>
 
-        {/* Fast Inline Quick Add for "Qty = Total Price" */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 11, fontWeight: 700, color: '#475569' }}>Qty</span>
-          <InputNumber
-            min={1}
-            step={1}
-            size="small"
-            style={{ width: 64, fontWeight: 700 }}
-            value={quickTierQty}
-            onChange={(v) => setQuickTierQty(Math.max(1, Number(v) || 1))}
-            placeholder="2"
-          />
-          <span style={{ fontSize: 11, fontWeight: 700, color: '#475569' }}>= Total Rs.</span>
-          <InputNumber
-            min={0}
-            step={10}
-            size="small"
-            style={{ width: 96, fontWeight: 700 }}
-            value={quickTierTotal}
-            onChange={(v) => setQuickTierTotal(v === null ? null : Math.max(0, Number(v) || 0))}
-            placeholder="150"
-            onPressEnter={(e) => {
-              e.preventDefault()
-              handleQuickAddTier()
-            }}
-          />
+        {/* Inline Add for "Qty = Total Price" */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '86px 1fr auto',
+            gap: 8,
+            alignItems: 'end',
+            marginTop: 8
+          }}
+        >
+          <div>
+            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#475569', marginBottom: 3 }}>Qty</div>
+            <InputNumber
+              min={1}
+              step={1}
+              size="middle"
+              style={{ width: '100%', fontWeight: 700, borderRadius: 7 }}
+              value={quickTierQty}
+              onChange={(v) => setQuickTierQty(Math.max(1, Number(v) || 1))}
+              placeholder="2"
+            />
+          </div>
+          <div>
+            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#475569', marginBottom: 3 }}>Total Price (Rs.)</div>
+            <InputNumber
+              min={0}
+              step={10}
+              size="middle"
+              style={{ width: '100%', fontWeight: 700, borderRadius: 7 }}
+              value={quickTierTotal}
+              onChange={(v) => setQuickTierTotal(v === null ? null : Math.max(0, Number(v) || 0))}
+              placeholder="e.g. 150"
+              onPressEnter={(e) => {
+                e.preventDefault()
+                handleQuickAddTier()
+              }}
+            />
+          </div>
           <button
             type="button"
             onClick={handleQuickAddTier}
             style={{
-              padding: '3px 10px',
-              borderRadius: 6,
+              height: 32,
+              padding: '0 14px',
+              borderRadius: 7,
               border: 'none',
               background: '#2563eb',
               color: '#ffffff',
-              fontSize: 11.5,
+              fontSize: 12,
               fontWeight: 700,
               cursor: 'pointer'
             }}
@@ -1199,7 +1212,7 @@ export const InventoryPage: React.FC = () => {
             }}
           >
             <FileSpreadsheet size={16} style={{ flexShrink: 0 }} />
-            <span style={{ whiteSpace: 'nowrap' }}>+ Supplier Bill Inward (GRN)</span>
+            <span style={{ whiteSpace: 'nowrap' }}>Supplier Bill Inward (GRN)</span>
           </button>
 
           {/* Secondary Action: Single Item Adjustment */}
@@ -1665,7 +1678,7 @@ export const InventoryPage: React.FC = () => {
                             }}
                           >
                             <PlusCircle size={14} />
-                            <span>+ Restock</span>
+                            <span>Restock</span>
                           </button>
                         </div>
                       </td>
@@ -2150,7 +2163,7 @@ export const InventoryPage: React.FC = () => {
                   label: (
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '4px 0', fontWeight: 700, fontSize: 13.5 }}>
                       <PlusCircle size={17} />
-                      <span>+ New Item Registration</span>
+                      <span>New Item Registration</span>
                     </div>
                   ),
                   value: 'NEW'
@@ -2580,13 +2593,13 @@ export const InventoryPage: React.FC = () => {
                               >
                                 <Select size="large" style={{ borderRadius: 8 }}>
                                   <Select.Option value="IN">
-                                    <span style={{ color: 'var(--primary-dark)', fontWeight: 700 }}>+ Stock In</span>
+                                    <span style={{ color: 'var(--primary-dark)', fontWeight: 700 }}>Stock In</span>
                                   </Select.Option>
                                   <Select.Option value="DAMAGE">
-                                    <span style={{ color: 'var(--danger)', fontWeight: 700 }}>- Damage</span>
+                                    <span style={{ color: 'var(--danger)', fontWeight: 700 }}>Damage</span>
                                   </Select.Option>
                                   <Select.Option value="RETURN">
-                                    <span style={{ color: 'var(--info)', fontWeight: 700 }}>+ Return</span>
+                                    <span style={{ color: 'var(--info)', fontWeight: 700 }}>Return</span>
                                   </Select.Option>
                                   <Select.Option value="ADJUST">
                                     <span style={{ color: 'var(--warning)', fontWeight: 700 }}>~ Adjust</span>
@@ -2696,28 +2709,6 @@ export const InventoryPage: React.FC = () => {
                                 )}
                               </div>
                             </div>
-
-                            {/* Quick Cash Presets */}
-                            <div style={{ marginTop: 12 }}>
-                              <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
-                                Quick Cash Presets
-                              </div>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                {[1000, 2500, 5000, 10000, 20000].map((amt) => (
-                                  <span
-                                    key={amt}
-                                    className="form-quick-chip"
-                                    style={{ background: '#f0fdf4', borderColor: '#bbf7d0', color: '#15803d', fontWeight: 600, padding: '3px 8px' }}
-                                    onClick={() => {
-                                      form.setFieldsValue({ stock_value: amt })
-                                      handleMoneyAmountChange(amt)
-                                    }}
-                                  >
-                                    Rs. {amt >= 1000 ? `${amt / 1000}k` : amt}
-                                  </span>
-                                ))}
-                              </div>
-                            </div>
                           </>
                         ) : (
                           /* By Weight / Quantity Mode */
@@ -2736,13 +2727,13 @@ export const InventoryPage: React.FC = () => {
                               >
                                 <Select size="large" style={{ borderRadius: 8 }}>
                                   <Select.Option value="IN">
-                                    <span style={{ color: 'var(--primary-dark)', fontWeight: 700 }}>+ Stock In / Received</span>
+                                    <span style={{ color: 'var(--primary-dark)', fontWeight: 700 }}>Stock In / Received</span>
                                   </Select.Option>
                                   <Select.Option value="DAMAGE">
-                                    <span style={{ color: 'var(--danger)', fontWeight: 700 }}>- Damage / Wastage</span>
+                                    <span style={{ color: 'var(--danger)', fontWeight: 700 }}>Damage / Wastage</span>
                                   </Select.Option>
                                   <Select.Option value="RETURN">
-                                    <span style={{ color: 'var(--info)', fontWeight: 700 }}>+ Customer Return</span>
+                                    <span style={{ color: 'var(--info)', fontWeight: 700 }}>Customer Return</span>
                                   </Select.Option>
                                   <Select.Option value="ADJUST">
                                     <span style={{ color: 'var(--warning)', fontWeight: 700 }}>~ Count Adjustment</span>
@@ -2868,52 +2859,6 @@ export const InventoryPage: React.FC = () => {
                                   (@ Rs. {((priceBasis === 'cost' && selectedProd?.cost_price ? selectedProd.cost_price : (selectedProd?.price || 0))).toLocaleString()}/{selectedProd?.unit || 'kg'})
                                 </span>
                               </span>
-                            </div>
-
-                            {/* Quick Multiplier / Weight Chips */}
-                            <div style={{ marginTop: 12 }}>
-                              <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
-                                Quick Presets
-                              </div>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                {isWeight ? (
-                                  [
-                                    { label: '250g', kg: 0, g: 250 },
-                                    { label: '500g', kg: 0, g: 500 },
-                                    { label: '1 kg', kg: 1, g: 0 },
-                                    { label: '2 kg', kg: 2, g: 0 },
-                                    { label: '5 kg', kg: 5, g: 0 }
-                                  ].map((p) => (
-                                    <span
-                                      key={p.label}
-                                      className="form-quick-chip"
-                                      onClick={() => {
-                                        form.setFieldsValue({
-                                          weight_kg: p.kg,
-                                          weight_g: p.g,
-                                          quantity: isBaseGram ? (p.kg * 1000 + p.g) : (p.kg + p.g / 1000)
-                                        })
-                                        updateStockValueFromWeights(p.kg, p.g)
-                                      }}
-                                    >
-                                      {p.label}
-                                    </span>
-                                  ))
-                                ) : (
-                                  [5, 10, 25, 50, 100].map((q) => (
-                                    <span
-                                      key={q}
-                                      className="form-quick-chip"
-                                      onClick={() => {
-                                        form.setFieldsValue({ quantity: q })
-                                        updateStockValueFromQty(q)
-                                      }}
-                                    >
-                                      {q} pcs
-                                    </span>
-                                  ))
-                                )}
-                              </div>
                             </div>
                           </>
                         )}
@@ -3440,28 +3385,6 @@ export const InventoryPage: React.FC = () => {
                                   </span>
                                 </div>
                               </div>
-
-                              {/* Quick Presets */}
-                              <div style={{ marginTop: 12 }}>
-                                <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
-                                  Quick Amounts
-                                </div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                  {[1000, 2500, 5000, 10000, 20000].map((amt) => (
-                                    <span
-                                      key={amt}
-                                      className="form-quick-chip"
-                                      style={{ background: '#f0fdf4', borderColor: '#bbf7d0', color: '#15803d', fontWeight: 600, padding: '3px 8px' }}
-                                      onClick={() => {
-                                        form.setFieldsValue({ new_stock_value: amt })
-                                        handleNewProductMoneyAmountChange(amt)
-                                      }}
-                                    >
-                                      Rs. {amt >= 1000 ? `${amt / 1000}k` : amt}
-                                    </span>
-                                  ))}
-                                </div>
-                              </div>
                             </div>
                           ) : (
                             <div>
@@ -3539,37 +3462,6 @@ export const InventoryPage: React.FC = () => {
                                   <Form.Item name="new_quantity" hidden initialValue={chosenUnit === 'g' ? 1000 : 1}>
                                     <Input />
                                   </Form.Item>
-
-                                  {/* Quick Chips for New Product Weight */}
-                                  <div style={{ marginTop: 12 }}>
-                                    <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
-                                      Presets
-                                    </div>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                      {[
-                                        { label: '250g', kg: 0, g: 250 },
-                                        { label: '500g', kg: 0, g: 500 },
-                                        { label: '1 kg', kg: 1, g: 0 },
-                                        { label: '2 kg', kg: 2, g: 0 },
-                                        { label: '5 kg', kg: 5, g: 0 }
-                                      ].map((p) => (
-                                        <span
-                                          key={p.label}
-                                          className="form-quick-chip"
-                                          style={{ padding: '3px 8px' }}
-                                          onClick={() => {
-                                            form.setFieldsValue({
-                                              new_weight_kg: p.kg,
-                                              new_weight_g: p.g,
-                                              new_quantity: chosenUnit === 'g' ? (p.kg * 1000 + p.g) : (p.kg + p.g / 1000)
-                                            })
-                                          }}
-                                        >
-                                          {p.label}
-                                        </span>
-                                      ))}
-                                    </div>
-                                  </div>
                                 </div>
                               ) : (
                                 <>
@@ -3603,25 +3495,6 @@ export const InventoryPage: React.FC = () => {
                                       style={{ width: '100%', borderRadius: 8, fontWeight: 700 }}
                                     />
                                   </Form.Item>
-
-                                  {/* Quick Chips for Non-Weight Items */}
-                                  <div style={{ marginTop: 12 }}>
-                                    <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
-                                      Presets
-                                    </div>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                      {[5, 10, 25, 50, 100].map((q) => (
-                                        <span
-                                          key={q}
-                                          className="form-quick-chip"
-                                          style={{ padding: '3px 8px' }}
-                                          onClick={() => form.setFieldsValue({ new_quantity: q })}
-                                        >
-                                          {q} pcs
-                                        </span>
-                                      ))}
-                                    </div>
-                                  </div>
                                 </>
                               )}
                             </div>
@@ -3826,7 +3699,7 @@ export const InventoryPage: React.FC = () => {
                               }}
                             >
                               <PlusCircle size={13} />
-                              <span>+ New Supplier</span>
+                              <span>New Supplier</span>
                             </button>
                           </div>
 

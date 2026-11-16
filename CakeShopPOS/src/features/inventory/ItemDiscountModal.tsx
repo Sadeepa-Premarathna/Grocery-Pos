@@ -194,22 +194,6 @@ export const ItemDiscountModal: React.FC<ItemDiscountModalProps> = ({
     onClose()
   }
 
-  const applyTierPreset = (q1: number, q2: number) => {
-    if (sellingPrice > 0) {
-      const t1 = Math.max(0, Math.round(sellingPrice * q1 * 0.9))
-      const t2 = Math.max(0, Math.round(sellingPrice * q2 * 0.8))
-      setTierRows([
-        { minQty: q1, type: 'TOTAL_PRICE', value: t1 },
-        { minQty: q2, type: 'TOTAL_PRICE', value: t2 }
-      ])
-    } else {
-      setTierRows([
-        { minQty: q1, type: 'TOTAL_PRICE', value: 0 },
-        { minQty: q2, type: 'TOTAL_PRICE', value: 0 }
-      ])
-    }
-  }
-
   const updateTierRow = (index: number, patch: Partial<ProductDiscountTier>) => {
     setTierRows((prev) =>
       prev.map((row, i) => (i === index ? { ...row, ...patch } : row))
@@ -574,36 +558,10 @@ export const ItemDiscountModal: React.FC<ItemDiscountModalProps> = ({
         {/* ── TAB CONTENT 2: Quantity Tier Discount ── */}
         {activeTab === 'tier' && (
           <div>
-            {/* Quick Multi-Tier Presets */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+            <div style={{ marginBottom: 10 }}>
               <span style={{ fontSize: 12, fontWeight: 700, color: '#334155' }}>
-                Quantity Discount Levels (2+, 4+, ...)
+                Quantity Discount Levels (e.g. 2 = Rs. 150, 4 = Rs. 200)
               </span>
-              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                {[
-                  { label: '2+ & 4+', q1: 2, q2: 4 },
-                  { label: '3+ & 6+', q1: 3, q2: 6 },
-                  { label: '5+ & 10+', q1: 5, q2: 10 }
-                ].map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => applyTierPreset(preset.q1, preset.q2)}
-                    style={{
-                      padding: '3px 9px',
-                      borderRadius: 99,
-                      border: '1px solid #bfdbfe',
-                      background: '#eff6ff',
-                      color: '#1d4ed8',
-                      fontSize: 11,
-                      fontWeight: 700,
-                      cursor: 'pointer'
-                    }}
-                  >
-                    Preset: {preset.label}
-                  </button>
-                ))}
-              </div>
             </div>
 
             {/* Dynamic Tier Rows */}
@@ -876,34 +834,6 @@ export const ItemDiscountModal: React.FC<ItemDiscountModalProps> = ({
               placeholder={activeTab === 'simple' ? 'e.g. Special Offer, Hot Deal' : 'e.g. Wholesale Saver, Multi-Buy Offer'}
               style={{ borderRadius: 8 }}
             />
-
-            {/* Quick Badge Chips */}
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-              {[
-                'Special Offer',
-                'Super Saver',
-                activeTab === 'tier' && sortedTierRows[0] ? `Buy ${sortedTierRows[0].minQty}+ Save` : 'Limited Offer',
-                'Weekend Sale'
-              ].map((badge) => (
-                <button
-                  key={badge}
-                  type="button"
-                  onClick={() => setDiscountLabel(badge)}
-                  style={{
-                    padding: '2px 8px',
-                    borderRadius: 6,
-                    border: '1px solid #e2e8f0',
-                    background: discountLabel === badge ? '#059669' : '#f8fafc',
-                    color: discountLabel === badge ? '#ffffff' : '#64748b',
-                    fontSize: 10.5,
-                    fontWeight: 600,
-                    cursor: 'pointer'
-                  }}
-                >
-                  {badge}
-                </button>
-              ))}
-            </div>
           </div>
         )}
 

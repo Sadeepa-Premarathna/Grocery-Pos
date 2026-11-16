@@ -481,7 +481,7 @@ export const StockPurchasesLedger: React.FC<StockPurchasesLedgerProps> = ({
               }}
             >
               <PlusCircle size={14} />
-              <span>+ Receive Supplier Bill (GRN)</span>
+              <span>Receive Supplier Bill (GRN)</span>
             </button>
           )}
         </div>

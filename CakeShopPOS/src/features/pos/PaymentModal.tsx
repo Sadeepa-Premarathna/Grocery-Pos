@@ -61,13 +61,6 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, onO
   const creditAmount = Math.max(0, totalAmount - (Number(partialCashPaid) || 0))
   const projectedCustomerDue = currentCustomerDue + creditAmount
 
-  const quickPresets = [
-    Math.ceil(totalAmount),
-    Math.ceil(totalAmount / 500) * 500,
-    Math.ceil(totalAmount / 1000) * 1000,
-    5000
-  ].filter((v, i, a) => a.indexOf(v) === i && v >= totalAmount).slice(0, 4)
-
   // Fetch customers and their balances when modal opens
   useEffect(() => {
     if (isOpen) {
@@ -142,24 +135,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, onO
       } else if (e.key === 'F4' || (e.altKey && e.key === '4')) {
         e.preventDefault()
         setPaymentMethod('CREDIT')
-      } else if ((e.key === 'F5' || (e.altKey && e.key === '5')) && quickPresets[0] && paymentMethod === 'CASH') {
-        e.preventDefault()
-        setCashTendered(String(quickPresets[0]))
-      } else if ((e.key === 'F6' || (e.altKey && e.key === '6')) && quickPresets[1] && paymentMethod === 'CASH') {
-        e.preventDefault()
-        setCashTendered(String(quickPresets[1]))
-      } else if ((e.key === 'F7' || (e.altKey && e.key === '7')) && quickPresets[2] && paymentMethod === 'CASH') {
-        e.preventDefault()
-        setCashTendered(String(quickPresets[2]))
-      } else if ((e.key === 'F8' || (e.altKey && e.key === '8')) && quickPresets[3] && paymentMethod === 'CASH') {
-        e.preventDefault()
-        setCashTendered(String(quickPresets[3]))
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen, isValid, isProcessing, numCashTendered, totalAmount, paymentMethod, quickPresets, selectedCustomerId])
+  }, [isOpen, isValid, isProcessing, numCashTendered, totalAmount, paymentMethod, selectedCustomerId])
 
   const handleComplete = async () => {
     if (!currentShop || !isValid) return
@@ -507,20 +488,6 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, onO
                   value={cashTendered}
                   onChange={(e) => setCashTendered(e.target.value)}
                 />
-              </div>
-
-              <div className="quick-cash">
-                {quickPresets.map((p, idx) => (
-                  <button
-                    key={p}
-                    type="button"
-                    className="quick-cash-btn"
-                    onClick={() => setCashTendered(String(p))}
-                    title={`Shortcut: F${idx + 5}`}
-                  >
-                    Rs. {p.toLocaleString()} <span style={{ opacity: 0.5, fontSize: 10 }}>[F{idx + 5}]</span>
-                  </button>
-                ))}
               </div>
 
               <div className="change-row">
