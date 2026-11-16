@@ -27,6 +27,13 @@ import { ProductImagePicker } from './ProductImagePicker'
 import { InventoryFilters } from '../inventory/InventoryFilters'
 import { ItemDiscountModal } from '../inventory/ItemDiscountModal'
 import { useBarcodeScanner, playScanBeep } from '../../hooks/useBarcodeScanner'
+import { sanitizeBarcode, findProductByBarcode } from '../../lib/barcodeHelper'
+import {
+  type ProductDiscountTier,
+  parseDiscountTiers,
+  formatTierPill,
+  formatDiscountSummaryText
+} from '../../lib/discountHelper'
 
 export const ProductsPage: React.FC = () => {
   const currentShop = useAppStore((state) => state.currentShop)
@@ -47,6 +54,8 @@ export const ProductsPage: React.FC = () => {
   const [modalSellingPrice, setModalSellingPrice] = useState<number>(0)
   const [modalCostPrice, setModalCostPrice] = useState<number>(0)
   const [modalDiscountType, setModalDiscountType] = useState<string>('NONE')
+  const [modalDiscountTiers, setModalDiscountTiers] = useState<ProductDiscountTier[]>([])
+  const [isModalTierBuilderOpen, setIsModalTierBuilderOpen] = useState<boolean>(false)
   const [quickDiscountProduct, setQuickDiscountProduct] = useState<Product | null>(null)
   const [barcodeScannedHighlight, setBarcodeScannedHighlight] = useState<boolean>(false)
   const hasScannedBarcodeRef = useRef<boolean>(false)
@@ -100,7 +109,9 @@ export const ProductsPage: React.FC = () => {
       setModalSellingPrice(product.price || 0)
       setModalCostPrice(product.cost_price || 0)
       const pDiscType = product.discount_type || (product as any).discountType || 'NONE'
-      setModalDiscountType(pDiscType)
+      const pDiscTiers = parseDiscountTiers(product.discount_tiers ?? (product as any).discountTiers)
+      setModalDiscountType(pDiscType === 'NONE' && pDiscTiers.length > 0 ? 'QTY_TIERS' : pDiscType)
+      setModalDiscountTiers(pDiscTiers)
       setProdStockWeightMode(product.unit?.toLowerCase() === 'g' ? 'g' : 'kg')
 
       form.setFieldsValue({
@@ -123,6 +134,7 @@ export const ProductsPage: React.FC = () => {
       setModalSellingPrice(0)
       setModalCostPrice(0)
       setModalDiscountType('NONE')
+      setModalDiscountTiers([])
       setProdStockWeightMode('kg')
       form.resetFields()
 
@@ -152,19 +164,21 @@ export const ProductsPage: React.FC = () => {
     }, 100)
   }
 
-  const applyScannedOrTypedBarcode = (rawBarcode: string) => {
-    const scannedCode = rawBarcode.trim()
+  const applyScannedOrTypedBarcode = async (rawBarcode: string) => {
+    const scannedCode = sanitizeBarcode(rawBarcode)
     if (!scannedCode) return
 
-    const lower = scannedCode.toLowerCase()
-    const existing = products.find(
-      (p) =>
-        p.is_active !== false &&
-        (p.is_active as any) !== 0 &&
-        (p as any).isActive !== false &&
-        ((p.barcode && p.barcode.trim().toLowerCase() === lower) ||
-          (p.item_code && p.item_code.trim().toLowerCase() === lower))
-    )
+    let existing = findProductByBarcode(products, scannedCode)
+    if (!existing && currentShop?.id) {
+      try {
+        const dbMatch = await productsApi.getByBarcode(scannedCode, currentShop.id)
+        if (dbMatch && dbMatch.id) {
+          existing = normalizeProduct(dbMatch, currentShop.id)
+        }
+      } catch {
+        // Fallback miss handled as new barcode
+      }
+    }
 
     playScanBeep('success')
     hasScannedBarcodeRef.current = true
@@ -175,7 +189,9 @@ export const ProductsPage: React.FC = () => {
       setModalSellingPrice(existing.price || 0)
       setModalCostPrice(existing.cost_price || 0)
       const pDiscType = existing.discount_type || (existing as any).discountType || 'NONE'
-      setModalDiscountType(pDiscType)
+      const pDiscTiers = parseDiscountTiers(existing.discount_tiers ?? (existing as any).discountTiers)
+      setModalDiscountType(pDiscType === 'NONE' && pDiscTiers.length > 0 ? 'QTY_TIERS' : pDiscType)
+      setModalDiscountTiers(pDiscTiers)
       setProdStockWeightMode(existing.unit?.toLowerCase() === 'g' ? 'g' : 'kg')
 
       form.setFieldsValue({
@@ -236,23 +252,25 @@ export const ProductsPage: React.FC = () => {
 
   // Listen for hardware barcode scanner on Products Page (both when Modal is open or closed)
   useBarcodeScanner(
-    (rawBarcode) => {
-      const scannedCode = rawBarcode.trim()
+    async (rawBarcode) => {
+      const scannedCode = sanitizeBarcode(rawBarcode)
       if (!scannedCode) return
 
       if (isModalOpen) {
-        applyScannedOrTypedBarcode(scannedCode)
+        await applyScannedOrTypedBarcode(scannedCode)
         return
       }
 
-      // Modal is closed: check if barcode already exists in catalog
-      const lower = scannedCode.toLowerCase()
-      const existing = products.find(
-        (p) =>
-          p.is_active !== false &&
-          ((p.barcode && p.barcode.trim().toLowerCase() === lower) ||
-            (p.item_code && p.item_code.trim().toLowerCase() === lower))
-      )
+      // Modal is closed: check if barcode already exists in catalog (and live DB)
+      let existing = findProductByBarcode(products, scannedCode)
+      if (!existing && currentShop?.id) {
+        try {
+          const dbMatch = await productsApi.getByBarcode(scannedCode, currentShop.id)
+          if (dbMatch && dbMatch.id) {
+            existing = normalizeProduct(dbMatch, currentShop.id)
+          }
+        } catch {}
+      }
 
       playScanBeep('success')
       if (existing) {
@@ -321,8 +339,15 @@ export const ProductsPage: React.FC = () => {
       const finalImagePath = values.image_path || (editingProduct ? (editingProduct.image_path || (editingProduct as any).imagePath) : undefined) || getAutoMatchedProductImage(values.name, selCat?.name)
 
       const discountType = values.discount_type || 'NONE'
-      const discountValue = Number(values.discount_value) || 0
-      const discountMinQty = Number(values.discount_min_qty) || 1
+      const discountTiers = discountType === 'QTY_TIERS' ? modalDiscountTiers : []
+      const discountValue =
+        discountType === 'QTY_TIERS' && discountTiers.length > 0
+          ? discountTiers[0].value
+          : (Number(values.discount_value) || 0)
+      const discountMinQty =
+        discountType === 'QTY_TIERS' && discountTiers.length > 0
+          ? discountTiers[0].minQty
+          : (Number(values.discount_min_qty) || 1)
       const discountLabel = values.discount_label ? values.discount_label.trim() : ''
 
       if (editingProduct) {
@@ -342,7 +367,8 @@ export const ProductsPage: React.FC = () => {
           discountType,
           discountValue,
           discountMinQty,
-          discountLabel
+          discountLabel,
+          discountTiers
         })
         message.success('Product details updated successfully via Backend API!')
       } else {
@@ -363,13 +389,15 @@ export const ProductsPage: React.FC = () => {
           discountType,
           discountValue,
           discountMinQty,
-          discountLabel
+          discountLabel,
+          discountTiers
         })
         message.success(`Product "${values.name}" (Code: ${itemCode}) created via Backend API!`)
       }
 
       setIsModalOpen(false)
       await loadData()
+      window.dispatchEvent(new CustomEvent('pos:products-updated'))
     } catch (err: any) {
       console.error('Failed to save product:', err)
       message.error(err.message || 'Failed to save product')
@@ -1016,13 +1044,13 @@ export const ProductsPage: React.FC = () => {
                               >
                                 <Percent size={10} />
                                 <span>
-                                  {product.discount_type === 'PERCENT'
-                                    ? `${product.discount_value}% OFF`
-                                    : product.discount_type === 'FLAT'
-                                    ? `-Rs. ${product.discount_value}/item`
-                                    : product.discount_type === 'QTY_PERCENT'
-                                    ? `Qty ${product.discount_min_qty}+ → ${product.discount_value}%`
-                                    : `Qty ${product.discount_min_qty}+ → -Rs. ${product.discount_value}`}
+                                  {formatDiscountSummaryText({
+                                    discountType: product.discount_type,
+                                    discountValue: product.discount_value,
+                                    discountMinQty: product.discount_min_qty,
+                                    discountLabel: product.discount_label,
+                                    discountTiers: product.discount_tiers ?? (product as any).discountTiers
+                                  }) || 'Discount Active'}
                                 </span>
                               </button>
                             </div>
@@ -1847,18 +1875,61 @@ export const ProductsPage: React.FC = () => {
                   size="large"
                   style={{ width: '100%', borderRadius: 8 }}
                   value={modalDiscountType}
-                  onChange={(val) => setModalDiscountType(val)}
+                  onChange={(val) => {
+                    setModalDiscountType(val)
+                    if (val === 'QTY_TIERS' && modalDiscountTiers.length === 0) {
+                      setIsModalTierBuilderOpen(true)
+                    }
+                  }}
                   options={[
                     { value: 'NONE', label: 'None (No Discount)' },
+                    { value: 'QTY_TIERS', label: 'Multi-Level Qty Pricing (2+, 4+, ...)' },
                     { value: 'PERCENT', label: 'Flat % Discount (Unconditional)' },
                     { value: 'FLAT', label: 'Flat Rs. Off / Item (Unconditional)' },
-                    { value: 'QTY_PERCENT', label: 'Quantity Tier: % Off (e.g. 3+ Items)' },
-                    { value: 'QTY_FLAT', label: 'Quantity Tier: Rs. Off (e.g. 3+ Items)' }
+                    { value: 'QTY_PERCENT', label: 'Single Qty Tier: % Off (e.g. 3+ Items)' },
+                    { value: 'QTY_FLAT', label: 'Single Qty Tier: Rs. Off (e.g. 3+ Items)' }
                   ]}
                 />
               </Form.Item>
 
-              {modalDiscountType !== 'NONE' && (
+              {modalDiscountType === 'QTY_TIERS' ? (
+                <div style={{ background: '#eff6ff', border: '1px solid #93c5fd', borderRadius: 10, padding: '10px 12px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: '#1e40af' }}>
+                      Multi-Level Qty Tiers ({modalDiscountTiers.length} levels)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setIsModalTierBuilderOpen(true)}
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: 6,
+                        border: '1px solid #2563eb',
+                        background: '#2563eb',
+                        color: '#ffffff',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Configure 2+, 4+ Levels
+                    </button>
+                  </div>
+                  {modalDiscountTiers.length > 0 ? (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                      {modalDiscountTiers.map((t, i) => (
+                        <span key={i} style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 99, background: '#dbeafe', color: '#1e40af', border: '1px solid #93c5fd' }}>
+                          {formatTierPill(t, modalSellingPrice)}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: 11, color: '#64748b' }}>
+                      Click &quot;Configure 2+, 4+ Levels&quot; to set quantity-based unit prices.
+                    </div>
+                  )}
+                </div>
+              ) : modalDiscountType !== 'NONE' && (
                 <>
                   <div style={{ display: 'grid', gridTemplateColumns: (modalDiscountType === 'QTY_PERCENT' || modalDiscountType === 'QTY_FLAT') ? '1fr 1fr' : '1fr', gap: 10 }}>
                     <Form.Item
@@ -1916,6 +1987,34 @@ export const ProductsPage: React.FC = () => {
         </Form>
       </Modal>
 
+      <ItemDiscountModal
+        open={isModalTierBuilderOpen}
+        onClose={() => setIsModalTierBuilderOpen(false)}
+        productName={String(form.getFieldValue('name') || '').trim() || 'Product'}
+        sellingPrice={modalSellingPrice}
+        costPrice={modalCostPrice}
+        unit={String(form.getFieldValue('unit') || 'pcs')}
+        barcode={form.getFieldValue('barcode')}
+        defaultTab="tier"
+        initialConfig={{
+          discountType: modalDiscountType as any,
+          discountValue: Number(form.getFieldValue('discount_value') || 0),
+          discountMinQty: Number(form.getFieldValue('discount_min_qty') || 1),
+          discountLabel: String(form.getFieldValue('discount_label') || ''),
+          discountTiers: modalDiscountTiers
+        }}
+        onApply={(cfg) => {
+          setModalDiscountType(cfg.discountType)
+          setModalDiscountTiers(cfg.discountTiers || [])
+          form.setFieldsValue({
+            discount_type: cfg.discountType,
+            discount_value: cfg.discountValue,
+            discount_min_qty: cfg.discountMinQty,
+            discount_label: cfg.discountLabel
+          })
+        }}
+      />
+
       {/* Dedicated Tabbed Item Discount Modal */}
       {quickDiscountProduct && (
         <ItemDiscountModal
@@ -1926,15 +2025,33 @@ export const ProductsPage: React.FC = () => {
           costPrice={quickDiscountProduct.cost_price}
           unit={quickDiscountProduct.unit}
           barcode={quickDiscountProduct.barcode}
+          defaultTab={
+            (quickDiscountProduct.discount_type || (quickDiscountProduct as any).discountType || 'NONE') === 'NONE'
+              ? 'tier'
+              : undefined
+          }
           initialConfig={{
             discountType: (quickDiscountProduct.discount_type || (quickDiscountProduct as any).discountType || 'NONE') as any,
             discountValue: quickDiscountProduct.discount_value !== undefined ? Number(quickDiscountProduct.discount_value) : ((quickDiscountProduct as any).discountValue !== undefined ? Number((quickDiscountProduct as any).discountValue) : 0),
             discountMinQty: quickDiscountProduct.discount_min_qty !== undefined ? Number(quickDiscountProduct.discount_min_qty) : ((quickDiscountProduct as any).discountMinQty !== undefined ? Number((quickDiscountProduct as any).discountMinQty) : 1),
-            discountLabel: quickDiscountProduct.discount_label || (quickDiscountProduct as any).discountLabel || ''
+            discountLabel: quickDiscountProduct.discount_label || (quickDiscountProduct as any).discountLabel || '',
+            discountTiers: parseDiscountTiers(quickDiscountProduct.discount_tiers ?? (quickDiscountProduct as any).discountTiers)
           }}
           onApply={async (cfg) => {
             try {
               await productsApi.update(quickDiscountProduct.id, {
+                shopId: currentShop?.id,
+                shop_id: currentShop?.id,
+                categoryId: quickDiscountProduct.category_id,
+                name: quickDiscountProduct.name,
+                description: quickDiscountProduct.description,
+                price: quickDiscountProduct.price,
+                costPrice: quickDiscountProduct.cost_price,
+                barcode: quickDiscountProduct.barcode,
+                unit: quickDiscountProduct.unit || 'pcs',
+                trackInventory: Boolean(quickDiscountProduct.track_inventory),
+                isActive: quickDiscountProduct.is_active !== false,
+                imagePath: quickDiscountProduct.image_path,
                 discount_type: cfg.discountType,
                 discountType: cfg.discountType,
                 discount_value: cfg.discountValue,
@@ -1942,7 +2059,9 @@ export const ProductsPage: React.FC = () => {
                 discount_min_qty: cfg.discountMinQty,
                 discountMinQty: cfg.discountMinQty,
                 discount_label: cfg.discountLabel,
-                discountLabel: cfg.discountLabel
+                discountLabel: cfg.discountLabel,
+                discountTiers: cfg.discountTiers || [],
+                discount_tiers: cfg.discountTiers || []
               } as any)
               if (cfg.discountType !== 'NONE') {
                 message.success(`Discount updated for ${quickDiscountProduct.name}`)

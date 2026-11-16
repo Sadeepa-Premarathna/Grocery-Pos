@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { Product } from '../types/product'
 import { OrderItem, DiscountType, PaymentMethod } from '../types/order'
+import { type ProductDiscountTier, parseDiscountTiers, computeTierUnitPrice, computeTierSubtotal } from '../lib/discountHelper'
 
 export interface CartItem extends OrderItem {
   barcode?: string
@@ -12,7 +13,16 @@ export interface CartItem extends OrderItem {
   discount_value?: number
   discount_min_qty?: number
   discount_label?: string
+  discount_tiers?: ProductDiscountTier[]
   promo_label?: string
+}
+
+export interface ComputedDiscountResult {
+  discount: number
+  promoLabel?: string
+  effectiveUnitPrice?: number
+  activeTier?: ProductDiscountTier
+  nextTier?: ProductDiscountTier
 }
 
 export function computeItemDiscount(
@@ -21,33 +31,81 @@ export function computeItemDiscount(
   discountMinQty: number | undefined,
   discountLabel: string | undefined,
   quantity: number,
-  unitPrice: number
-): { discount: number; promoLabel?: string } {
-  if (!discountType || discountType === 'NONE' || !discountValue || discountValue <= 0) {
+  unitPrice: number,
+  discountTiers?: ProductDiscountTier[] | string | null
+): ComputedDiscountResult {
+  const parsedTiers = parseDiscountTiers(discountTiers)
+  const normType = String(discountType || 'NONE').toUpperCase()
+
+  if (parsedTiers.length > 0 && (normType === 'QTY_TIERS' || normType === 'NONE')) {
+    const activeTier = [...parsedTiers].reverse().find((t) => quantity >= t.minQty)
+    const nextTier = parsedTiers.find((t) => t.minQty > quantity)
+
+    if (!activeTier) {
+      const firstTier = parsedTiers[0]
+      const diff = Math.round((firstTier.minQty - quantity) * 1000) / 1000
+      if (firstTier.type === 'TOTAL_PRICE') {
+        return {
+          discount: 0,
+          promoLabel: `Add ${diff} more -> ${firstTier.minQty} for Rs. ${firstTier.value.toLocaleString()}`,
+          nextTier: firstTier
+        }
+      }
+      const targetPrice = computeTierUnitPrice(firstTier, unitPrice)
+      return {
+        discount: 0,
+        promoLabel: `Add ${diff} more for Rs. ${targetPrice.toLocaleString()} each (${firstTier.minQty}+)`,
+        nextTier: firstTier
+      }
+    }
+
+    const grossTotal = Math.round(quantity * unitPrice * 100) / 100
+    const tieredTotal = computeTierSubtotal(activeTier, quantity, unitPrice)
+    const totalDiscount = Math.max(0, Math.round((grossTotal - tieredTotal) * 100) / 100)
+    const effectiveUnit = computeTierUnitPrice(activeTier, unitPrice)
+    const tierDesc =
+      activeTier.type === 'TOTAL_PRICE'
+        ? `${activeTier.minQty}+ -> Rs. ${effectiveUnit.toLocaleString()}/u (${activeTier.minQty} for Rs. ${activeTier.value.toLocaleString()})`
+        : activeTier.type === 'FIXED_PRICE'
+          ? `${activeTier.minQty}+ -> Rs. ${effectiveUnit.toLocaleString()}/u`
+          : activeTier.type === 'PERCENT'
+            ? `${activeTier.minQty}+ -> ${activeTier.value}% OFF`
+            : `${activeTier.minQty}+ -> Rs. ${activeTier.value} OFF/u`
+
+    return {
+      discount: totalDiscount,
+      promoLabel: tierDesc,
+      effectiveUnitPrice: effectiveUnit,
+      activeTier,
+      nextTier
+    }
+  }
+
+  if (!normType || normType === 'NONE' || !discountValue || discountValue <= 0) {
     return { discount: 0 }
   }
 
   const minQty = Math.max(1, discountMinQty || 1)
-  const isQtyTier = discountType === 'QTY_PERCENT' || discountType === 'QTY_FLAT'
+  const isQtyTier = normType === 'QTY_PERCENT' || normType === 'QTY_FLAT'
 
   if (isQtyTier && quantity < minQty) {
     const diff = Math.round((minQty - quantity) * 1000) / 1000
     return {
       discount: 0,
-      promoLabel: `Add ${diff} ${discountType === 'QTY_PERCENT' ? 'more for' : 'more to get'} promo discount`
+      promoLabel: `Add ${diff} ${normType === 'QTY_PERCENT' ? 'more for' : 'more to get'} promo discount`
     }
   }
 
   let totalDiscount = 0
   let label = discountLabel ? discountLabel.trim() : ''
 
-  if (discountType === 'PERCENT' || discountType === 'QTY_PERCENT') {
+  if (normType === 'PERCENT' || normType === 'QTY_PERCENT') {
     const pct = Math.min(100, Math.max(0, discountValue))
     totalDiscount = Math.round(quantity * unitPrice * (pct / 100) * 100) / 100
     if (!label) {
       label = isQtyTier ? `${pct}% OFF (Min ${minQty})` : `${pct}% OFF`
     }
-  } else if (discountType === 'FLAT' || discountType === 'QTY_FLAT') {
+  } else if (normType === 'FLAT' || normType === 'QTY_FLAT') {
     const perItem = Math.min(unitPrice, discountValue)
     totalDiscount = Math.round(quantity * perItem * 100) / 100
     if (!label) {
@@ -128,13 +186,21 @@ export const useCartStore = create<CartState>((set, get) => ({
           }
         }
 
+        const prodTiers = parseDiscountTiers(product.discount_tiers ?? (product as any).discountTiers)
+        const discType = product.discount_type || (product as any).discountType || existing.discount_type
+        const discVal = product.discount_value ?? (product as any).discountValue ?? existing.discount_value
+        const discMin = product.discount_min_qty ?? (product as any).discountMinQty ?? existing.discount_min_qty
+        const discLbl = product.discount_label ?? (product as any).discountLabel ?? existing.discount_label
+        const effectiveTiers = prodTiers.length > 0 || (discType === 'QTY_TIERS') ? prodTiers : existing.discount_tiers
+
         const disc = computeItemDiscount(
-          existing.discount_type,
-          existing.discount_value,
-          existing.discount_min_qty,
-          existing.discount_label,
+          discType,
+          discVal,
+          discMin,
+          discLbl,
           newQty,
-          existing.unit_price
+          existing.unit_price,
+          effectiveTiers
         )
 
         const calculatedSubtotal = customSubtotal !== undefined
@@ -142,6 +208,11 @@ export const useCartStore = create<CartState>((set, get) => ({
           : Math.max(0, Math.round((newQty * existing.unit_price - disc.discount) * 100) / 100)
 
         existing.quantity = newQty
+        existing.discount_type = discType
+        existing.discount_value = discVal
+        existing.discount_min_qty = discMin
+        existing.discount_label = discLbl
+        existing.discount_tiers = effectiveTiers
         existing.discount = disc.discount
         existing.promo_label = disc.promoLabel
         existing.subtotal = calculatedSubtotal
@@ -156,8 +227,9 @@ export const useCartStore = create<CartState>((set, get) => ({
         const discVal = Number(product.discount_value ?? (product as any).discountValue ?? 0)
         const discMin = Number(product.discount_min_qty ?? (product as any).discountMinQty ?? 1)
         const discLbl = String(product.discount_label || (product as any).discountLabel || '')
+        const discTiers = parseDiscountTiers(product.discount_tiers ?? (product as any).discountTiers)
 
-        const disc = computeItemDiscount(discType, discVal, discMin, discLbl, qty, product.price)
+        const disc = computeItemDiscount(discType, discVal, discMin, discLbl, qty, product.price, discTiers)
 
         const calculatedSubtotal = customSubtotal !== undefined
           ? Math.max(0, Math.round(customSubtotal * 100) / 100)
@@ -181,7 +253,8 @@ export const useCartStore = create<CartState>((set, get) => ({
           discount_type: discType,
           discount_value: discVal,
           discount_min_qty: discMin,
-          discount_label: discLbl
+          discount_label: discLbl,
+          discount_tiers: discTiers
         }
         return { items: [...state.items, newItem] }
       }
@@ -212,7 +285,8 @@ export const useCartStore = create<CartState>((set, get) => ({
             item.discount_min_qty,
             item.discount_label,
             qty,
-            item.unit_price
+            item.unit_price,
+            item.discount_tiers
           )
           return {
             ...item,
@@ -245,7 +319,8 @@ export const useCartStore = create<CartState>((set, get) => ({
             item.discount_min_qty,
             item.discount_label,
             qty,
-            item.unit_price
+            item.unit_price,
+            item.discount_tiers
           )
           return {
             ...item,
@@ -293,7 +368,7 @@ export const useCartStore = create<CartState>((set, get) => ({
 
   getSubtotal: () => {
     return Math.round(
-      get().items.reduce((sum, item) => sum + (item.quantity * item.unit_price), 0) * 100
+      get().items.reduce((sum, item) => sum + ((item.subtotal || 0) + (item.discount || 0)), 0) * 100
     ) / 100
   },
 
@@ -301,15 +376,18 @@ export const useCartStore = create<CartState>((set, get) => ({
     const { discountType, discountValue, items } = get()
     const itemDiscounts = items.reduce((sum, item) => sum + (item.discount || 0), 0)
     const grossSubtotal = get().getSubtotal()
+    const netAfterItemDiscounts = Math.max(0, grossSubtotal - itemDiscounts)
 
     let orderDiscount = 0
     if (discountType === 'percent') {
-      orderDiscount = (grossSubtotal * discountValue) / 100
+      const clampedPercent = Math.min(100, Math.max(0, Number(discountValue) || 0))
+      orderDiscount = (netAfterItemDiscounts * clampedPercent) / 100
     } else {
-      orderDiscount = discountValue
+      orderDiscount = Math.max(0, Number(discountValue) || 0)
     }
 
-    return Math.round((itemDiscounts + orderDiscount) * 100) / 100
+    const totalDiscount = Math.round((itemDiscounts + orderDiscount) * 100) / 100
+    return Math.min(grossSubtotal, totalDiscount)
   },
 
   getTaxAmount: () => {

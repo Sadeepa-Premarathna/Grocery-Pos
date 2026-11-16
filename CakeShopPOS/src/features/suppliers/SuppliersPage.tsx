@@ -139,11 +139,11 @@ export const SuppliersPage: React.FC = () => {
       const rowCost = Number(p.totalCost) || (Number(p.quantity) * Number(p.costPerUnit)) || 0
       stats[supId].totalPurchases += rowCost
 
-      const isCash = (p.paymentMethod || 'CASH').toUpperCase() === 'CASH'
-      if (isCash) {
-        stats[supId].cashPurchases += rowCost
-      } else {
+      const isCredit = (p.paymentMethod || 'CASH').toUpperCase() === 'CREDIT'
+      if (isCredit) {
         stats[supId].creditPurchases += rowCost
+      } else {
+        stats[supId].cashPurchases += rowCost
       }
 
       // Group into consolidated bill by invoiceNo or date

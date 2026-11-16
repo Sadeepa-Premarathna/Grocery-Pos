@@ -197,13 +197,18 @@ export const OrdersPage: React.FC = () => {
         totalItemsSold += Number(item.quantity || 0)
       })
 
-      const method = o.payments?.[0]?.method?.toUpperCase()
-      const amt = Number(o.payments?.[0]?.amount ?? o.totalAmount ?? 0)
-      if (method === 'CARD') {
-        totalCard += amt
-      } else {
-        totalCash += amt
-      }
+      const orderPayments = o.payments && o.payments.length > 0
+        ? o.payments
+        : [{ method: 'CASH', amount: o.totalAmount ?? 0 }]
+      orderPayments.forEach((p: any) => {
+        const method = String(p?.method || '').toUpperCase()
+        const amt = Number(p?.amount ?? 0)
+        if (method === 'CARD') {
+          totalCard += amt
+        } else if (method === 'CASH') {
+          totalCash += amt
+        }
+      })
     })
 
     return {

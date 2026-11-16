@@ -21,6 +21,8 @@ export interface DBProduct {
   discount_value?: number
   discount_min_qty?: number
   discount_label?: string
+  discount_tiers?: string | any[]
+  discountTiers?: string | any[]
   created_at: string
   updated_at: string
   category_name?: string
@@ -60,8 +62,8 @@ export const productRepo = {
       FROM products p
       LEFT JOIN categories c ON p.category_id = c.id
       LEFT JOIN inventory i ON p.id = i.product_id AND (i.shop_id = ? OR i.shop_id IS NULL)
-      WHERE p.is_active = 1
-        AND p.shop_id = ?
+      WHERE (p.is_active = 1 OR p.is_active IS NULL)
+        AND (p.shop_id = ? OR p.shop_id IS NULL)
       ORDER BY c.sort_order ASC, p.name ASC
     `,
       [shopId, shopId]
@@ -69,10 +71,20 @@ export const productRepo = {
   },
 
   /**
-   * Look up product by barcode or item_code for a specific shop/branch.
+   * Look up product by barcode or item_code for a specific shop/branch (normalized, case-insensitive, UPC/EAN leading-zero aware).
    */
   getByBarcode: async (shopId: string, barcode: string): Promise<DBProduct | undefined> => {
     const db = await getDatabase()
+    const clean = String(barcode || '').replace(/[\r\n\t\x00-\x1F\x7F]/g, '').trim()
+    if (!clean) return undefined
+
+    const altVariant =
+      /^\d+$/.test(clean) && clean.length === 13 && clean.startsWith('0')
+        ? clean.slice(1)
+        : /^\d+$/.test(clean) && clean.length === 12
+        ? '0' + clean
+        : clean
+
     if (!shopId) {
       return db.queryOne<DBProduct>(
         `
@@ -84,10 +96,14 @@ export const productRepo = {
         FROM products p
         LEFT JOIN categories c ON p.category_id = c.id
         LEFT JOIN inventory i ON p.id = i.product_id
-        WHERE (p.barcode = ? OR p.item_code = ?) AND p.is_active = 1
+        WHERE (p.is_active = 1 OR p.is_active IS NULL)
+          AND (
+            LOWER(TRIM(COALESCE(p.barcode, ''))) IN (LOWER(?), LOWER(?))
+            OR LOWER(TRIM(COALESCE(p.item_code, ''))) IN (LOWER(?), LOWER(?))
+          )
         LIMIT 1
       `,
-        [barcode, barcode]
+        [clean, altVariant, clean, altVariant]
       )
     }
     return db.queryOne<DBProduct>(
@@ -100,11 +116,15 @@ export const productRepo = {
       FROM products p
       LEFT JOIN categories c ON p.category_id = c.id
       LEFT JOIN inventory i ON p.id = i.product_id AND (i.shop_id = ? OR i.shop_id IS NULL)
-      WHERE (p.barcode = ? OR p.item_code = ?) AND p.is_active = 1
-        AND p.shop_id = ?
+      WHERE (p.is_active = 1 OR p.is_active IS NULL)
+        AND (p.shop_id = ? OR p.shop_id IS NULL)
+        AND (
+          LOWER(TRIM(COALESCE(p.barcode, ''))) IN (LOWER(?), LOWER(?))
+          OR LOWER(TRIM(COALESCE(p.item_code, ''))) IN (LOWER(?), LOWER(?))
+        )
       LIMIT 1
     `,
-      [shopId, barcode, barcode, shopId]
+      [shopId, shopId, clean, altVariant, clean, altVariant]
     )
   },
 
@@ -115,20 +135,27 @@ export const productRepo = {
     const db = await getDatabase()
     const productId = product.id || uuidv4()
     const categoryId = product.category_id || product.categoryId || null
-    const itemCode = product.item_code || product.itemCode || product.barcode || ('ITM-' + Date.now().toString().slice(-6))
-    const cleanBarcode = product.barcode ? String(product.barcode).trim() : null
+    const sanitize = (v: any) => String(v || '').replace(/[\r\n\t\x00-\x1F\x7F]/g, '').trim()
+    const cleanBarcodeVal = sanitize(product.barcode)
+    const cleanBarcode = cleanBarcodeVal || null
+    const rawItemCode = sanitize(product.item_code || product.itemCode)
+    const itemCode = rawItemCode || cleanBarcode || ('ITM-' + Date.now().toString().slice(-6))
     const shopId = product.shop_id || product.shopId || KATUGASTOTA_ID
     const discountType = product.discount_type || product.discountType || 'NONE'
     const discountValue = Number(product.discount_value ?? product.discountValue ?? 0)
     const discountMinQty = Number(product.discount_min_qty ?? product.discountMinQty ?? 1)
     const discountLabel = String(product.discount_label || product.discountLabel || '')
+    const rawTiers = product.discount_tiers ?? product.discountTiers
+    const discountTiers = Array.isArray(rawTiers)
+      ? JSON.stringify(rawTiers)
+      : (typeof rawTiers === 'string' && rawTiers.trim() ? rawTiers.trim() : '[]')
 
     // If an existing product has this id OR this item_code OR this barcode in this shop, reuse existing id to update it safely
     const existing = db.queryOne<any>(
       `SELECT id FROM products 
        WHERE id = ? 
-          OR (item_code = ? AND item_code != '' AND (shop_id = ? OR shop_id IS NULL))
-          OR (? IS NOT NULL AND ? != '' AND barcode = ? AND (shop_id = ? OR shop_id IS NULL))
+          OR (LOWER(TRIM(COALESCE(item_code, ''))) = LOWER(?) AND item_code != '' AND (shop_id = ? OR shop_id IS NULL))
+          OR (? IS NOT NULL AND ? != '' AND LOWER(TRIM(COALESCE(barcode, ''))) = LOWER(?) AND (shop_id = ? OR shop_id IS NULL))
        LIMIT 1;`,
       [productId, itemCode, shopId, cleanBarcode, cleanBarcode, cleanBarcode, shopId]
     )
@@ -159,9 +186,9 @@ export const productRepo = {
       INSERT INTO products (
         id, category_id, item_code, name, description, price, cost_price,
         barcode, image_path, unit, track_inventory, is_active, shop_id,
-        discount_type, discount_value, discount_min_qty, discount_label,
+        discount_type, discount_value, discount_min_qty, discount_label, discount_tiers,
         updated_at, sync_status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), 'pending')
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), 'pending')
       ON CONFLICT(id) DO UPDATE SET
         category_id = excluded.category_id,
         item_code = excluded.item_code,
@@ -182,6 +209,7 @@ export const productRepo = {
         discount_value = excluded.discount_value,
         discount_min_qty = excluded.discount_min_qty,
         discount_label = excluded.discount_label,
+        discount_tiers = excluded.discount_tiers,
         sync_status = 'pending',
         updated_at = datetime('now')
     `,
@@ -202,7 +230,8 @@ export const productRepo = {
         discountType,
         discountValue,
         discountMinQty,
-        discountLabel
+        discountLabel,
+        discountTiers
       ]
     )
 
@@ -228,7 +257,7 @@ export const productRepo = {
       INSERT INTO sync_queue (table_name, operation, record_id, payload, status, created_at)
       VALUES ('products', 'UPSERT', ?, ?, 'pending', datetime('now'))
     `,
-      [targetId, JSON.stringify({ ...product, id: targetId, category_id: categoryId, item_code: itemCode, barcode: cleanBarcode, shop_id: shopId, discount_type: discountType, discount_value: discountValue, discount_min_qty: discountMinQty, discount_label: discountLabel })]
+      [targetId, JSON.stringify({ ...product, id: targetId, category_id: categoryId, item_code: itemCode, barcode: cleanBarcode, shop_id: shopId, discount_type: discountType, discount_value: discountValue, discount_min_qty: discountMinQty, discount_label: discountLabel, discount_tiers: discountTiers })]
     )
 
     db.save()

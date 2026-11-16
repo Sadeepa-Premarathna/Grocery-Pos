@@ -334,11 +334,18 @@ function buildUpsertSql(table: string, keys: string[], conflict: string, hasSync
   }
 
   const setClause = updatable
-    .map((k) =>
-      table === 'products' && k === 'image_path'
-        ? `"image_path" = CASE WHEN products.image_path IS NOT NULL AND products.image_path != '' THEN products.image_path ELSE excluded.image_path END`
-        : `"${k}" = excluded."${k}"`
-    )
+    .map((k) => {
+      if (table === 'products' && k === 'image_path') {
+        return `"image_path" = CASE WHEN products.image_path IS NOT NULL AND products.image_path != '' THEN products.image_path ELSE excluded.image_path END`
+      }
+      if (table === 'products' && k === 'barcode') {
+        return `"barcode" = CASE WHEN excluded.barcode IS NOT NULL AND excluded.barcode != '' THEN excluded.barcode ELSE products.barcode END`
+      }
+      if (table === 'products' && k === 'discount_tiers') {
+        return `"discount_tiers" = CASE WHEN excluded.discount_tiers IS NOT NULL AND excluded.discount_tiers != '' THEN excluded.discount_tiers ELSE products.discount_tiers END`
+      }
+      return `"${k}" = excluded."${k}"`
+    })
     .join(', ')
 
   // Never clobber rows that have local changes still waiting to be pushed.
@@ -819,6 +826,7 @@ export const syncService = {
               discount_value: Number(p.discount_value) || 0,
               discount_min_qty: Number(p.discount_min_qty) || 1,
               discount_label: p.discount_label || null,
+              discount_tiers: p.discount_tiers || '[]',
               sync_status: 'synced'
             }
 
@@ -826,8 +834,20 @@ export const syncService = {
               await postSupabase('products', [row])
             } catch (postErr: any) {
               const errMsg = postErr.message || ''
-              if (errMsg.includes('discount_')) {
-                const { discount_type, discount_value, discount_min_qty, discount_label, ...baseRow } = row
+              if (errMsg.includes('discount_tiers') && !errMsg.includes('discount_type')) {
+                const { discount_tiers: _dt, ...rowWithoutTiers } = row
+                try {
+                  await postSupabase('products', [rowWithoutTiers])
+                } catch (retryErr: any) {
+                  if ((retryErr.message || '').includes('discount_')) {
+                    const { discount_type, discount_value, discount_min_qty, discount_label, discount_tiers, ...baseRow } = row
+                    try {
+                      await postSupabase('products', [baseRow])
+                    } catch (_) {}
+                  }
+                }
+              } else if (errMsg.includes('discount_')) {
+                const { discount_type, discount_value, discount_min_qty, discount_label, discount_tiers, ...baseRow } = row
                 try {
                   await postSupabase('products', [baseRow])
                 } catch (_) {}

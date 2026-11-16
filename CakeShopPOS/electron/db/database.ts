@@ -810,6 +810,14 @@ export const getDatabase = async (): Promise<POSDatabase> => {
       console.warn('[Migration-19] User accounts migration error:', e)
     }
 
+    // ─── Migration 20: Multi-tier quantity discounts (discount_tiers JSON) ──────
+    try {
+      db.run(`ALTER TABLE products ADD COLUMN discount_tiers TEXT DEFAULT '[]';`)
+      console.log('[Migration-20] Added discount_tiers column to products table.')
+    } catch (_) {
+      /* column already exists */
+    }
+
     console.log(`[Migration] All migrations applied. DB version set to ${MASTER_DB_VERSION}.`)
   }
 

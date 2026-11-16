@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS products (
     discount_value  REAL DEFAULT 0,
     discount_min_qty REAL DEFAULT 1,
     discount_label  TEXT DEFAULT '',
+    discount_tiers  TEXT DEFAULT '[]',
     created_at      TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
     updated_at      TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
     sync_status     TEXT DEFAULT 'pending' CHECK (sync_status IN ('pending','synced','conflict')),

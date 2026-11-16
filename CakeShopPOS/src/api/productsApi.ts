@@ -1,4 +1,5 @@
 import { apiClient } from './apiClient'
+import { type ProductDiscountTier, parseDiscountTiers, serializeDiscountTiers } from '../lib/discountHelper'
 
 export interface ProductDto {
   id: string
@@ -35,6 +36,8 @@ export interface ProductDto {
   discount_min_qty?: number
   discountLabel?: string
   discount_label?: string
+  discountTiers?: ProductDiscountTier[]
+  discount_tiers?: ProductDiscountTier[] | string
 }
 
 export interface CreateProductRequest {
@@ -64,6 +67,8 @@ export interface CreateProductRequest {
   discount_min_qty?: number
   discountLabel?: string
   discount_label?: string
+  discountTiers?: ProductDiscountTier[]
+  discount_tiers?: ProductDiscountTier[] | string
 }
 
 export interface UpdateProductRequest {
@@ -90,6 +95,8 @@ export interface UpdateProductRequest {
   discount_min_qty?: number
   discountLabel?: string
   discount_label?: string
+  discountTiers?: ProductDiscountTier[]
+  discount_tiers?: ProductDiscountTier[] | string
 }
 
 export const productsApi = {
@@ -143,7 +150,9 @@ export const productsApi = {
             discount_min_qty: p.discount_min_qty !== undefined ? Number(p.discount_min_qty) : 1,
             discountMinQty: p.discount_min_qty !== undefined ? Number(p.discount_min_qty) : 1,
             discount_label: p.discount_label || p.discountLabel || '',
-            discountLabel: p.discount_label || p.discountLabel || ''
+            discountLabel: p.discount_label || p.discountLabel || '',
+            discount_tiers: parseDiscountTiers(p.discount_tiers ?? p.discountTiers),
+            discountTiers: parseDiscountTiers(p.discountTiers ?? p.discount_tiers)
           }))
         }
       }
@@ -167,10 +176,10 @@ export const productsApi = {
       if (api) {
         if (api.getProductByBarcode) {
           const p = await api.getProductByBarcode({ shopId, barcode })
-          if (p) return { ...p, imagePath: p.image_path || p.imagePath || '', image_path: p.image_path || p.imagePath || '' }
+          if (p) return { ...p, imagePath: p.image_path || p.imagePath || '', image_path: p.image_path || p.imagePath || '', discount_tiers: parseDiscountTiers(p.discount_tiers ?? p.discountTiers), discountTiers: parseDiscountTiers(p.discountTiers ?? p.discount_tiers) }
         } else if (api.dbQuery) {
           const p = await api.dbQuery('db:get-product-by-barcode', { shopId, barcode })
-          if (p) return { ...p, imagePath: p.image_path || p.imagePath || '', image_path: p.image_path || p.imagePath || '' }
+          if (p) return { ...p, imagePath: p.image_path || p.imagePath || '', image_path: p.image_path || p.imagePath || '', discount_tiers: parseDiscountTiers(p.discount_tiers ?? p.discountTiers), discountTiers: parseDiscountTiers(p.discountTiers ?? p.discount_tiers) }
         }
       }
       throw err
@@ -199,8 +208,10 @@ export const productsApi = {
       const id = res?.id || ((typeof crypto !== 'undefined' && crypto.randomUUID) 
         ? crypto.randomUUID() 
         : '00000000-0000-4000-8000-' + Date.now().toString(16).padStart(12, '0'))
-      const itemCode = res?.itemCode || (data.barcode ? String(data.barcode).trim() : (data.itemCode || data.item_code || ('ITM-' + Date.now().toString().slice(-6))))
-      const cleanBarcode = data.barcode ? String(data.barcode).trim() : null
+      const sanitize = (v: any) => String(v || '').replace(/[\r\n\t\x00-\x1F\x7F]/g, '').trim()
+      const cleanBarcodeVal = sanitize(data.barcode)
+      const cleanBarcode = cleanBarcodeVal || null
+      const itemCode = sanitize(res?.itemCode) || cleanBarcode || sanitize(data.itemCode || data.item_code) || ('ITM-' + Date.now().toString().slice(-6))
       const newProduct = {
         id,
         category_id: data.categoryId || data.category_id,
@@ -224,7 +235,9 @@ export const productsApi = {
         discount_min_qty: data.discountMinQty !== undefined ? Number(data.discountMinQty) : (data.discount_min_qty !== undefined ? Number(data.discount_min_qty) : 1),
         discountMinQty: data.discountMinQty !== undefined ? Number(data.discountMinQty) : (data.discount_min_qty !== undefined ? Number(data.discount_min_qty) : 1),
         discount_label: data.discountLabel || data.discount_label || '',
-        discountLabel: data.discountLabel || data.discount_label || ''
+        discountLabel: data.discountLabel || data.discount_label || '',
+        discount_tiers: serializeDiscountTiers(data.discountTiers ?? data.discount_tiers),
+        discountTiers: parseDiscountTiers(data.discountTiers ?? data.discount_tiers)
       }
       if (api.upsertProduct) {
         await api.upsertProduct(newProduct)
@@ -270,6 +283,7 @@ export const productsApi = {
 
     const api = typeof window !== 'undefined' ? (window as any).electronAPI : undefined
     if (api) {
+      const cleanBarcodeVal = data.barcode !== undefined ? String(data.barcode || '').replace(/[\r\n\t\x00-\x1F\x7F]/g, '').trim() : undefined
       const payloadIpc = {
         id,
         category_id: data.categoryId,
@@ -277,8 +291,8 @@ export const productsApi = {
         description: data.description,
         price: data.price,
         cost_price: data.costPrice,
-        barcode: data.barcode,
-        item_code: data.barcode,
+        barcode: cleanBarcodeVal,
+        ...(cleanBarcodeVal ? { item_code: cleanBarcodeVal } : {}),
         unit: data.unit,
         track_inventory: data.trackInventory ? 1 : 0,
         is_active: data.isActive ? 1 : 0,
@@ -291,6 +305,8 @@ export const productsApi = {
         discountMinQty: data.discountMinQty !== undefined ? Number(data.discountMinQty) : (data.discount_min_qty !== undefined ? Number(data.discount_min_qty) : 1),
         discount_label: data.discountLabel || data.discount_label || '',
         discountLabel: data.discountLabel || data.discount_label || '',
+        discount_tiers: serializeDiscountTiers(data.discountTiers ?? data.discount_tiers),
+        discountTiers: parseDiscountTiers(data.discountTiers ?? data.discount_tiers),
         ...(shopId ? { shop_id: shopId, shopId: shopId } : {})
       }
       if (api.upsertProduct) {

@@ -18,12 +18,15 @@ import {
   Layers,
   ChevronLeft,
   ChevronRight,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Tag
 } from 'lucide-react'
 import { Modal, Form, Select, InputNumber, Input, Segmented, Switch, message } from 'antd'
 import { Product, Category, normalizeProduct, normalizeCategory } from '../../types/product'
 import { productsApi } from '../../api/productsApi'
 import { categoriesApi } from '../../api/categoriesApi'
+import { ItemDiscountModal, type ItemDiscountConfig } from './ItemDiscountModal'
+import { parseDiscountTiers, tiersEqual, formatTierPill } from '../../lib/discountHelper'
 import { inventoryApi, StockPurchaseRecord } from '../../api/inventoryApi'
 import { suppliersApi, SupplierDto } from '../../api/suppliersApi'
 import { RefreshButton } from '../../components/RefreshButton'
@@ -38,6 +41,7 @@ import { generateCategoryItemCode } from '../../lib/skuGenerator'
 import { getAutoMatchedProductImage, getProductImageSrc } from '../../lib/imageHelper'
 import { ProductImagePicker } from '../products/ProductImagePicker'
 import { useBarcodeScanner, playScanBeep } from '../../hooks/useBarcodeScanner'
+import { sanitizeBarcode, findProductByBarcode } from '../../lib/barcodeHelper'
 
 export const InventoryPage: React.FC = () => {
   const currentShop = useAppStore((state) => state.currentShop)
@@ -66,6 +70,39 @@ export const InventoryPage: React.FC = () => {
   const [activeInventoryTab, setActiveInventoryTab] = useState<'inventory' | 'purchases'>('inventory')
   const [modalStep, setModalStep] = useState<0 | 1>(0)
   const [isAddSupplierModalOpen, setIsAddSupplierModalOpen] = useState(false)
+
+  const EMPTY_DISCOUNT_CONFIG: ItemDiscountConfig = {
+    discountType: 'NONE',
+    discountValue: 0,
+    discountMinQty: 1,
+    discountLabel: '',
+    discountTiers: []
+  }
+
+  const productToDiscountConfig = (prod?: Product | null): ItemDiscountConfig => {
+    if (!prod) return EMPTY_DISCOUNT_CONFIG
+    const rawTiers = parseDiscountTiers(prod.discount_tiers ?? (prod as any).discountTiers)
+    const rawType = (prod.discount_type || (prod as any).discountType || 'NONE') as ItemDiscountConfig['discountType']
+    return {
+      discountType: rawType === 'NONE' && rawTiers.length > 0 ? 'QTY_TIERS' : rawType,
+      discountValue: Number(prod.discount_value ?? (prod as any).discountValue ?? 0),
+      discountMinQty: Number(prod.discount_min_qty ?? (prod as any).discountMinQty ?? 1),
+      discountLabel: String(prod.discount_label || (prod as any).discountLabel || ''),
+      discountTiers: rawTiers
+    }
+  }
+
+  const [stockDiscountConfig, setStockDiscountConfig] = useState<ItemDiscountConfig>(EMPTY_DISCOUNT_CONFIG)
+  const [quickTierQty, setQuickTierQty] = useState<number>(2)
+  const [quickTierTotal, setQuickTierTotal] = useState<number | null>(null)
+  const [isDiscountModalOpen, setIsDiscountModalOpen] = useState(false)
+  const [discountModalPriceInfo, setDiscountModalPriceInfo] = useState<{
+    productName: string
+    sellingPrice: number
+    costPrice: number
+    unit: string
+    barcode?: string
+  }>({ productName: '', sellingPrice: 0, costPrice: 0, unit: 'pcs' })
 
   const [form] = Form.useForm()
   const hasScannedNewBarcodeRef = React.useRef<boolean>(false)
@@ -140,6 +177,7 @@ export const InventoryPage: React.FC = () => {
         price: product.price,
         cost_price: product.cost_price || 0
       })
+      setStockDiscountConfig(productToDiscountConfig(product))
     } else {
       setEntryMode('EXISTING')
       const firstTracked = products.find(p => p.track_inventory)
@@ -163,9 +201,12 @@ export const InventoryPage: React.FC = () => {
         price: firstTracked?.price || 0,
         cost_price: firstTracked?.cost_price || 0
       })
+      setStockDiscountConfig(productToDiscountConfig(firstTracked))
     }
     hasScannedNewBarcodeRef.current = false
     setIsScannedBarcodeLocked(false)
+    setQuickTierQty(2)
+    setQuickTierTotal(null)
     setIsModalOpen(true)
   }
 
@@ -178,6 +219,9 @@ export const InventoryPage: React.FC = () => {
         price: selectedProd.price,
         cost_price: selectedProd.cost_price || 0
       })
+      setStockDiscountConfig(productToDiscountConfig(selectedProd))
+      setQuickTierQty(2)
+      setQuickTierTotal(null)
 
       const isWeight = selectedProd.unit?.toLowerCase() === 'kg' || selectedProd.unit?.toLowerCase() === 'g'
       const curVal = Number(form.getFieldValue('stock_value')) || 0
@@ -206,19 +250,21 @@ export const InventoryPage: React.FC = () => {
     }
   }
 
-  const autoFillNewProductFromBarcode = (rawBarcode: string) => {
-    const scannedCode = rawBarcode.trim()
+  const autoFillNewProductFromBarcode = async (rawBarcode: string) => {
+    const scannedCode = sanitizeBarcode(rawBarcode)
     if (!scannedCode) return
 
-    const lower = scannedCode.toLowerCase()
-    const matched = products.find(
-      (p) =>
-        p.is_active !== false &&
-        (p.is_active as any) !== 0 &&
-        (p as any).isActive !== false &&
-        ((p.barcode && p.barcode.trim().toLowerCase() === lower) ||
-          (p.item_code && p.item_code.trim().toLowerCase() === lower))
-    )
+    let matched = findProductByBarcode(products, scannedCode)
+    if (!matched && currentShop?.id) {
+      try {
+        const dbMatch = await productsApi.getByBarcode(scannedCode, currentShop.id)
+        if (dbMatch && dbMatch.id) {
+          const normMatched = normalizeProduct(dbMatch, currentShop.id)
+          matched = normMatched
+          setProducts((prev) => (prev.some((p) => p.id === normMatched.id) ? prev : [normMatched, ...prev]))
+        }
+      } catch {}
+    }
 
     hasScannedNewBarcodeRef.current = true
     setIsScannedBarcodeLocked(true)
@@ -241,6 +287,7 @@ export const InventoryPage: React.FC = () => {
         price: matched.price || 0,
         cost_price: matched.cost_price || 0
       })
+      setStockDiscountConfig(productToDiscountConfig(matched))
       message.success(`✓ Existing product "${matched.name}" (${scannedCode}) — details auto-filled!`)
       return
     }
@@ -250,6 +297,7 @@ export const InventoryPage: React.FC = () => {
       ? curName.slice(0, curName.length - scannedCode.length).trim()
       : curName
 
+    setStockDiscountConfig(EMPTY_DISCOUNT_CONFIG)
     form.setFieldsValue({
       new_barcode: scannedCode,
       ...(cleanedName !== curName ? { new_name: cleanedName } : {})
@@ -259,23 +307,23 @@ export const InventoryPage: React.FC = () => {
 
   // Listen for hardware barcode scans on Inventory Page (for Stock In or New Product registration)
   useBarcodeScanner(
-    (rawBarcode) => {
-      const scannedCode = rawBarcode.trim()
+    async (rawBarcode) => {
+      const scannedCode = sanitizeBarcode(rawBarcode)
       if (!scannedCode || isGRNModalOpen) return
-      const lower = scannedCode.toLowerCase()
-      const matched = products.find(
-        (p) =>
-          p.is_active !== false &&
-          (p.is_active as any) !== 0 &&
-          (p as any).isActive !== false &&
-          ((p.barcode && p.barcode.trim().toLowerCase() === lower) ||
-            (p.item_code && p.item_code.trim().toLowerCase() === lower))
-      )
+      let matched = findProductByBarcode(products, scannedCode)
+      if (!matched && currentShop?.id) {
+        try {
+          const dbMatch = await productsApi.getByBarcode(scannedCode, currentShop.id)
+          if (dbMatch && dbMatch.id) {
+            matched = normalizeProduct(dbMatch, currentShop.id)
+          }
+        } catch {}
+      }
 
       playScanBeep('success')
       if (isModalOpen) {
         if (entryMode === 'NEW') {
-          autoFillNewProductFromBarcode(scannedCode)
+          await autoFillNewProductFromBarcode(scannedCode)
         } else if (matched) {
           form.setFieldsValue({ product_id: matched.id })
           handleProductSelectInMovementModal(matched.id)
@@ -284,6 +332,7 @@ export const InventoryPage: React.FC = () => {
           hasScannedNewBarcodeRef.current = true
           setIsScannedBarcodeLocked(true)
           setEntryMode('NEW')
+          setStockDiscountConfig(EMPTY_DISCOUNT_CONFIG)
           form.setFieldsValue({
             new_barcode: scannedCode,
             new_category_id: categories[0]?.id,
@@ -305,6 +354,7 @@ export const InventoryPage: React.FC = () => {
         setIsScannedBarcodeLocked(true)
         setModalStep(0)
         setEntryMode('NEW')
+        setStockDiscountConfig(EMPTY_DISCOUNT_CONFIG)
         setNewProductEntryMode('weight')
         form.setFieldsValue({
           new_barcode: scannedCode,
@@ -596,13 +646,20 @@ export const InventoryPage: React.FC = () => {
           recordExpense: values.record_expense !== false
         }, currentShop.id)
 
-        // Check if selling price or cost price was edited, and update product catalog
+        // Check if selling price, cost price, or discount rules were edited, and update product catalog
         const newSellingPrice = Number(values.price)
         const newCostPrice = Number(values.cost_price) || 0
         const priceChanged = !isNaN(newSellingPrice) && newSellingPrice > 0 && newSellingPrice !== selectedProd.price
         const costChanged = !isNaN(newCostPrice) && newCostPrice !== (selectedProd.cost_price || 0)
+        const origDisc = productToDiscountConfig(selectedProd)
+        const discountChanged =
+          String(stockDiscountConfig.discountType || 'NONE').toUpperCase() !== String(origDisc.discountType || 'NONE').toUpperCase() ||
+          Number(stockDiscountConfig.discountValue || 0) !== Number(origDisc.discountValue || 0) ||
+          Number(stockDiscountConfig.discountMinQty || 1) !== Number(origDisc.discountMinQty || 1) ||
+          String(stockDiscountConfig.discountLabel || '') !== String(origDisc.discountLabel || '') ||
+          !tiersEqual(stockDiscountConfig.discountTiers, origDisc.discountTiers)
 
-        if (priceChanged || costChanged) {
+        if (priceChanged || costChanged || discountChanged) {
           await productsApi.update(selectedProd.id, {
             shopId: currentShop?.id,
             shop_id: currentShop?.id,
@@ -615,12 +672,13 @@ export const InventoryPage: React.FC = () => {
             unit: selectedProd.unit,
             trackInventory: Boolean(selectedProd.track_inventory),
             isActive: true,
-            discountType: selectedProd.discount_type || (selectedProd as any).discountType,
-            discountValue: selectedProd.discount_value,
-            discountMinQty: selectedProd.discount_min_qty,
-            discountLabel: selectedProd.discount_label
+            discountType: stockDiscountConfig.discountType,
+            discountValue: stockDiscountConfig.discountValue,
+            discountMinQty: stockDiscountConfig.discountMinQty,
+            discountLabel: stockDiscountConfig.discountLabel,
+            discountTiers: stockDiscountConfig.discountTiers || []
           })
-          message.success(`Stock recorded & prices updated for "${selectedProd.name}"!`)
+          message.success(`Stock recorded & catalog updated for "${selectedProd.name}"!`)
         } else {
           const costMsg = totalStockCost && totalStockCost > 0 ? ` (Cost: ${formatCurrency(totalStockCost)})` : ''
           const supMsg = supplierName ? ` from ${supplierName}` : ''
@@ -629,7 +687,7 @@ export const InventoryPage: React.FC = () => {
       } else {
         // NEW ITEM MODE via Backend API
         const selectedCat = categories.find((c) => c.id === values.new_category_id)
-        const itemCode = values.new_barcode ? values.new_barcode.trim() : generateCategoryItemCode(selectedCat, products)
+        const itemCode = values.new_barcode ? sanitizeBarcode(values.new_barcode) : generateCategoryItemCode(selectedCat, products)
         const isNewWeight = values.new_unit?.toLowerCase() === 'kg' || values.new_unit?.toLowerCase() === 'g'
         const isNewBaseGram = values.new_unit?.toLowerCase() === 'g'
 
@@ -646,15 +704,7 @@ export const InventoryPage: React.FC = () => {
           }
         }
 
-        const lowerCode = itemCode.toLowerCase()
-        const existingProd = products.find(
-          (p) =>
-            p.is_active !== false &&
-            (p.is_active as any) !== 0 &&
-            (p as any).isActive !== false &&
-            ((p.barcode && p.barcode.trim().toLowerCase() === lowerCode) ||
-              (p.item_code && p.item_code.trim().toLowerCase() === lowerCode))
-        )
+        const existingProd = findProductByBarcode(products, itemCode)
 
         const resolvedImagePath =
           values.new_image_path ||
@@ -677,10 +727,11 @@ export const InventoryPage: React.FC = () => {
             trackInventory: true,
             imagePath: resolvedImagePath,
             isActive: true,
-            discountType: existingProd.discount_type || (existingProd as any).discountType,
-            discountValue: existingProd.discount_value,
-            discountMinQty: existingProd.discount_min_qty,
-            discountLabel: existingProd.discount_label
+            discountType: stockDiscountConfig.discountType,
+            discountValue: stockDiscountConfig.discountValue,
+            discountMinQty: stockDiscountConfig.discountMinQty,
+            discountLabel: stockDiscountConfig.discountLabel,
+            discountTiers: stockDiscountConfig.discountTiers || []
           })
         } else {
           const createdProd = await productsApi.create({
@@ -692,11 +743,16 @@ export const InventoryPage: React.FC = () => {
             barcode: itemCode,
             unit: values.new_unit || 'pcs',
             trackInventory: true,
-            initialStock: finalNewStock,
+            initialStock: 0,
             imagePath: resolvedImagePath,
             minStockAlert: 5,
             shopId: currentShop?.id,
-            shop_id: currentShop?.id
+            shop_id: currentShop?.id,
+            discountType: stockDiscountConfig.discountType,
+            discountValue: stockDiscountConfig.discountValue,
+            discountMinQty: stockDiscountConfig.discountMinQty,
+            discountLabel: stockDiscountConfig.discountLabel,
+            discountTiers: stockDiscountConfig.discountTiers || []
           })
           targetProdId = createdProd?.id
         }
@@ -735,6 +791,7 @@ export const InventoryPage: React.FC = () => {
       setIsModalOpen(false)
       setModalStep(0)
       await loadData()
+      window.dispatchEvent(new CustomEvent('pos:products-updated'))
       if (currentShop?.id) {
         useStockAlertStore.getState().fetchStockAlerts(currentShop.id, false)
       }
@@ -742,6 +799,227 @@ export const InventoryPage: React.FC = () => {
       console.error('Failed to save stock movement:', err)
       message.error(err.message || 'Failed to save movement')
     }
+  }
+
+  const openStockDiscountModal = (mode: 'EXISTING' | 'NEW') => {
+    if (mode === 'EXISTING') {
+      const selectedProd = products.find((p) => p.id === form.getFieldValue('product_id'))
+      const sp = Number(form.getFieldValue('price') ?? selectedProd?.price ?? 0)
+      const cp = Number(form.getFieldValue('cost_price') ?? selectedProd?.cost_price ?? 0)
+      setDiscountModalPriceInfo({
+        productName: selectedProd?.name || 'Selected Product',
+        sellingPrice: sp,
+        costPrice: cp,
+        unit: selectedProd?.unit || 'pcs',
+        barcode: selectedProd?.barcode
+      })
+    } else {
+      setDiscountModalPriceInfo({
+        productName: String(form.getFieldValue('new_name') || '').trim() || 'New Product',
+        sellingPrice: Number(form.getFieldValue('new_price') || 0),
+        costPrice: Number(form.getFieldValue('new_cost_price') || 0),
+        unit: String(form.getFieldValue('new_unit') || 'pcs'),
+        barcode: form.getFieldValue('new_barcode')
+      })
+    }
+    setIsDiscountModalOpen(true)
+  }
+
+  const handleQuickAddTier = () => {
+    const qty = Math.max(1, Number(quickTierQty) || 0)
+    const total = Number(quickTierTotal)
+    if (qty < 1 || quickTierTotal === null || isNaN(total) || total < 0) {
+      message.warning('Enter both Qty (e.g. 2) and Total Price (e.g. 150)')
+      return
+    }
+    const existing = parseDiscountTiers(stockDiscountConfig.discountTiers)
+    const nextTiers = parseDiscountTiers([
+      ...existing.filter((t) => t.minQty !== qty),
+      { minQty: qty, type: 'TOTAL_PRICE', value: total }
+    ])
+    setStockDiscountConfig({
+      discountType: 'QTY_TIERS',
+      discountValue: nextTiers[0]?.value ?? total,
+      discountMinQty: nextTiers[0]?.minQty ?? qty,
+      discountLabel: stockDiscountConfig.discountLabel || '',
+      discountTiers: nextTiers
+    })
+    setQuickTierQty(qty + 2)
+    setQuickTierTotal(null)
+  }
+
+  const handleQuickRemoveTier = (minQty: number) => {
+    const remaining = parseDiscountTiers(stockDiscountConfig.discountTiers).filter(
+      (t) => t.minQty !== minQty
+    )
+    if (remaining.length === 0) {
+      setStockDiscountConfig(EMPTY_DISCOUNT_CONFIG)
+    } else {
+      setStockDiscountConfig({
+        ...stockDiscountConfig,
+        discountType: 'QTY_TIERS',
+        discountValue: remaining[0].value,
+        discountMinQty: remaining[0].minQty,
+        discountTiers: remaining
+      })
+    }
+  }
+
+  const renderStockDiscountCard = (mode: 'EXISTING' | 'NEW') => {
+    const dt = String(stockDiscountConfig.discountType || 'NONE').toUpperCase()
+    const tiers = parseDiscountTiers(stockDiscountConfig.discountTiers)
+    const hasActiveDiscount =
+      (dt === 'QTY_TIERS' && tiers.length > 0) ||
+      (dt !== 'NONE' && dt !== 'QTY_TIERS' && Number(stockDiscountConfig.discountValue || 0) > 0)
+    const currentSelling = Number(
+      form.getFieldValue(mode === 'EXISTING' ? 'price' : 'new_price') || 0
+    )
+
+    return (
+      <div
+        style={{
+          marginTop: 8,
+          marginBottom: 10,
+          padding: '10px 12px',
+          borderRadius: 10,
+          border: `1.5px solid ${hasActiveDiscount ? '#93c5fd' : '#e2e8f0'}`,
+          background: hasActiveDiscount ? '#eff6ff' : '#f8fafc'
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Tag size={14} color={hasActiveDiscount ? '#1d4ed8' : '#64748b'} />
+            <span style={{ fontSize: 12, fontWeight: 700, color: '#0f172a' }}>
+              Quantity Offers (e.g. 2 = Rs. 150, 4 = Rs. 200)
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => openStockDiscountModal(mode)}
+            style={{
+              padding: '3px 9px',
+              borderRadius: 7,
+              border: '1px solid #93c5fd',
+              background: '#ffffff',
+              color: '#1d4ed8',
+              fontSize: 11,
+              fontWeight: 700,
+              cursor: 'pointer'
+            }}
+          >
+            {hasActiveDiscount ? 'More Options / Edit' : 'More Discount Options'}
+          </button>
+        </div>
+
+        {/* Fast Inline Quick Add for "Qty = Total Price" */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 11, fontWeight: 700, color: '#475569' }}>Qty</span>
+          <InputNumber
+            min={1}
+            step={1}
+            size="small"
+            style={{ width: 64, fontWeight: 700 }}
+            value={quickTierQty}
+            onChange={(v) => setQuickTierQty(Math.max(1, Number(v) || 1))}
+            placeholder="2"
+          />
+          <span style={{ fontSize: 11, fontWeight: 700, color: '#475569' }}>= Total Rs.</span>
+          <InputNumber
+            min={0}
+            step={10}
+            size="small"
+            style={{ width: 96, fontWeight: 700 }}
+            value={quickTierTotal}
+            onChange={(v) => setQuickTierTotal(v === null ? null : Math.max(0, Number(v) || 0))}
+            placeholder="150"
+            onPressEnter={(e) => {
+              e.preventDefault()
+              handleQuickAddTier()
+            }}
+          />
+          <button
+            type="button"
+            onClick={handleQuickAddTier}
+            style={{
+              padding: '3px 10px',
+              borderRadius: 6,
+              border: 'none',
+              background: '#2563eb',
+              color: '#ffffff',
+              fontSize: 11.5,
+              fontWeight: 700,
+              cursor: 'pointer'
+            }}
+          >
+            + Add
+          </button>
+        </div>
+
+        {hasActiveDiscount ? (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 8 }}>
+            {dt === 'QTY_TIERS' && tiers.length > 0 ? (
+              tiers.map((t, idx) => (
+                <span
+                  key={idx}
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    padding: '2px 8px',
+                    borderRadius: 99,
+                    background: '#dbeafe',
+                    color: '#1e40af',
+                    border: '1px solid #93c5fd',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5
+                  }}
+                >
+                  <span>{formatTierPill(t, currentSelling)}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickRemoveTier(t.minQty)}
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      color: '#1e40af',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                      padding: 0,
+                      lineHeight: 1,
+                      fontSize: 12
+                    }}
+                    title="Remove tier"
+                  >
+                    x
+                  </button>
+                </span>
+              ))
+            ) : (
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  padding: '2px 8px',
+                  borderRadius: 99,
+                  background: '#dcfce7',
+                  color: '#166534',
+                  border: '1px solid #86efac'
+                }}
+              >
+                {dt === 'PERCENT' && `${stockDiscountConfig.discountValue}% OFF`}
+                {dt === 'FLAT' && `-Rs. ${stockDiscountConfig.discountValue} / item`}
+                {dt === 'QTY_PERCENT' && `${stockDiscountConfig.discountMinQty}+ -> -${stockDiscountConfig.discountValue}%`}
+                {dt === 'QTY_FLAT' && `${stockDiscountConfig.discountMinQty}+ -> -Rs. ${stockDiscountConfig.discountValue}/item`}
+              </span>
+            )}
+          </div>
+        ) : (
+          <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 5 }}>
+            Type Qty &amp; Total Price above and click + Add (any qty 4+ uses the 4+ unit rate automatically).
+          </div>
+        )}
+      </div>
+    )
   }
 
   const tracked = useMemo(() => products.filter((p) => p.track_inventory), [products])
@@ -1837,6 +2115,9 @@ export const InventoryPage: React.FC = () => {
                   const initCat = categories[0]
                   const existingBarcode = form.getFieldValue('new_barcode')
                   const autoCode = generateCategoryItemCode(initCat, products)
+                  if (!hasScannedNewBarcodeRef.current) {
+                    setStockDiscountConfig(EMPTY_DISCOUNT_CONFIG)
+                  }
                   form.setFieldsValue({
                     new_unit: 'pcs',
                     new_category_id: initCat?.id || undefined,
@@ -1847,6 +2128,8 @@ export const InventoryPage: React.FC = () => {
                     new_note: 'Initial stock receipt'
                   })
                 } else {
+                  const selProd = products.find((p) => p.id === form.getFieldValue('product_id'))
+                  setStockDiscountConfig(productToDiscountConfig(selProd))
                   form.setFieldsValue({
                     type: 'IN',
                     quantity: 1
@@ -2191,6 +2474,8 @@ export const InventoryPage: React.FC = () => {
                             </span>
                           </div>
                         )}
+
+                        {renderStockDiscountCard('EXISTING')}
 
                         <Form.Item
                           name="note"
@@ -2985,6 +3270,8 @@ export const InventoryPage: React.FC = () => {
                   </div>
                 </div>
 
+                {renderStockDiscountCard('NEW')}
+
                 {/* Product Image Selection & Custom Upload */}
                 <Form.Item
                   noStyle
@@ -3752,6 +4039,22 @@ export const InventoryPage: React.FC = () => {
             supplier_id: newSup.id,
             supplier_name: newSup.name
           })
+        }}
+      />
+
+      {/* Item Quantity / Retail Discount Configurator */}
+      <ItemDiscountModal
+        open={isDiscountModalOpen}
+        onClose={() => setIsDiscountModalOpen(false)}
+        productName={discountModalPriceInfo.productName}
+        sellingPrice={discountModalPriceInfo.sellingPrice}
+        costPrice={discountModalPriceInfo.costPrice}
+        unit={discountModalPriceInfo.unit}
+        barcode={discountModalPriceInfo.barcode}
+        initialConfig={stockDiscountConfig}
+        defaultTab="tier"
+        onApply={(cfg) => {
+          setStockDiscountConfig(cfg)
         }}
       />
     </div>

@@ -1020,9 +1020,25 @@ export const orderRepo = {
 
     const totalOpeningFloat = cashSessionsSummary?.total_opening_float || 0
 
+    // Cash-only expenses for physical drawer reconciliation (excludes CREDIT / BANK / CARD expenses)
+    const cashExpensesRow = db.queryOne<{
+      cash_expenses: number
+    }>(
+      `
+      SELECT COALESCE(sum(amount), 0) as cash_expenses
+      FROM expenses
+      WHERE COALESCE(substr(expense_date, 1, 10), substr(created_at, 1, 10), date('now')) >= ?
+        AND COALESCE(substr(expense_date, 1, 10), substr(created_at, 1, 10), date('now')) <= ?
+        AND UPPER(COALESCE(payment_method, 'CASH')) = 'CASH'
+        AND (? = 0 OR shop_id = ? OR (shop_id IS NULL AND ? = 'b0000000-0000-0000-0000-000000000001'))
+    `,
+      [startDateStr, endDateStr, isSpecificShop ? 1 : 0, targetShopId, targetShopId]
+    )
+    const cashOnlyExpenses = cashExpensesRow?.cash_expenses || 0
+
     // Cash in drawer calculation: Opening Float + Cash Sales - Cash Outflows
     const cashPayments = paymentRows.find(p => p.method === 'CASH')?.total_amount || 0
-    const netCashInDrawer = totalOpeningFloat + cashPayments - totalExpenses
+    const netCashInDrawer = totalOpeningFloat + cashPayments - cashOnlyExpenses
 
     // 10. Single-Store Summary for Executive Owner Intelligence (Rajawaththa Super)
     const allRegisteredShops = db.query<{
@@ -1074,6 +1090,16 @@ export const orderRepo = {
            AND (shop_id = ? OR (shop_id IS NULL AND ? = 'b0000000-0000-0000-0000-000000000001'))`,
         [startDateStr, endDateStr, sId, sId]
       )?.total_expenses || 0
+
+      const bCashExpenses = db.queryOne<{ cash_expenses: number }>(
+        `SELECT COALESCE(sum(amount), 0) as cash_expenses
+         FROM expenses
+         WHERE COALESCE(substr(expense_date, 1, 10), substr(created_at, 1, 10), date('now')) >= ?
+           AND COALESCE(substr(expense_date, 1, 10), substr(created_at, 1, 10), date('now')) <= ?
+           AND UPPER(COALESCE(payment_method, 'CASH')) = 'CASH'
+           AND (shop_id = ? OR (shop_id IS NULL AND ? = 'b0000000-0000-0000-0000-000000000001'))`,
+        [startDateStr, endDateStr, sId, sId]
+      )?.cash_expenses || 0
 
       const bCashSales = db.queryOne<{ total_cash: number }>(
         `SELECT COALESCE(sum(p.amount), 0) as total_cash
@@ -1136,8 +1162,8 @@ export const orderRepo = {
         netProfitMargin: bNetMargin,
         openingFloat: bSessions,
         cashSales: bCashSales,
-        cashExpenses: bExpenses,
-        netCashInDrawer: bSessions + bCashSales - bExpenses,
+        cashExpenses: bCashExpenses,
+        netCashInDrawer: bSessions + bCashSales - bCashExpenses,
         totalProducts: bInv?.total_products || 0,
         inventoryCostValue: bInv?.total_cost_value || 0,
         inventoryRetailValue: bInv?.total_retail_value || 0,
@@ -1170,7 +1196,7 @@ export const orderRepo = {
       cashDrawer: {
         openingFloat: totalOpeningFloat,
         cashSales: cashPayments,
-        cashExpenses: totalExpenses,
+        cashExpenses: cashOnlyExpenses,
         netCashEstimated: netCashInDrawer,
         sessions: detailedSessions
       },

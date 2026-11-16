@@ -69,11 +69,40 @@ export const useBarcodeScanner = (
   const bufferRef = useRef<string>('')
   const lastKeyTimeRef = useRef<number>(0)
   const keyIntervalsRef = useRef<number[]>([])
+  const lastDispatchedRef = useRef<{ code: string; time: number }>({ code: '', time: 0 })
   const onScanRef = useRef(onScan)
   onScanRef.current = onScan
 
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled) {
+      bufferRef.current = ''
+      keyIntervalsRef.current = []
+      return
+    }
+
+    const cleanScanString = (val: string) => val.replace(/[\r\n\t\x00-\x1F\x7F]/g, '').trim()
+
+    const clearInputValue = (el: HTMLInputElement | HTMLTextAreaElement, nextVal: string) => {
+      const proto =
+        el instanceof HTMLTextAreaElement ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype
+      const nativeSetter = Object.getOwnPropertyDescriptor(proto, 'value')?.set
+      if (nativeSetter) {
+        nativeSetter.call(el, nextVal)
+        el.dispatchEvent(new Event('input', { bubbles: true }))
+      } else {
+        el.value = nextVal
+      }
+    }
+
+    const dispatchScan = (code: string) => {
+      const now = Date.now()
+      // Prevent duplicate ghost trigger for exact same barcode within 250ms
+      if (lastDispatchedRef.current.code === code && now - lastDispatchedRef.current.time < 250) {
+        return
+      }
+      lastDispatchedRef.current = { code, time: now }
+      onScanRef.current(code)
+    }
 
     const handleKeyDown = (e: KeyboardEvent) => {
       // Ignore modifier combinations (Ctrl+V, Alt+..., etc.) except Shift for uppercase barcode chars
@@ -89,33 +118,41 @@ export const useBarcodeScanner = (
       const currentTime = Date.now()
       const timeDiff = currentTime - lastKeyTimeRef.current
 
-      // Scanners send characters very rapidly (typically 5ms - 50ms per key).
-      // Reset buffer if pause is longer than 90ms.
-      if (timeDiff > 90) {
+      // Scanners send characters rapidly (5ms - 85ms typically). Allow up to 220ms pause
+      // so brief React/Electron render stalls never slice off leading barcode digits.
+      if (timeDiff > 220) {
         bufferRef.current = ''
         keyIntervalsRef.current = []
       }
 
       if (e.key === 'Enter' || e.key === 'Tab') {
-        const scanned = bufferRef.current.trim()
+        let scanned = cleanScanString(bufferRef.current)
         const intervals = keyIntervalsRef.current
         const avgInterval =
           intervals.length > 0
             ? intervals.reduce((a, b) => a + b, 0) / intervals.length
             : 999
 
+        // Dedicated barcode inputs hold the complete scanned text even if a key event interval spiked
+        if (isDedicatedBarcodeInput && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
+          const inputVal = cleanScanString(target.value || '')
+          if (inputVal.length >= minLength) {
+            scanned = inputVal
+          }
+        }
+
         const isRapidHardwareBurst =
           scanned.length >= Math.max(4, minLength) &&
           intervals.length >= Math.max(3, minLength - 1) &&
-          avgInterval <= 45 &&
-          timeDiff <= 90
+          avgInterval <= 85 &&
+          timeDiff <= 220
 
         if (!isInput && scanned.length >= minLength) {
           e.preventDefault()
           e.stopPropagation()
           bufferRef.current = ''
           keyIntervalsRef.current = []
-          onScanRef.current(scanned)
+          dispatchScan(scanned)
           return
         }
 
@@ -128,23 +165,15 @@ export const useBarcodeScanner = (
           if (!isDedicatedBarcodeInput && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
             const currentVal = target.value || ''
             if (currentVal.endsWith(scanned)) {
-              const cleanedVal = currentVal.slice(0, currentVal.length - scanned.length)
-              const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
-                window.HTMLInputElement.prototype,
-                'value'
-              )?.set
-              if (nativeInputValueSetter) {
-                nativeInputValueSetter.call(target, cleanedVal)
-                target.dispatchEvent(new Event('input', { bubbles: true }))
-              } else {
-                target.value = cleanedVal
-              }
+              clearInputValue(target, currentVal.slice(0, currentVal.length - scanned.length))
             }
           }
 
           bufferRef.current = ''
           keyIntervalsRef.current = []
-          onScanRef.current(scanned)
+          if (scanned.length >= minLength) {
+            dispatchScan(scanned)
+          }
           return
         }
 

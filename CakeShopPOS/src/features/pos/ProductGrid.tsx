@@ -3,6 +3,7 @@ import { Search, Sparkles, AlertCircle, Scan, X, Barcode, CheckCircle2 } from 'l
 import { Product, Category } from '../../types/product'
 import { ProductCard } from './ProductCard'
 import { useBarcodeScanner } from '../../hooks/useBarcodeScanner'
+import { sanitizeBarcode, barcodesMatch } from '../../lib/barcodeHelper'
 
 interface ProductGridProps {
   products: Product[]
@@ -11,6 +12,7 @@ interface ProductGridProps {
   onBarcodeScan?: (barcode: string) => void
   lastScannedInfo?: { barcode: string; name: string; status: 'added' | 'not_found' | 'out_of_stock'; time: number } | null
   isLoading?: boolean
+  scannerEnabled?: boolean
 }
 
 export const ProductGrid: React.FC<ProductGridProps> = ({
@@ -19,7 +21,8 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
   onAddToCart,
   onBarcodeScan,
   lastScannedInfo,
-  isLoading
+  isLoading,
+  scannerEnabled = true
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL')
   const [searchQuery, setSearchQuery] = useState<string>('')
@@ -29,15 +32,13 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
   const barcodeInputRef = useRef<HTMLInputElement>(null)
 
   const handleTriggerScan = (rawCode: string) => {
-    const clean = rawCode.trim()
+    const clean = sanitizeBarcode(rawCode)
     if (!clean) return
     if (onBarcodeScan) {
       onBarcodeScan(clean)
     } else {
       const matched = products.find(
-        (p) =>
-          (p.barcode && p.barcode.trim().toLowerCase() === clean.toLowerCase()) ||
-          (p.item_code && p.item_code.trim().toLowerCase() === clean.toLowerCase())
+        (p) => barcodesMatch(p.barcode, clean) || barcodesMatch(p.item_code, clean)
       )
       if (matched) onAddToCart(matched)
     }
@@ -50,7 +51,7 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
       setManualBarcode('')
       handleTriggerScan(barcode)
     },
-    { captureInInputs: true, minLength: 3 }
+    { captureInInputs: true, minLength: 3, enabled: scannerEnabled }
   )
 
   const filteredProducts = useMemo(() => {

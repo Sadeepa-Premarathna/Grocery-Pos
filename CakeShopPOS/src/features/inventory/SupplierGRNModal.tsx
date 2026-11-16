@@ -29,8 +29,10 @@ import { categoriesApi } from '../../api/categoriesApi'
 import { useAppStore } from '../../store/appStore'
 import { Product, Category, normalizeProduct, normalizeCategory } from '../../types/product'
 import { useBarcodeScanner, playScanBeep } from '../../hooks/useBarcodeScanner'
+import { sanitizeBarcode, findProductByBarcode } from '../../lib/barcodeHelper'
 import { AddSupplierModal } from './AddSupplierModal'
 import { ItemDiscountModal } from './ItemDiscountModal'
+import { type ProductDiscountTier, parseDiscountTiers, tiersEqual, formatDiscountSummaryText } from '../../lib/discountHelper'
 
 export interface GRNItem {
   id: string // temporary unique row id
@@ -46,14 +48,16 @@ export interface GRNItem {
   originalCostPrice: number
   originalSellingPrice: number
   isWeight: boolean
-  discountType: 'NONE' | 'PERCENT' | 'FLAT' | 'QTY_PERCENT' | 'QTY_FLAT'
+  discountType: 'NONE' | 'PERCENT' | 'FLAT' | 'QTY_PERCENT' | 'QTY_FLAT' | 'QTY_TIERS'
   discountValue: number
   discountMinQty: number
   discountLabel: string
+  discountTiers?: ProductDiscountTier[]
   originalDiscountType?: string
   originalDiscountValue?: number
   originalDiscountMinQty?: number
   originalDiscountLabel?: string
+  originalDiscountTiers?: ProductDiscountTier[]
 }
 
 interface SupplierGRNModalProps {
@@ -186,6 +190,7 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
       const discVal = Number(product.discount_value ?? (product as any).discountValue ?? 0)
       const discMin = Number(product.discount_min_qty ?? (product as any).discountMinQty ?? 1)
       const discLbl = String(product.discount_label || (product as any).discountLabel || '')
+      const discTiers = parseDiscountTiers(product.discount_tiers ?? (product as any).discountTiers)
 
       const newItem: GRNItem = {
         id: 'grn-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
@@ -205,10 +210,12 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
         discountValue: discVal,
         discountMinQty: discMin,
         discountLabel: discLbl,
+        discountTiers: discTiers,
         originalDiscountType: discType,
         originalDiscountValue: discVal,
         originalDiscountMinQty: discMin,
-        originalDiscountLabel: discLbl
+        originalDiscountLabel: discLbl,
+        originalDiscountTiers: discTiers
       }
       return [newItem, ...prev]
     })
@@ -216,19 +223,11 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
 
   // ── Helper to auto-fill Quick New Item fields from existing barcode ─────────
   const autoFillQuickNewItemFromBarcode = (rawBarcode: string) => {
-    const cleanCode = rawBarcode.trim()
+    const cleanCode = sanitizeBarcode(rawBarcode)
     if (!cleanCode) return
     setNewItemBarcode(cleanCode)
 
-    const lower = cleanCode.toLowerCase()
-    const matched = (activeProducts || []).find(
-      (p) =>
-        p.is_active !== false &&
-        (p.is_active as any) !== 0 &&
-        (p as any).isActive !== false &&
-        ((p.barcode && p.barcode.trim().toLowerCase() === lower) ||
-          (p.item_code && p.item_code.trim().toLowerCase() === lower))
-    )
+    const matched = findProductByBarcode(activeProducts || [], cleanCode)
 
     if (matched) {
       setNewItemName(matched.name)
@@ -246,10 +245,10 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
 
   // ── Barcode Scanning Handler ───────────────────────────────────────────────
   useBarcodeScanner(
-    (scannedCode) => {
+    async (scannedCode) => {
       if (!open) return
 
-      const cleanCode = scannedCode.trim()
+      const cleanCode = sanitizeBarcode(scannedCode)
       if (!cleanCode) return
 
       if (isQuickNewItemOpen) {
@@ -258,13 +257,16 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
         return
       }
 
-      const lower = cleanCode.toLowerCase()
-      const matched = (activeProducts || []).find(
-        (p) =>
-          p.is_active !== false &&
-          ((p.barcode && p.barcode.trim().toLowerCase() === lower) ||
-            (p.item_code && p.item_code.trim().toLowerCase() === lower))
-      )
+      let matched = findProductByBarcode(activeProducts || [], cleanCode)
+      const grnShopId = effectiveShop?.id
+      if (!matched && grnShopId) {
+        try {
+          const dbMatch = await productsApi.getByBarcode(cleanCode, grnShopId)
+          if (dbMatch && dbMatch.id) {
+            matched = normalizeProduct(dbMatch, grnShopId)
+          }
+        } catch {}
+      }
 
       if (matched) {
         playScanBeep('success')
@@ -477,7 +479,8 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
           item.discountType !== item.originalDiscountType ||
           item.discountValue !== item.originalDiscountValue ||
           item.discountMinQty !== item.originalDiscountMinQty ||
-          item.discountLabel !== item.originalDiscountLabel
+          item.discountLabel !== item.originalDiscountLabel ||
+          !tiersEqual(item.discountTiers, item.originalDiscountTiers)
 
         if (costChanged || priceChanged || discountChanged) {
           try {
@@ -494,7 +497,8 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
               discountType: item.discountType,
               discountValue: item.discountValue,
               discountMinQty: item.discountMinQty,
-              discountLabel: item.discountLabel
+              discountLabel: item.discountLabel,
+              discountTiers: item.discountTiers || []
             })
           } catch (updateErr) {
             console.warn(`Catalog update note skipped for ${item.productName}:`, updateErr)
@@ -502,8 +506,8 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
         }
       }
 
-      // 2. If recordExpense is enabled and payment is Cash (or user checked it)
-      if (recordExpense && totals.totalCost > 0) {
+      // 2. If recordExpense is enabled and payment is not Credit
+      if (recordExpense && totals.totalCost > 0 && (paymentMethod || 'CASH').toUpperCase() !== 'CREDIT') {
         try {
           await expensesApi.create({
             shopId,
@@ -1139,15 +1143,13 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
                             >
                               <Percent size={12} style={{ flexShrink: 0 }} color={item.discountType && item.discountType !== 'NONE' ? '#16a34a' : '#64748b'} />
                               <span>
-                                {item.discountType === 'PERCENT'
-                                  ? `${item.discountValue}% OFF`
-                                  : item.discountType === 'FLAT'
-                                  ? `-Rs. ${item.discountValue}/item`
-                                  : item.discountType === 'QTY_PERCENT'
-                                  ? `Qty ${item.discountMinQty}+ → ${item.discountValue}%`
-                                  : item.discountType === 'QTY_FLAT'
-                                  ? `Qty ${item.discountMinQty}+ → -Rs. ${item.discountValue}`
-                                  : '+ Add Discount'}
+                                {formatDiscountSummaryText({
+                                  discountType: item.discountType,
+                                  discountValue: item.discountValue,
+                                  discountMinQty: item.discountMinQty,
+                                  discountLabel: item.discountLabel,
+                                  discountTiers: item.discountTiers
+                                }) || '+ Add Discount'}
                               </span>
                             </button>
                           </td>
@@ -1434,7 +1436,8 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
             discountType: selectedDiscountItem.discountType,
             discountValue: selectedDiscountItem.discountValue,
             discountMinQty: selectedDiscountItem.discountMinQty,
-            discountLabel: selectedDiscountItem.discountLabel
+            discountLabel: selectedDiscountItem.discountLabel,
+            discountTiers: selectedDiscountItem.discountTiers || []
           }}
           onApply={(cfg) => {
             setBillItems((prev) =>
@@ -1445,7 +1448,8 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
                       discountType: cfg.discountType,
                       discountValue: cfg.discountValue,
                       discountMinQty: cfg.discountMinQty,
-                      discountLabel: cfg.discountLabel
+                      discountLabel: cfg.discountLabel,
+                      discountTiers: cfg.discountTiers || []
                     }
                   : r
               )

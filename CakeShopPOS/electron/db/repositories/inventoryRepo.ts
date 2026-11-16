@@ -131,8 +131,9 @@ export const inventoryRepo = {
       ]
     )
 
-    // 3. Auto-record store expense for stock purchase when 'IN' type and has cost
-    if (mType === 'IN' && movement.recordExpense !== false && effectiveTotalCost > 0) {
+    // 3. Auto-record store expense for stock purchase when 'IN' type, paid upfront (non-CREDIT), and has cost
+    const payMethodUpper = (movement.paymentMethod || 'CASH').toUpperCase()
+    if (mType === 'IN' && movement.recordExpense !== false && effectiveTotalCost > 0 && payMethodUpper !== 'CREDIT') {
       const expId = uuidv4()
       const expLocalId = 'exp-' + Date.now() + '-' + Math.floor(100 + Math.random() * 900)
       const expDate = dayjs().format('YYYY-MM-DD')

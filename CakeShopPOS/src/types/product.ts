@@ -14,7 +14,10 @@ export interface Category {
   createdAt?: string
 }
 
-export type ProductDiscountType = 'NONE' | 'PERCENT' | 'FLAT' | 'QTY_PERCENT' | 'QTY_FLAT'
+import { type ProductDiscountTier, parseDiscountTiers } from '../lib/discountHelper'
+
+export type { ProductDiscountTier }
+export type ProductDiscountType = 'NONE' | 'PERCENT' | 'FLAT' | 'QTY_PERCENT' | 'QTY_FLAT' | 'QTY_TIERS'
 
 export interface Product {
   id: string
@@ -52,6 +55,8 @@ export interface Product {
   discountMinQty?: number
   discount_label?: string
   discountLabel?: string
+  discount_tiers?: ProductDiscountTier[]
+  discountTiers?: ProductDiscountTier[]
   created_at?: string
   createdAt?: string
   updated_at?: string
@@ -95,6 +100,8 @@ export function normalizeProduct(raw: any, shopId: string = 'default'): Product 
     discountMinQty: raw.discountMinQty !== undefined ? Number(raw.discountMinQty) : (raw.discount_min_qty !== undefined ? Number(raw.discount_min_qty) : 1),
     discount_label: raw.discount_label || raw.discountLabel || '',
     discountLabel: raw.discountLabel || raw.discount_label || '',
+    discount_tiers: parseDiscountTiers(raw.discount_tiers ?? raw.discountTiers),
+    discountTiers: parseDiscountTiers(raw.discountTiers ?? raw.discount_tiers),
     created_at: raw.created_at || raw.createdAt,
     createdAt: raw.createdAt || raw.created_at,
     updated_at: raw.updated_at || raw.updatedAt,

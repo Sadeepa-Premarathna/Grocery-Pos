@@ -5,16 +5,27 @@ import {
   Tag,
   Layers,
   CheckCircle2,
-  XCircle
+  XCircle,
+  Plus,
+  Trash2,
+  AlertTriangle
 } from 'lucide-react'
 import { formatCurrency } from '../../lib/formatters'
 import { ProductDiscountType } from '../../types/product'
+import {
+  type ProductDiscountTier,
+  type ProductDiscountTierRuleType,
+  parseDiscountTiers,
+  computeTierUnitPrice,
+  computeTierSubtotal
+} from '../../lib/discountHelper'
 
 export interface ItemDiscountConfig {
   discountType: ProductDiscountType
   discountValue: number
   discountMinQty: number
   discountLabel: string
+  discountTiers?: ProductDiscountTier[]
 }
 
 interface ItemDiscountModalProps {
@@ -26,6 +37,7 @@ interface ItemDiscountModalProps {
   unit?: string
   barcode?: string
   initialConfig?: ItemDiscountConfig
+  defaultTab?: 'simple' | 'tier' | 'none'
   onApply: (config: ItemDiscountConfig) => void
 }
 
@@ -38,6 +50,7 @@ export const ItemDiscountModal: React.FC<ItemDiscountModalProps> = ({
   unit = 'pcs',
   barcode,
   initialConfig,
+  defaultTab,
   onApply
 }) => {
   // Tab state: 'simple' | 'tier' | 'none'
@@ -47,10 +60,18 @@ export const ItemDiscountModal: React.FC<ItemDiscountModalProps> = ({
   const [simpleType, setSimpleType] = useState<'PERCENT' | 'FLAT'>('PERCENT')
   const [simpleValue, setSimpleValue] = useState<number>(10)
 
-  // Quantity tier fields
-  const [tierMinQty, setTierMinQty] = useState<number>(3)
-  const [tierType, setTierType] = useState<'QTY_PERCENT' | 'QTY_FLAT'>('QTY_PERCENT')
-  const [tierValue, setTierValue] = useState<number>(10)
+  // Multi-tier quantity discount rows
+  const makeDefaultTier = (qty: number, factor: number): ProductDiscountTier => {
+    if (sellingPrice > 0) {
+      const suggestedTotal = Math.max(0, Math.round(sellingPrice * qty * factor))
+      return { minQty: qty, type: 'TOTAL_PRICE', value: suggestedTotal }
+    }
+    return { minQty: qty, type: 'TOTAL_PRICE', value: 0 }
+  }
+
+  const [tierRows, setTierRows] = useState<ProductDiscountTier[]>([
+    { minQty: 2, type: 'TOTAL_PRICE', value: 0 }
+  ])
 
   // Common label
   const [discountLabel, setDiscountLabel] = useState<string>('')
@@ -59,40 +80,40 @@ export const ItemDiscountModal: React.FC<ItemDiscountModalProps> = ({
   useEffect(() => {
     if (!open) return
 
-    const dt = initialConfig?.discountType || 'NONE'
-    const val = initialConfig?.discountValue || 0
-    const minQ = initialConfig?.discountMinQty || 2
+    const dt = String(initialConfig?.discountType || 'NONE').toUpperCase()
+    const val = Number(initialConfig?.discountValue || 0)
+    const minQ = Number(initialConfig?.discountMinQty || 2)
     const lbl = initialConfig?.discountLabel || ''
+    const existingTiers = parseDiscountTiers(initialConfig?.discountTiers)
 
     setDiscountLabel(lbl)
 
-    if (dt === 'PERCENT') {
+    if ((dt === 'QTY_TIERS' || existingTiers.length > 0) && existingTiers.length > 0) {
+      setActiveTab('tier')
+      setTierRows(existingTiers)
+    } else if (dt === 'PERCENT') {
       setActiveTab('simple')
       setSimpleType('PERCENT')
       setSimpleValue(val > 0 ? val : 10)
+      setTierRows([makeDefaultTier(2, 0.9), makeDefaultTier(4, 0.8)])
     } else if (dt === 'FLAT') {
       setActiveTab('simple')
       setSimpleType('FLAT')
       setSimpleValue(val > 0 ? val : 20)
+      setTierRows([makeDefaultTier(2, 0.9), makeDefaultTier(4, 0.8)])
     } else if (dt === 'QTY_PERCENT') {
       setActiveTab('tier')
-      setTierType('QTY_PERCENT')
-      setTierMinQty(minQ >= 1 ? minQ : 3)
-      setTierValue(val > 0 ? val : 10)
+      setTierRows([{ minQty: minQ >= 1 ? minQ : 2, type: 'PERCENT', value: val > 0 ? val : 10 }])
     } else if (dt === 'QTY_FLAT') {
       setActiveTab('tier')
-      setTierType('QTY_FLAT')
-      setTierMinQty(minQ >= 1 ? minQ : 3)
-      setTierValue(val > 0 ? val : 20)
+      setTierRows([{ minQty: minQ >= 1 ? minQ : 2, type: 'FLAT', value: val > 0 ? val : 20 }])
     } else {
-      setActiveTab('none')
+      setActiveTab(defaultTab || 'none')
       setSimpleType('PERCENT')
       setSimpleValue(10)
-      setTierType('QTY_PERCENT')
-      setTierMinQty(3)
-      setTierValue(10)
+      setTierRows([makeDefaultTier(2, 0.9), makeDefaultTier(4, 0.8)])
     }
-  }, [open, initialConfig])
+  }, [open, initialConfig, sellingPrice, defaultTab])
 
   // Calculation for Simple Discount
   const simpleDiscountAmount = useMemo(() => {
@@ -106,17 +127,11 @@ export const ItemDiscountModal: React.FC<ItemDiscountModalProps> = ({
   const simpleProfit = Math.max(0, simpleDiscountedPrice - costPrice)
   const simpleMargin = simpleDiscountedPrice > 0 ? Math.round((simpleProfit / simpleDiscountedPrice) * 100) : 0
 
-  // Calculation for Tier Discount
-  const tierDiscountAmount = useMemo(() => {
-    if (tierType === 'QTY_PERCENT') {
-      return (sellingPrice * Math.min(100, Math.max(0, tierValue))) / 100
-    }
-    return Math.min(sellingPrice, Math.max(0, tierValue))
-  }, [sellingPrice, tierType, tierValue])
-
-  const tierDiscountedPrice = Math.max(0, sellingPrice - tierDiscountAmount)
-  const tierBundleSubtotal = tierDiscountedPrice * tierMinQty
-  const tierBundleSavings = tierDiscountAmount * tierMinQty
+  // Sorted preview of configured tiers
+  const sortedTierRows = useMemo(
+    () => [...tierRows].filter((r) => r.minQty > 0).sort((a, b) => a.minQty - b.minQty),
+    [tierRows]
+  )
 
   const handleApply = () => {
     if (activeTab === 'none') {
@@ -124,7 +139,8 @@ export const ItemDiscountModal: React.FC<ItemDiscountModalProps> = ({
         discountType: 'NONE',
         discountValue: 0,
         discountMinQty: 1,
-        discountLabel: ''
+        discountLabel: '',
+        discountTiers: []
       })
       onClose()
       return
@@ -135,19 +151,32 @@ export const ItemDiscountModal: React.FC<ItemDiscountModalProps> = ({
         discountType: simpleType,
         discountValue: Math.max(0.01, simpleValue),
         discountMinQty: 1,
-        discountLabel: discountLabel.trim()
+        discountLabel: discountLabel.trim(),
+        discountTiers: []
       })
       onClose()
       return
     }
 
     if (activeTab === 'tier') {
-      onApply({
-        discountType: tierType,
-        discountValue: Math.max(0.01, tierValue),
-        discountMinQty: Math.max(1, tierMinQty),
-        discountLabel: discountLabel.trim()
-      })
+      const cleanTiers = parseDiscountTiers(tierRows)
+      if (cleanTiers.length === 0) {
+        onApply({
+          discountType: 'NONE',
+          discountValue: 0,
+          discountMinQty: 1,
+          discountLabel: '',
+          discountTiers: []
+        })
+      } else {
+        onApply({
+          discountType: 'QTY_TIERS',
+          discountValue: cleanTiers[0].value,
+          discountMinQty: cleanTiers[0].minQty,
+          discountLabel: discountLabel.trim(),
+          discountTiers: cleanTiers
+        })
+      }
       onClose()
       return
     }
@@ -159,9 +188,68 @@ export const ItemDiscountModal: React.FC<ItemDiscountModalProps> = ({
       discountType: 'NONE',
       discountValue: 0,
       discountMinQty: 1,
-      discountLabel: ''
+      discountLabel: '',
+      discountTiers: []
     })
     onClose()
+  }
+
+  const applyTierPreset = (q1: number, q2: number) => {
+    if (sellingPrice > 0) {
+      const t1 = Math.max(0, Math.round(sellingPrice * q1 * 0.9))
+      const t2 = Math.max(0, Math.round(sellingPrice * q2 * 0.8))
+      setTierRows([
+        { minQty: q1, type: 'TOTAL_PRICE', value: t1 },
+        { minQty: q2, type: 'TOTAL_PRICE', value: t2 }
+      ])
+    } else {
+      setTierRows([
+        { minQty: q1, type: 'TOTAL_PRICE', value: 0 },
+        { minQty: q2, type: 'TOTAL_PRICE', value: 0 }
+      ])
+    }
+  }
+
+  const updateTierRow = (index: number, patch: Partial<ProductDiscountTier>) => {
+    setTierRows((prev) =>
+      prev.map((row, i) => (i === index ? { ...row, ...patch } : row))
+    )
+  }
+
+  const handleAddTierRow = () => {
+    const maxQty = tierRows.reduce((m, r) => Math.max(m, r.minQty || 0), 0)
+    const nextQty = maxQty > 0 ? maxQty + (maxQty >= 5 ? 5 : 2) : 2
+    const lastRow = tierRows[tierRows.length - 1]
+    if (lastRow) {
+      if (lastRow.type === 'TOTAL_PRICE') {
+        const lastUnitRate = lastRow.value / Math.max(1, lastRow.minQty || 1)
+        const nextTotal = Math.max(0, Math.round(lastUnitRate * nextQty * 0.85))
+        setTierRows((prev) => [...prev, { minQty: nextQty, type: 'TOTAL_PRICE', value: nextTotal }])
+        return
+      }
+      if (lastRow.type === 'FIXED_PRICE') {
+        const nextPrice = Math.max(0, Math.round(lastRow.value * 0.92))
+        setTierRows((prev) => [...prev, { minQty: nextQty, type: 'FIXED_PRICE', value: nextPrice }])
+        return
+      }
+      if (lastRow.type === 'PERCENT') {
+        setTierRows((prev) => [
+          ...prev,
+          { minQty: nextQty, type: 'PERCENT', value: Math.min(90, (lastRow.value || 5) + 5) }
+        ])
+        return
+      }
+      setTierRows((prev) => [
+        ...prev,
+        { minQty: nextQty, type: 'FLAT', value: (lastRow.value || 10) + 10 }
+      ])
+      return
+    }
+    setTierRows((prev) => [...prev, makeDefaultTier(nextQty, 0.85)])
+  }
+
+  const handleRemoveTierRow = (index: number) => {
+    setTierRows((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== index)))
   }
 
   return (
@@ -169,7 +257,7 @@ export const ItemDiscountModal: React.FC<ItemDiscountModalProps> = ({
       open={open}
       onCancel={onClose}
       footer={null}
-      width={560}
+      width={620}
       zIndex={1200}
       destroyOnClose
       centered
@@ -486,150 +574,248 @@ export const ItemDiscountModal: React.FC<ItemDiscountModalProps> = ({
         {/* ── TAB CONTENT 2: Quantity Tier Discount ── */}
         {activeTab === 'tier' && (
           <div>
-            <div style={{ marginBottom: 14 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <span style={{ fontSize: 12, fontWeight: 700, color: '#334155' }}>
-                  Minimum Purchase Quantity required:
-                </span>
-                <div style={{ display: 'flex', gap: 4 }}>
-                  {[2, 3, 5, 6, 10, 12].map((q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      onClick={() => setTierMinQty(q)}
-                      style={{
-                        padding: '2px 8px',
-                        borderRadius: 6,
-                        border: '1px solid #cbd5e1',
-                        background: tierMinQty === q ? '#2563eb' : '#f8fafc',
-                        color: tierMinQty === q ? '#ffffff' : '#475569',
-                        fontSize: 11,
-                        fontWeight: 700,
-                        cursor: 'pointer'
-                      }}
-                    >
-                      {q}+
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <InputNumber
-                min={1}
-                step={1}
-                size="large"
-                style={{ width: '100%', borderRadius: 10, fontSize: 15, fontWeight: 700 }}
-                value={tierMinQty}
-                onChange={(val) => setTierMinQty(Math.max(1, Number(val) || 1))}
-                addonBefore="Buy at least"
-                addonAfter={unit}
-              />
-            </div>
-
-            {/* Discount Method */}
-            <div style={{ marginBottom: 14 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
-                Tiered Discount Reward:
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <button
-                  type="button"
-                  onClick={() => setTierType('QTY_PERCENT')}
-                  style={{
-                    padding: '9px 12px',
-                    borderRadius: 10,
-                    border: `1.5px solid ${tierType === 'QTY_PERCENT' ? '#2563eb' : '#e2e8f0'}`,
-                    background: tierType === 'QTY_PERCENT' ? '#eff6ff' : '#ffffff',
-                    color: tierType === 'QTY_PERCENT' ? '#1d4ed8' : '#475569',
-                    fontWeight: 700,
-                    fontSize: 12.5,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 6
-                  }}
-                >
-                  <Percent size={14} />
-                  <span>% Off Each Unit</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTierType('QTY_FLAT')}
-                  style={{
-                    padding: '9px 12px',
-                    borderRadius: 10,
-                    border: `1.5px solid ${tierType === 'QTY_FLAT' ? '#2563eb' : '#e2e8f0'}`,
-                    background: tierType === 'QTY_FLAT' ? '#eff6ff' : '#ffffff',
-                    color: tierType === 'QTY_FLAT' ? '#1d4ed8' : '#475569',
-                    fontWeight: 700,
-                    fontSize: 12.5,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 6
-                  }}
-                >
-                  <span>Rs.</span>
-                  <span>Rs. Off Each Unit</span>
-                </button>
+            {/* Quick Multi-Tier Presets */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: '#334155' }}>
+                Quantity Discount Levels (2+, 4+, ...)
+              </span>
+              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                {[
+                  { label: '2+ & 4+', q1: 2, q2: 4 },
+                  { label: '3+ & 6+', q1: 3, q2: 6 },
+                  { label: '5+ & 10+', q1: 5, q2: 10 }
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => applyTierPreset(preset.q1, preset.q2)}
+                    style={{
+                      padding: '3px 9px',
+                      borderRadius: 99,
+                      border: '1px solid #bfdbfe',
+                      background: '#eff6ff',
+                      color: '#1d4ed8',
+                      fontSize: 11,
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Preset: {preset.label}
+                  </button>
+                ))}
               </div>
             </div>
 
-            {/* Tier Value */}
-            <div style={{ marginBottom: 16 }}>
-              <InputNumber
-                min={0.01}
-                max={tierType === 'QTY_PERCENT' ? 100 : sellingPrice || 100000}
-                step={tierType === 'QTY_PERCENT' ? 1 : 10}
-                size="large"
-                style={{ width: '100%', borderRadius: 10, fontSize: 15, fontWeight: 700 }}
-                value={tierValue}
-                onChange={(val) => setTierValue(Number(val) || 0)}
-                addonAfter={tierType === 'QTY_PERCENT' ? '% Off' : 'Rs. Off'}
-                placeholder={tierType === 'QTY_PERCENT' ? 'e.g. 15' : 'e.g. 30'}
-              />
+            {/* Dynamic Tier Rows */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 265, overflowY: 'auto', paddingRight: 2, marginBottom: 10 }}>
+              {tierRows.map((row, idx) => {
+                const effUnit = computeTierUnitPrice(row, sellingPrice)
+                const bundleTotal = computeTierSubtotal(row, row.minQty || 1, sellingPrice)
+                const nextQtyExample = (row.minQty || 1) + 1
+                const nextQtyTotal = computeTierSubtotal(row, nextQtyExample, sellingPrice)
+                const unitSave = sellingPrice > 0 ? Math.max(0, Math.round((sellingPrice - effUnit) * 100) / 100) : 0
+                const belowCost = costPrice > 0 && effUnit > 0 && effUnit < costPrice
+                const notDiscounted =
+                  sellingPrice > 0 &&
+                  row.value > 0 &&
+                  effUnit >= sellingPrice
+
+                return (
+                  <div
+                    key={idx}
+                    style={{
+                      background: '#f8fafc',
+                      border: '1.5px solid #e2e8f0',
+                      borderRadius: 10,
+                      padding: '10px 12px'
+                    }}
+                  >
+                    <div style={{ display: 'grid', gridTemplateColumns: '86px 1fr 125px 30px', gap: 8, alignItems: 'center' }}>
+                      <div>
+                        <div style={{ fontSize: 10, fontWeight: 700, color: '#64748b', marginBottom: 3 }}>BUY QTY ({unit}+)</div>
+                        <InputNumber
+                          min={1}
+                          step={1}
+                          size="middle"
+                          style={{ width: '100%', fontWeight: 700 }}
+                          value={row.minQty}
+                          onChange={(v) => updateTierRow(idx, { minQty: Math.max(1, Number(v) || 1) })}
+                        />
+                      </div>
+
+                      <div>
+                        <div style={{ fontSize: 10, fontWeight: 700, color: '#64748b', marginBottom: 3 }}>PRICE / DISCOUNT STYLE</div>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 }}>
+                          {(
+                            [
+                              { id: 'TOTAL_PRICE', label: 'Total Price' },
+                              { id: 'FIXED_PRICE', label: 'Each Price' },
+                              { id: 'FLAT', label: 'Rs. Off' },
+                              { id: 'PERCENT', label: '% Off' }
+                            ] as { id: ProductDiscountTierRuleType; label: string }[]
+                          ).map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => {
+                                if (opt.id === row.type) return
+                                const nextVal =
+                                  opt.id === 'TOTAL_PRICE'
+                                    ? sellingPrice > 0
+                                      ? Math.max(0, Math.round(sellingPrice * (row.minQty || 2) * 0.85))
+                                      : 0
+                                    : opt.id === 'FIXED_PRICE'
+                                      ? sellingPrice > 0
+                                        ? Math.max(0, Math.round(sellingPrice * 0.9))
+                                        : 0
+                                      : 10
+                                updateTierRow(idx, { type: opt.id, value: nextVal })
+                              }}
+                              style={{
+                                padding: '5px 3px',
+                                borderRadius: 6,
+                                border: `1px solid ${row.type === opt.id ? '#2563eb' : '#cbd5e1'}`,
+                                background: row.type === opt.id ? '#2563eb' : '#ffffff',
+                                color: row.type === opt.id ? '#ffffff' : '#475569',
+                                fontSize: 10.5,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap'
+                              }}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        <div style={{ fontSize: 10, fontWeight: 700, color: '#64748b', marginBottom: 3 }}>
+                          {row.type === 'TOTAL_PRICE'
+                            ? `TOTAL FOR ${row.minQty}`
+                            : row.type === 'FIXED_PRICE'
+                              ? 'PRICE EACH'
+                              : row.type === 'PERCENT'
+                                ? 'PERCENT OFF'
+                                : 'RS OFF EACH'}
+                        </div>
+                        <InputNumber
+                          min={0}
+                          max={row.type === 'PERCENT' ? 100 : 10000000}
+                          step={row.type === 'PERCENT' ? 1 : 10}
+                          size="middle"
+                          style={{ width: '100%', fontWeight: 700 }}
+                          value={row.value}
+                          onChange={(v) => updateTierRow(idx, { value: Math.max(0, Number(v) || 0) })}
+                          addonAfter={row.type === 'PERCENT' ? '%' : 'Rs'}
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveTierRow(idx)}
+                        disabled={tierRows.length <= 1}
+                        title={tierRows.length <= 1 ? 'Keep at least 1 tier' : 'Remove level'}
+                        style={{
+                          marginTop: 14,
+                          width: 28,
+                          height: 28,
+                          borderRadius: 6,
+                          border: '1px solid #fecaca',
+                          background: tierRows.length <= 1 ? '#f1f5f9' : '#fef2f2',
+                          color: tierRows.length <= 1 ? '#94a3b8' : '#dc2626',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: tierRows.length <= 1 ? 'not-allowed' : 'pointer'
+                        }}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+
+                    <div style={{ marginTop: 6, display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, flexWrap: 'wrap', gap: 6 }}>
+                      <span style={{ color: '#1e40af', fontWeight: 700 }}>
+                        {row.minQty}+ {unit}: <strong>{formatCurrency(effUnit)}/{unit}</strong>
+                        {' '}({row.minQty} = <strong>{formatCurrency(bundleTotal)}</strong>, {nextQtyExample} = <strong>{formatCurrency(nextQtyTotal)}</strong>)
+                      </span>
+                      <span style={{ color: belowCost || notDiscounted ? '#dc2626' : '#059669', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                        {(belowCost || notDiscounted) && <AlertTriangle size={12} />}
+                        {belowCost
+                          ? `Below Cost (${formatCurrency(costPrice)})`
+                          : notDiscounted
+                            ? `No discount (Regular ${row.minQty} = ${formatCurrency(sellingPrice * row.minQty)})`
+                            : sellingPrice > 0 && unitSave > 0
+                              ? `Save ${formatCurrency(unitSave)}/u`
+                              : 'Enter bundle total'}
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
             </div>
 
-            {/* Live Calculation Preview Card for Tier */}
+            <button
+              type="button"
+              onClick={handleAddTierRow}
+              style={{
+                width: '100%',
+                padding: '8px 12px',
+                borderRadius: 9,
+                border: '1.5px dashed #93c5fd',
+                background: '#f8fafc',
+                color: '#1d4ed8',
+                fontSize: 12.5,
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                marginBottom: 12
+              }}
+            >
+              <Plus size={15} />
+              <span>Add Another Quantity Level (e.g. 4+, 6+, 10+)</span>
+            </button>
+
+            {/* Live Price Ladder Preview */}
             <div
               style={{
                 background: '#eff6ff',
                 border: '1.5px solid #93c5fd',
                 borderRadius: 12,
-                padding: '12px 16px',
-                marginBottom: 16
+                padding: '10px 14px',
+                marginBottom: 14
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                <span style={{ fontSize: 11.5, fontWeight: 800, color: '#1e40af', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                  Tier Pricing Breakdown
-                </span>
-                <span style={{ fontSize: 11, color: '#2563eb', fontWeight: 700 }}>
-                  Trigger: Buy {tierMinQty}+ {unit}
-                </span>
+              <div style={{ fontSize: 11, fontWeight: 800, color: '#1e40af', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
+                Automatic Tier Rate Preview (Each item in qty range gets lower rate)
               </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <div>
-                  <div style={{ fontSize: 11, color: '#64748b' }}>Under {tierMinQty} {unit}:</div>
-                  <div style={{ fontSize: 14, fontWeight: 800, color: '#475569' }}>
-                    {formatCurrency(sellingPrice)} <span style={{ fontSize: 11, fontWeight: 500 }}>each</span>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {sellingPrice > 0 && (
+                  <div style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 8, padding: '5px 10px', fontSize: 11.5 }}>
+                    <span style={{ color: '#64748b', fontWeight: 600 }}>1 {unit}: </span>
+                    <strong style={{ color: '#0f172a' }}>{formatCurrency(sellingPrice)}</strong>
                   </div>
-                </div>
-
-                <div>
-                  <div style={{ fontSize: 11, color: '#1e40af', fontWeight: 700 }}>At {tierMinQty}+ {unit}:</div>
-                  <div style={{ fontSize: 15, fontWeight: 900, color: '#1d4ed8' }}>
-                    {formatCurrency(tierDiscountedPrice)} <span style={{ fontSize: 11, fontWeight: 500 }}>each</span>
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ borderTop: '1px solid #bfdbfe', marginTop: 8, paddingTop: 8, fontSize: 11.5, color: '#1e40af' }}>
-                Buying {tierMinQty} units totals <strong>{formatCurrency(tierBundleSubtotal)}</strong> (Customer saves <strong>{formatCurrency(tierBundleSavings)}</strong>)
+                )}
+                {sortedTierRows.map((t, i) => {
+                  const unitP = computeTierUnitPrice(t, sellingPrice)
+                  return (
+                    <div key={i} style={{ background: '#dbeafe', border: '1px solid #93c5fd', borderRadius: 8, padding: '5px 10px', fontSize: 11.5 }}>
+                      <strong style={{ color: '#1e40af' }}>{t.minQty}+ {unit}: </strong>
+                      <strong style={{ color: '#1d4ed8' }}>
+                        {t.type === 'TOTAL_PRICE'
+                          ? `${t.minQty} for ${formatCurrency(t.value)} (${formatCurrency(unitP)}/u)`
+                          : sellingPrice > 0 || t.type === 'FIXED_PRICE'
+                            ? `${formatCurrency(unitP)} each`
+                            : t.type === 'PERCENT'
+                              ? `-${t.value}%`
+                              : `-Rs. ${t.value}/u`}
+                      </strong>
+                    </div>
+                  )
+                })}
               </div>
             </div>
           </div>
@@ -687,7 +873,7 @@ export const ItemDiscountModal: React.FC<ItemDiscountModalProps> = ({
               size="middle"
               value={discountLabel}
               onChange={(e) => setDiscountLabel(e.target.value)}
-              placeholder={activeTab === 'simple' ? 'e.g. Special Offer, Hot Deal' : `e.g. Buy ${tierMinQty}+ Save, Family Pack`}
+              placeholder={activeTab === 'simple' ? 'e.g. Special Offer, Hot Deal' : 'e.g. Wholesale Saver, Multi-Buy Offer'}
               style={{ borderRadius: 8 }}
             />
 
@@ -696,7 +882,7 @@ export const ItemDiscountModal: React.FC<ItemDiscountModalProps> = ({
               {[
                 'Special Offer',
                 'Super Saver',
-                activeTab === 'tier' ? `Buy ${tierMinQty}+ Save` : 'Limited Offer',
+                activeTab === 'tier' && sortedTierRows[0] ? `Buy ${sortedTierRows[0].minQty}+ Save` : 'Limited Offer',
                 'Weekend Sale'
               ].map((badge) => (
                 <button

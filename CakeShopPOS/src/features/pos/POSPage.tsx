@@ -16,6 +16,7 @@ import { useAppStore } from '../../store/appStore'
 import { playScanBeep } from '../../hooks/useBarcodeScanner'
 import { getAutoMatchedProductImage } from '../../lib/imageHelper'
 import { formatCurrency } from '../../lib/formatters'
+import { sanitizeBarcode, findProductByBarcode, barcodesMatch } from '../../lib/barcodeHelper'
 
 export const POSPage: React.FC = () => {
   const currentShop = useAppStore((state) => state.currentShop)
@@ -24,6 +25,8 @@ export const POSPage: React.FC = () => {
   const cartItems = useCartStore((state) => state.items)
 
   const [products, setProducts] = useState<Product[]>([])
+  const productsRef = useRef<Product[]>([])
+  productsRef.current = products
   const [categories, setCategories] = useState<Category[]>([])
   const [isLoading, setIsLoading] = useState(true)
 
@@ -76,6 +79,7 @@ export const POSPage: React.FC = () => {
       })
 
       setProducts(prods)
+      productsRef.current = prods
       setCategories(cats)
       return prods
     } catch (err) {
@@ -88,6 +92,11 @@ export const POSPage: React.FC = () => {
 
   useEffect(() => {
     loadMenuData()
+    const handleProductsUpdated = () => {
+      loadMenuData()
+    }
+    window.addEventListener('pos:products-updated', handleProductsUpdated)
+    return () => window.removeEventListener('pos:products-updated', handleProductsUpdated)
   }, [currentShop?.id])
 
   // Open quantity/weight selection dialog when user clicks a product card
@@ -103,9 +112,9 @@ export const POSPage: React.FC = () => {
     setIsQtyModalOpen(true)
   }
 
-  // Handle Barcode Scan in POS Billing (Instant +1 add for unit items, Weight modal for kg/g, Quick-Add if unknown)
-  const handleBarcodeScan = (rawBarcode: string) => {
-    const cleanCode = rawBarcode.trim()
+  // Handle Barcode Scan in POS Billing (Quantity modal on match, live SQLite fallback before Quick-Add)
+  const handleBarcodeScan = async (rawBarcode: string) => {
+    const cleanCode = sanitizeBarcode(rawBarcode)
     if (!cleanCode) return
 
     // If Quick Add modal is already open, just update its barcode field
@@ -116,12 +125,31 @@ export const POSPage: React.FC = () => {
       return
     }
 
-    const lowerCode = cleanCode.toLowerCase()
-    const matched = products.find(
-      (p) =>
-        (p.barcode && p.barcode.trim().toLowerCase() === lowerCode) ||
-        (p.item_code && p.item_code.trim().toLowerCase() === lowerCode)
-    )
+    let matched = findProductByBarcode(productsRef.current, cleanCode)
+
+    // Fallback: verify live SQLite DB & reload catalog before declaring unknown/new product
+    if (!matched && currentShop?.id) {
+      try {
+        const dbProd = await productsApi.getByBarcode(cleanCode, currentShop.id)
+        if (dbProd && dbProd.id) {
+          const normDbProd = normalizeProduct(dbProd, currentShop.id)
+          setProducts((prev) => {
+            const exists = prev.some((p) => p.id === normDbProd.id)
+            const next = exists ? prev.map((p) => (p.id === normDbProd.id ? normDbProd : p)) : [normDbProd, ...prev]
+            productsRef.current = next
+            return next
+          })
+          matched = normDbProd
+        }
+      } catch {
+        // Fallback miss handled below
+      }
+
+      if (!matched) {
+        const freshProds = await loadMenuData()
+        matched = findProductByBarcode(freshProds || [], cleanCode)
+      }
+    }
 
     if (!matched) {
       playScanBeep('error')
@@ -194,7 +222,7 @@ export const POSPage: React.FC = () => {
     setQuickAddSaving(true)
     try {
       const selCat = categories.find((c) => c.id === values.category_id)
-      const cleanBarcode = values.barcode.trim()
+      const cleanBarcode = sanitizeBarcode(values.barcode)
       const unit = values.unit || 'pcs'
       const price = Number(values.price) || 0
       const costPrice = Number(values.cost_price) || 0
@@ -222,7 +250,7 @@ export const POSPage: React.FC = () => {
 
       const updatedProds = await loadMenuData()
       const normalizedCreated =
-        updatedProds?.find((p) => p.id === created.id || p.barcode === cleanBarcode) ||
+        updatedProds?.find((p) => p.id === created.id || barcodesMatch(p.barcode, cleanBarcode) || barcodesMatch(p.item_code, cleanBarcode)) ||
         normalizeProduct(
           {
             ...created,
@@ -231,6 +259,7 @@ export const POSPage: React.FC = () => {
             price,
             cost_price: costPrice,
             barcode: cleanBarcode,
+            item_code: cleanBarcode,
             unit,
             track_inventory: trackInventory,
             current_stock: initialStock,
@@ -241,6 +270,15 @@ export const POSPage: React.FC = () => {
           },
           currentShop.id
         )
+
+      setProducts((prev) => {
+        const next = prev.some((p) => p.id === normalizedCreated.id)
+          ? prev.map((p) => (p.id === normalizedCreated.id ? normalizedCreated : p))
+          : [normalizedCreated, ...prev]
+        productsRef.current = next
+        return next
+      })
+      window.dispatchEvent(new CustomEvent('pos:products-updated'))
 
       // Add directly to the active bill
       addItem(normalizedCreated, billQty, false)
@@ -396,6 +434,7 @@ export const POSPage: React.FC = () => {
         onBarcodeScan={handleBarcodeScan}
         lastScannedInfo={lastScannedInfo}
         isLoading={isLoading}
+        scannerEnabled={!isQtyModalOpen && !isPaymentOpen && !isDiscountOpen && !isReceiptOpen && !isShortcutsOpen}
       />
 
       {/* Right Active Bill Cart Panel */}

@@ -4,6 +4,8 @@ import { message } from 'antd'
 import { Product } from '../../types/product'
 import { formatCurrency } from '../../lib/formatters'
 import { getProductImageSrc } from '../../lib/imageHelper'
+import { computeItemDiscount } from '../../store/cartStore'
+import { parseDiscountTiers, formatTierPill } from '../../lib/discountHelper'
 
 interface ProductQuantityModalProps {
   isOpen: boolean
@@ -171,6 +173,28 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     if (normalizedQty <= 0) return 0
     return Math.round(product.price * normalizedQty * 100) / 100
   }, [product, isWeightBased, entryMode, priceInput, normalizedQty])
+
+  const productDiscountTiers = useMemo(
+    () => parseDiscountTiers(product?.discount_tiers ?? (product as any)?.discountTiers),
+    [product]
+  )
+
+  const modalDiscountPreview = useMemo(() => {
+    if (!product || (isWeightBased && entryMode === 'price') || normalizedQty <= 0) {
+      return { discount: 0 as number, promoLabel: undefined as string | undefined }
+    }
+    return computeItemDiscount(
+      product.discount_type || (product as any).discountType,
+      product.discount_value ?? (product as any).discountValue,
+      product.discount_min_qty ?? (product as any).discountMinQty,
+      product.discount_label || (product as any).discountLabel,
+      normalizedQty,
+      product.price,
+      productDiscountTiers
+    )
+  }, [product, isWeightBased, entryMode, normalizedQty, productDiscountTiers])
+
+  const netDisplaySubtotal = Math.max(0, Math.round((displaySubtotal - modalDiscountPreview.discount) * 100) / 100)
 
   const weightBreakdownText = useMemo(() => {
     if (!isWeightBased) {
@@ -653,8 +677,23 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
                 lineHeight: 1.15
               }}
             >
-              {formatCurrency(displaySubtotal)}
+              {formatCurrency(netDisplaySubtotal)}
             </div>
+            {modalDiscountPreview.discount > 0 && (
+              <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12, color: '#64748b', textDecoration: 'line-through', fontWeight: 700 }}>
+                  {formatCurrency(displaySubtotal)}
+                </span>
+                <span style={{ fontSize: 11, fontWeight: 800, color: '#15803d', background: '#dcfce7', padding: '1px 7px', borderRadius: 99, border: '1px solid #86efac' }}>
+                  -{formatCurrency(modalDiscountPreview.discount)}
+                </span>
+              </div>
+            )}
+            {modalDiscountPreview.promoLabel && (
+              <div style={{ marginTop: 4, fontSize: 11, fontWeight: 700, color: modalDiscountPreview.discount > 0 ? '#1d4ed8' : '#b45309' }}>
+                {modalDiscountPreview.promoLabel}
+              </div>
+            )}
             <div
               style={{
                 fontSize: 12,
@@ -1164,6 +1203,32 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
               )
             ) : (
               <>
+                {productDiscountTiers.length > 0 && (
+                  <>
+                    {productDiscountTiers.map((tier) => (
+                      <button
+                        key={`tier-${tier.minQty}`}
+                        type="button"
+                        onClick={() => {
+                          if (isStockTracked && tier.minQty > availableStock) {
+                            triggerStockWarning(`Only ${availableStock} ${product.unit || 'pcs'} available!`)
+                            return
+                          }
+                          setCountInput(String(tier.minQty))
+                        }}
+                        className="qty-chip-btn"
+                        style={{
+                          background: normalizedQty >= tier.minQty ? '#dbeafe' : '#eff6ff',
+                          borderColor: '#93c5fd',
+                          color: '#1e40af',
+                          fontWeight: 800
+                        }}
+                      >
+                        {formatTierPill(tier, product.price)}
+                      </button>
+                    ))}
+                  </>
+                )}
                 <button type="button" onClick={() => handleStepCount(1)} className="qty-chip-btn">+1</button>
                 <button type="button" onClick={() => handleStepCount(2)} className="qty-chip-btn">+2</button>
                 <button type="button" onClick={() => handleStepCount(5)} className="qty-chip-btn">+5</button>
