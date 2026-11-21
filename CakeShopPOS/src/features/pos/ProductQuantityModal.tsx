@@ -277,6 +277,25 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     }
   }
 
+  // Set preset for price
+  const handleSetPricePreset = (val: number) => {
+    let finalVal = val
+    if (isStockTracked && maxAllowedPrice < Infinity && val > maxAllowedPrice) {
+      triggerStockWarning(`Maximum allowed amount for available stock (${availableStock} ${product.unit}) is Rs. ${maxAllowedPrice}!`)
+      finalVal = maxAllowedPrice
+    } else {
+      setStockWarning(null)
+    }
+    setPriceInput(Number.isInteger(finalVal) ? String(finalVal) : finalVal.toFixed(2))
+    if (product && product.price > 0) {
+      const grams = isBaseUnitGram
+        ? Math.round(finalVal / product.price)
+        : Math.round((finalVal / product.price) * 1000)
+      setKgInput(String(Math.floor(grams / 1000)))
+      setGInput(String(Math.round(grams % 1000)))
+    }
+  }
+
   // Stepper for piece items
   const handleStepCount = (delta: number) => {
     const current = parseFloat(countInput) || 0
@@ -472,6 +491,21 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [totalGrams, countInput, priceInput, entryMode, product, normalizedQty, isWeightBased])
+
+  const weightPresets = [
+    { label: '250 g', kg: 0, g: 250, grams: 250 },
+    { label: '500 g', kg: 0, g: 500, grams: 500 },
+    { label: '750 g', kg: 0, g: 750, grams: 750 },
+    { label: '1.0 kg', kg: 1, g: 0, grams: 1000 },
+    { label: '1.25 kg', kg: 1, g: 250, grams: 1250 },
+    { label: '1.5 kg', kg: 1, g: 500, grams: 1500 },
+    { label: '2.0 kg', kg: 2, g: 0, grams: 2000 },
+    { label: '2.5 kg', kg: 2, g: 500, grams: 2500 },
+    { label: '3.0 kg', kg: 3, g: 0, grams: 3000 },
+    { label: '5.0 kg', kg: 5, g: 0, grams: 5000 }
+  ]
+
+  const countPresets = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15]
 
   return (
     <div className="qty-modal-overlay" onClick={onClose}>
@@ -1020,47 +1054,190 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
             </div>
           )}
 
-          {/* Product Quantity Offers (only shown when item has quantity discount tiers) */}
-          {!isWeightBased && productDiscountTiers.length > 0 && (
-            <div>
+          {/* Quick Preset Buttons Grid */}
+          <div>
+            <div
+              style={{
+                fontSize: 11.5,
+                fontWeight: 800,
+                color: '#64748b',
+                textTransform: 'uppercase',
+                marginBottom: 6,
+                letterSpacing: '0.04em'
+              }}
+            >
+              {isWeightBased
+                ? entryMode === 'weight'
+                  ? 'Standard Weight Presets'
+                  : 'Quick Cash Amounts'
+                : 'Quick Quantities'}
+            </div>
+
+            {isWeightBased ? (
+              entryMode === 'weight' ? (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(5, 1fr)',
+                    gap: 6
+                  }}
+                >
+                  {weightPresets.map((preset) => {
+                    const isSelected = totalGrams === preset.grams
+                    const isOverStock = isStockTracked && preset.grams > maxAvailableGrams
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => handleSetWeightPreset(preset.kg, preset.g)}
+                        className={`qty-preset-btn ${isSelected ? 'active' : ''}`}
+                        style={isOverStock ? { opacity: 0.45 } : undefined}
+                        title={isOverStock ? `Only ${availableStock} ${product.unit || 'kg'} available in store` : undefined}
+                      >
+                        {preset.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(4, 1fr)',
+                    gap: 6
+                  }}
+                >
+                  {[200, 300, 500, 750, 1000, 1500, 2000, 2500].map((presetVal) => {
+                    const isSelected = parseFloat(priceInput) === presetVal
+                    const isOverStock = isStockTracked && maxAllowedPrice < Infinity && presetVal > maxAllowedPrice
+                    return (
+                      <button
+                        key={presetVal}
+                        type="button"
+                        onClick={() => handleSetPricePreset(presetVal)}
+                        className={`qty-preset-btn ${isSelected ? 'active' : ''}`}
+                        style={isOverStock ? { opacity: 0.45 } : undefined}
+                        title={isOverStock ? `Maximum amount for available stock is Rs. ${maxAllowedPrice}` : undefined}
+                      >
+                        Rs. {presetVal}
+                      </button>
+                    )
+                  })}
+                </div>
+              )
+            ) : (
               <div
                 style={{
-                  fontSize: 11.5,
-                  fontWeight: 800,
-                  color: '#1e40af',
-                  textTransform: 'uppercase',
-                  marginBottom: 6,
-                  letterSpacing: '0.04em'
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(5, 1fr)',
+                  gap: 6
                 }}
               >
-                Available Quantity Offers
+                {countPresets.map((num) => {
+                  const isSelected = parseFloat(countInput) === num
+                  const isOverStock = isStockTracked && num > availableStock
+                  return (
+                    <button
+                      key={num}
+                      type="button"
+                      onClick={() => {
+                        handleCountChange(String(num))
+                        countInputRef.current?.focus()
+                      }}
+                      className={`qty-preset-btn ${isSelected ? 'active' : ''}`}
+                      style={isOverStock ? { opacity: 0.45 } : undefined}
+                      title={isOverStock ? `Only ${availableStock} ${product.unit || 'pcs'} available in store` : undefined}
+                    >
+                      {num} {product.unit || ''}
+                    </button>
+                  )
+                })}
               </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {productDiscountTiers.map((tier) => (
+            )}
+          </div>
+
+          {/* Quick Increment & Tier Offer Chips */}
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {isWeightBased ? (
+              entryMode === 'weight' ? (
+                <>
+                  <button type="button" onClick={() => handleStepWeight(100)} className="qty-chip-btn">+100 g</button>
+                  <button type="button" onClick={() => handleStepWeight(250)} className="qty-chip-btn">+250 g</button>
+                  <button type="button" onClick={() => handleStepWeight(500)} className="qty-chip-btn">+500 g</button>
+                  <button type="button" onClick={() => handleStepWeight(1000)} className="qty-chip-btn">+1 kg</button>
                   <button
-                    key={`tier-${tier.minQty}`}
                     type="button"
                     onClick={() => {
-                      if (isStockTracked && tier.minQty > availableStock) {
-                        triggerStockWarning(`Only ${availableStock} ${product.unit || 'pcs'} available!`)
-                        return
-                      }
-                      setCountInput(String(tier.minQty))
+                      setKgInput('0')
+                      setGInput('0')
+                      setPriceInput('')
                     }}
                     className="qty-chip-btn"
-                    style={{
-                      background: normalizedQty >= tier.minQty ? '#dbeafe' : '#eff6ff',
-                      borderColor: '#93c5fd',
-                      color: '#1e40af',
-                      fontWeight: 800
-                    }}
+                    style={{ color: '#ef4444' }}
                   >
-                    {formatTierPill(tier, product.price)}
+                    Clear
                   </button>
-                ))}
-              </div>
-            </div>
-          )}
+                </>
+              ) : (
+                <>
+                  <button type="button" onClick={() => handleStepPrice(50)} className="qty-chip-btn">+Rs. 50</button>
+                  <button type="button" onClick={() => handleStepPrice(100)} className="qty-chip-btn">+Rs. 100</button>
+                  <button type="button" onClick={() => handleStepPrice(200)} className="qty-chip-btn">+Rs. 200</button>
+                  <button type="button" onClick={() => handleStepPrice(500)} className="qty-chip-btn">+Rs. 500</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPriceInput('')
+                      setKgInput('0')
+                      setGInput('0')
+                    }}
+                    className="qty-chip-btn"
+                    style={{ color: '#ef4444' }}
+                  >
+                    Clear
+                  </button>
+                </>
+              )
+            ) : (
+              <>
+                {productDiscountTiers.length > 0 &&
+                  productDiscountTiers.map((tier) => (
+                    <button
+                      key={`tier-${tier.minQty}`}
+                      type="button"
+                      onClick={() => {
+                        if (isStockTracked && tier.minQty > availableStock) {
+                          triggerStockWarning(`Only ${availableStock} ${product.unit || 'pcs'} available!`)
+                          return
+                        }
+                        setCountInput(String(tier.minQty))
+                      }}
+                      className="qty-chip-btn"
+                      style={{
+                        background: normalizedQty >= tier.minQty ? '#dbeafe' : '#eff6ff',
+                        borderColor: '#93c5fd',
+                        color: '#1e40af',
+                        fontWeight: 800
+                      }}
+                    >
+                      {formatTierPill(tier, product.price)}
+                    </button>
+                  ))}
+                <button type="button" onClick={() => handleStepCount(1)} className="qty-chip-btn">+1</button>
+                <button type="button" onClick={() => handleStepCount(2)} className="qty-chip-btn">+2</button>
+                <button type="button" onClick={() => handleStepCount(5)} className="qty-chip-btn">+5</button>
+                <button type="button" onClick={() => handleStepCount(10)} className="qty-chip-btn">+10</button>
+                <button
+                  type="button"
+                  onClick={() => setCountInput('1')}
+                  className="qty-chip-btn"
+                  style={{ color: '#ef4444' }}
+                >
+                  Reset
+                </button>
+              </>
+            )}
+          </div>
 
           {/* Exceeding Stock Warning Ribbon */}
           {isExceedingStock && (

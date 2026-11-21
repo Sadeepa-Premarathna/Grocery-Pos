@@ -70,7 +70,7 @@ const PRESET_OPERATORS: OperatorProfile[] = [
   },
   {
     id: 'u0000000-0000-0000-0000-000000000001',
-    name: 'Janaka Ariyarathna',
+    name: 'Mr.Malinda',
     email: 'owner@rj.com',
     role: 'owner',
     roleTitle: 'Store Owner'

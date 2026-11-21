@@ -123,7 +123,6 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
   const [invoiceDate, setInvoiceDate] = useState<dayjs.Dayjs>(dayjs())
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'CREDIT' | 'BANK'>('CASH')
   const [recordExpense, setRecordExpense] = useState<boolean>(true)
-  const [billNote, setBillNote] = useState<string>('')
 
   // ── Items List State ───────────────────────────────────────────────────────
   const [billItems, setBillItems] = useState<GRNItem[]>([])
@@ -152,7 +151,6 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
       setInvoiceDate(dayjs())
       setPaymentMethod('CASH')
       setRecordExpense(true)
-      setBillNote('')
       setBillItems([])
       setSearchSelectVal(undefined)
       if (activeSuppliers.length > 0 && !selectedSupplierId) {
@@ -467,7 +465,7 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
             paymentMethod: paymentMethod,
             recordExpense: false, // We record 1 single consolidated expense below
             doneBy: staffName,
-            note: `Supplier Bill [Inv: ${invString}] ${billNote ? '· ' + billNote.trim() : ''}`
+            note: `Supplier Bill [Inv: ${invString}]`
           },
           shopId
         )
@@ -800,28 +798,17 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
               </div>
             </div>
 
-            {/* Note & Expense Checkbox */}
+            {/* Expense Checkbox */}
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 16,
-                marginTop: 12,
-                paddingTop: 12,
-                borderTop: '1px dashed #e2e8f0',
-                flexWrap: 'wrap'
+                justifyContent: 'flex-end',
+                marginTop: 10,
+                paddingTop: 10,
+                borderTop: '1px dashed #e2e8f0'
               }}
             >
-              <div style={{ flex: '1 1 320px' }}>
-                <Input
-                  placeholder="Optional bill notes, vehicle number, delivery person name..."
-                  value={billNote}
-                  onChange={(e) => setBillNote(e.target.value)}
-                  style={{ borderRadius: 8 }}
-                />
-              </div>
-
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Checkbox
                   checked={recordExpense}
@@ -974,7 +961,7 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
               </div>
             ) : (
               <div style={{ overflowX: 'auto', width: '100%' }}>
-                <table style={{ width: '100%', minWidth: 1060, borderCollapse: 'collapse', textAlign: 'left', fontSize: 13 }}>
+                <table style={{ width: '100%', minWidth: 980, borderCollapse: 'collapse', textAlign: 'left', fontSize: 13 }}>
                   <thead>
                     <tr style={{ background: '#f8fafc', borderBottom: '1.5px solid #e2e8f0' }}>
                       <th style={{ padding: '11px 10px', width: 38, color: '#64748b', fontWeight: 700, textAlign: 'center', whiteSpace: 'nowrap' }}>#</th>
@@ -985,7 +972,6 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
                       <th style={{ padding: '11px 10px', width: 124, color: '#0f172a', fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap' }}>Cost Price (Rs.)</th>
                       <th style={{ padding: '11px 10px', width: 128, color: '#0f172a', fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap' }}>Selling Price (Rs.)</th>
                       <th style={{ padding: '11px 10px', width: 152, color: '#334155', fontWeight: 700, textAlign: 'center', whiteSpace: 'nowrap' }}>Discount / Promo</th>
-                      <th style={{ padding: '11px 10px', width: 78, color: '#64748b', fontWeight: 700, textAlign: 'center', whiteSpace: 'nowrap' }}>Margin</th>
                       <th style={{ padding: '11px 12px', width: 124, color: '#15803d', fontWeight: 800, textAlign: 'right', whiteSpace: 'nowrap' }}>Line Total (Rs.)</th>
                       <th style={{ padding: '11px 8px', width: 42, textAlign: 'center' }}></th>
                     </tr>
@@ -994,8 +980,6 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
                     {billItems.map((item, idx) => {
                       const lineTotal = (item.receivedQty || 0) * (item.costPrice || 0)
                       const expectedStock = (item.currentStock || 0) + (item.receivedQty || 0)
-                      const itemProfit = (item.sellingPrice || 0) - (item.costPrice || 0)
-                      const itemMargin = item.sellingPrice > 0 ? Math.round((itemProfit / item.sellingPrice) * 100) : 0
 
                       return (
                         <tr
@@ -1152,25 +1136,6 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
                                 }) || 'Add Discount'}
                               </span>
                             </button>
-                          </td>
-
-                          {/* Margin */}
-                          <td style={{ padding: '14px 10px 20px', verticalAlign: 'middle', textAlign: 'center' }}>
-                            <span
-                              style={{
-                                display: 'inline-block',
-                                fontSize: 11.5,
-                                fontWeight: 700,
-                                padding: '3px 8px',
-                                borderRadius: 6,
-                                whiteSpace: 'nowrap',
-                                background: itemMargin >= 0 ? '#f0fdf4' : '#fef2f2',
-                                color: itemMargin >= 0 ? '#15803d' : '#dc2626',
-                                border: `1px solid ${itemMargin >= 0 ? '#bbf7d0' : '#fecaca'}`
-                              }}
-                            >
-                              {itemMargin}%
-                            </span>
                           </td>
 
                           {/* Line Total */}

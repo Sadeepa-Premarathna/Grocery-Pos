@@ -74,7 +74,7 @@ export interface ElectronAPI {
 
   // Hardware & Printing
   getPrinters: () => Promise<any[]>
-  printReceipt: (receiptData: any, printerName?: string) => Promise<{ success: boolean; message?: string; printerUsed?: string }>
+  printReceipt: (receiptData: any, printerName?: string, options?: { interactive?: boolean }) => Promise<{ success: boolean; message?: string; printerUsed?: string }>
   testPrint: (printerName?: string) => Promise<{ success: boolean; message?: string; printerUsed?: string }>
   
   // Image Storage (AppData)
@@ -162,7 +162,7 @@ const electronAPI: ElectronAPI = {
   printCakeOrderSlip: (data, printerName) => ipcRenderer.invoke('printer:print-cake-order-slip', { data, printerName }),
 
   getPrinters: () => ipcRenderer.invoke('printer:get-printers'),
-  printReceipt: (receiptData, printerName) => ipcRenderer.invoke('printer:print-receipt', { data: receiptData, printerName }),
+  printReceipt: (receiptData, printerName, options) => ipcRenderer.invoke('printer:print-receipt', { data: receiptData, printerName, options }),
   testPrint: (printerName) => ipcRenderer.invoke('printer:test-print', printerName),
   saveProductImage: (sourceFilePath) => ipcRenderer.invoke('image:save', sourceFilePath),
   saveBase64Image: (base64Data, prefix) => ipcRenderer.invoke('image:save-base64', { base64Data, prefix }),

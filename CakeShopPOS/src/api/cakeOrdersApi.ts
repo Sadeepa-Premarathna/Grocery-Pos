@@ -260,7 +260,8 @@ export const cakeOrdersApi = {
   printSlip: async (data: any, printerName?: string): Promise<{ success: boolean; message?: string }> => {
     const api = typeof window !== 'undefined' ? (window as any).electronAPI : undefined
     if (api?.printCakeOrderSlip) {
-      return await api.printCakeOrderSlip(data, printerName)
+      const target = printerName || (typeof localStorage !== 'undefined' ? localStorage.getItem('selected_printer') || undefined : undefined)
+      return await api.printCakeOrderSlip(data, target)
     }
     return { success: false, message: 'Electron printer API not available' }
   }

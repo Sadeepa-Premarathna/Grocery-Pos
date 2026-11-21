@@ -171,7 +171,7 @@ export const POSPage: React.FC = () => {
         barcode: cleanCode,
         category_id: categories[0]?.id || undefined,
         unit: 'pcs',
-        track_inventory: true,
+        track_inventory: false,
         initial_stock: 20,
         bill_qty: 1
       })
@@ -614,28 +614,58 @@ export const POSPage: React.FC = () => {
             </Form.Item>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 8 }}>
-            <Form.Item
-              name="initial_stock"
-              label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#334155' }}>Initial Store Stock</span>}
-              initialValue={20}
-              style={{ marginBottom: 0 }}
-            >
-              <InputNumber min={1} size="large" style={{ width: '100%', borderRadius: 8, fontWeight: 600 }} />
-            </Form.Item>
-
-            <Form.Item
-              name="bill_qty"
-              label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#16a34a' }}>Add to Bill (Now)</span>}
-              initialValue={1}
-              style={{ marginBottom: 0 }}
-            >
-              <InputNumber min={1} size="large" style={{ width: '100%', borderRadius: 8, fontWeight: 700 }} />
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '10px 12px',
+              borderRadius: 8,
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              marginBottom: 12
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>
+                Track Inventory
+              </div>
+              <div style={{ fontSize: 11, color: '#64748b' }}>
+                Optional: Turn ON to deduct stock on each sale
+              </div>
+            </div>
+            <Form.Item name="track_inventory" valuePropName="checked" initialValue={false} noStyle>
+              <Switch />
             </Form.Item>
           </div>
 
-          <Form.Item name="track_inventory" valuePropName="checked" initialValue={true} hidden>
-            <Switch />
+          <Form.Item noStyle shouldUpdate={(prev, cur) => prev.track_inventory !== cur.track_inventory}>
+            {({ getFieldValue }) => {
+              const trackingOn = Boolean(getFieldValue('track_inventory'))
+              return (
+                <div style={{ display: 'grid', gridTemplateColumns: trackingOn ? '1fr 1fr' : '1fr', gap: 12, marginBottom: 8 }}>
+                  {trackingOn && (
+                    <Form.Item
+                      name="initial_stock"
+                      label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#334155' }}>Initial Store Stock</span>}
+                      initialValue={20}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <InputNumber min={1} size="large" style={{ width: '100%', borderRadius: 8, fontWeight: 600 }} />
+                    </Form.Item>
+                  )}
+
+                  <Form.Item
+                    name="bill_qty"
+                    label={<span style={{ fontWeight: 600, fontSize: 12.5, color: '#16a34a' }}>Add to Bill (Now)</span>}
+                    initialValue={1}
+                    style={{ marginBottom: 0 }}
+                  >
+                    <InputNumber min={1} size="large" style={{ width: '100%', borderRadius: 8, fontWeight: 700 }} />
+                  </Form.Item>
+                </div>
+              )
+            }}
           </Form.Item>
         </Form>
       </Modal>

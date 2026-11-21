@@ -32,7 +32,7 @@ import {
 import dayjs, { Dayjs } from 'dayjs'
 import { ordersApi, OrderDto, OrderItemDto } from '../../api/ordersApi'
 import { useAppStore } from '../../store/appStore'
-import { formatCurrency, formatDateTime } from '../../lib/formatters'
+import { formatCurrency, formatDateTime, formatQuantityWithUnit } from '../../lib/formatters'
 import { ReceiptModal } from '../pos/ReceiptModal'
 import { downloadCsv, money, qty, csvDate, csvTime, CsvRow } from '../../lib/csvExport'
 
@@ -429,7 +429,7 @@ export const OrdersPage: React.FC = () => {
 
     try {
       const preferredPrinter = localStorage.getItem('selected_printer') || undefined
-      await window.electronAPI.printReceipt(
+      const res = await window.electronAPI.printReceipt(
         {
           shopName: currentShop?.name || 'Rajawaththa Super',
           address: currentShop?.address || 'Rajawaththa Super',
@@ -439,7 +439,7 @@ export const OrdersPage: React.FC = () => {
           dateTime: formatDateTime(order.createdAt),
           items: order.items.map((i) => ({
             name: i.productName,
-            quantity: `${i.quantity} pcs`,
+            quantity: formatQuantityWithUnit(i.quantity, (i as any).unit),
             unitPrice: i.unitPrice,
             subtotal: i.subtotal
           })),
@@ -453,7 +453,12 @@ export const OrdersPage: React.FC = () => {
         },
         preferredPrinter
       )
-      message.success(`Receipt printed for ${order.orderNo}`)
+      if (res && res.success) {
+        message.success(`Receipt printed for ${order.orderNo}`)
+      } else {
+        message.error(res?.message || `Failed to print ${order.orderNo}`)
+        handlePrintOrder(order)
+      }
     } catch (err) {
       console.error('Print failed:', err)
       handlePrintOrder(order)

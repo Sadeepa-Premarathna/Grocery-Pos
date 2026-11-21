@@ -209,7 +209,8 @@ export const expensesApi = {
   printVoucher: async (voucherData: any, printerName?: string): Promise<{ success: boolean; message?: string; printerUsed?: string }> => {
     const api = typeof window !== 'undefined' ? (window as any).electronAPI : undefined
     if (api?.printExpenseVoucher) {
-      return await api.printExpenseVoucher(voucherData, printerName)
+      const target = printerName || (typeof localStorage !== 'undefined' ? localStorage.getItem('selected_printer') || undefined : undefined)
+      return await api.printExpenseVoucher(voucherData, target)
     }
     return { success: false, message: 'Printer service not available in current environment' }
   }

@@ -500,7 +500,7 @@ function setupIpcHandlers() {
   })
 
   ipcMain.handle('printer:get-printers', async () => await printService.getPrinters(mainWindow || undefined))
-  ipcMain.handle('printer:print-receipt', (_, { data, printerName }: any) => printService.printReceipt(data, printerName))
+  ipcMain.handle('printer:print-receipt', (_, { data, printerName, options }: any) => printService.printReceipt(data, printerName, options))
   ipcMain.handle('printer:test-print', (_, printerName?: string) => printService.testPrint(printerName))
   ipcMain.handle('printer:print-expense-voucher', (_, { data, printerName }: any) => printService.printExpenseVoucher(data, printerName))
   ipcMain.handle('printer:print-cake-order-slip', (_, { data, printerName }: any) => printService.printCakeOrderReceipt(data, printerName))

@@ -49,6 +49,24 @@ export interface ReceiptPrintData {
   cashGiven?: number
   changeGiven?: number
   footerNote?: string
+  customerName?: string
+  customerPhone?: string
+  isCredit?: boolean
+  creditAmount?: number
+}
+
+function fmtRs(amount: number | string | undefined | null): string {
+  const n = Number(amount)
+  if (amount === undefined || amount === null || isNaN(n)) return 'Rs. 0.00'
+  return `Rs. ${n.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+function escHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
 }
 
 export interface ExpenseVoucherPrintData {
@@ -96,6 +114,158 @@ export interface CakeOrderPrintData {
 }
 
 
+const VIRTUAL_PRINTER_RE = /microsoft print to pdf|onenote|xps|fax|send to onenote|foxit|nitro|pdf/i
+const THERMAL_PRINTER_RE = /xp|xprinter|pos|thermal|receipt|bixolon|epson|80mm|58mm|rongta|rp80|rp58|zj|gp|gprinter|star|citizen|tsc|sewoo|hoin|hop|sprt|goojprt|sunmi|snbc|custom|generic/i
+
+function resolveTargetPrinter(
+  systemPrinters: Electron.PrinterInfo[],
+  preferredPrinter?: string
+): { deviceName: string; isVirtual: boolean } {
+  if (!systemPrinters || systemPrinters.length === 0) {
+    return { deviceName: '', isVirtual: false }
+  }
+
+  // 1) Printer explicitly chosen by the owner in Settings -> always use exactly that printer
+  const pref = (preferredPrinter || '').trim()
+  if (pref && pref.toLowerCase() !== 'default' && pref.toLowerCase() !== 'auto') {
+    const matched = systemPrinters.find(
+      (p) =>
+        p.name.toLowerCase() === pref.toLowerCase() ||
+        (p.displayName && p.displayName.toLowerCase() === pref.toLowerCase())
+    )
+    if (matched) {
+      return { deviceName: matched.name, isVirtual: VIRTUAL_PRINTER_RE.test(matched.name) }
+    }
+    console.warn(`[PrintService] Selected printer "${pref}" not found, falling back to Windows default printer`)
+  }
+
+  // 2) No printer chosen (or chosen one disconnected) -> Windows default printer
+  const chosen = systemPrinters.find((p) => p.isDefault) || systemPrinters[0]
+  return {
+    deviceName: chosen?.name || '',
+    isVirtual: chosen ? VIRTUAL_PRINTER_RE.test(chosen.name) : false
+  }
+}
+
+async function executeHtmlPrint(
+  html: string,
+  preferredPrinter?: string,
+  label: string = 'Receipt',
+  options?: { interactive?: boolean }
+): Promise<{ success: boolean; message?: string; printerUsed?: string }> {
+  let tmpFile = ''
+  let printWin: BrowserWindow | null = null
+
+  try {
+    tmpFile = path.join(
+      app.getPath('temp'),
+      `nexzt-print-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.html`
+    )
+    fs.writeFileSync(tmpFile, html, 'utf-8')
+
+    printWin = new BrowserWindow({
+      width: 320,
+      height: 600,
+      show: false,
+      paintWhenInitiallyHidden: true,
+      webPreferences: {
+        nodeIntegration: false,
+        contextIsolation: true
+      }
+    })
+
+    await printWin.loadFile(tmpFile)
+
+    // Ensure images, custom fonts, and a composite frame are ready before Chromium prints
+    await printWin.webContents
+      .executeJavaScript(
+        `(async () => {
+          try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch {}
+          const imgs = Array.from(document.images || []);
+          await Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(r => { img.onload = r; img.onerror = r; })));
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          await new Promise(r => setTimeout(r, 120));
+        })()`
+      )
+      .catch(() => {})
+
+    const systemPrinters = await printWin.webContents.getPrintersAsync()
+    if (!systemPrinters || systemPrinters.length === 0) {
+      return { success: false, message: 'No printers installed in Windows.' }
+    }
+
+    const { deviceName, isVirtual } = resolveTargetPrinter(systemPrinters, preferredPrinter)
+    console.log(
+      `[PrintService] [${label}] Target printer: "${deviceName || 'System Default'}" (virtual=${isVirtual}, interactive=${Boolean(options?.interactive)}, available=${systemPrinters.length})`
+    )
+
+    const runPrint = (silentMode: boolean, targetDevice?: string) =>
+      new Promise<{ success: boolean; failureReason?: string }>((resolve) => {
+        if (!printWin || printWin.isDestroyed()) {
+          resolve({ success: false, failureReason: 'Print window closed unexpectedly' })
+          return
+        }
+        printWin.webContents.print(
+          {
+            silent: silentMode,
+            printBackground: true,
+            ...(targetDevice ? { deviceName: targetDevice } : {}),
+            margins: { marginType: 'none' }
+          },
+          (success, failureReason) => {
+            resolve({ success, failureReason })
+          }
+        )
+      })
+
+    if (options?.interactive) {
+      const dialogRes = await runPrint(false, undefined)
+      if (dialogRes.success) {
+        return { success: true, printerUsed: 'System Print Dialog' }
+      }
+      return {
+        success: false,
+        message: dialogRes.failureReason || 'Print cancelled',
+        printerUsed: deviceName
+      }
+    }
+
+    // Virtual printers (Microsoft Print to PDF / XPS) fail in silent mode; show dialog so user isn't stuck
+    let result = await runPrint(!isVirtual, deviceName || undefined)
+
+    if (!result.success && !isVirtual) {
+      console.warn(
+        `[PrintService] [${label}] Silent print failed on "${deviceName}" (${result.failureReason || 'unknown'}), retrying with interactive print dialog...`
+      )
+      result = await runPrint(false, undefined)
+    }
+
+    if (result.success) {
+      console.log(`[PrintService] ✅ Printed [${label}] via "${deviceName || 'Default'}"`)
+      return { success: true, printerUsed: deviceName || 'Default' }
+    }
+
+    console.warn(`[PrintService] ⚠️ Print did not complete [${label}]:`, result.failureReason)
+    return {
+      success: false,
+      message: result.failureReason || 'Printing cancelled or failed. Check printer connection & Settings.',
+      printerUsed: deviceName
+    }
+  } catch (err: any) {
+    console.error(`[PrintService] Error executing print [${label}]:`, err)
+    return { success: false, message: err?.message || 'Print error' }
+  } finally {
+    try {
+      if (printWin && !printWin.isDestroyed()) printWin.close()
+    } catch (_) {}
+    if (tmpFile) {
+      try {
+        if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile)
+      } catch (_) {}
+    }
+  }
+}
+
 export const printService = {
   getPrinters: async (win?: BrowserWindow): Promise<any[]> => {
     try {
@@ -112,44 +282,57 @@ export const printService = {
     }
   },
 
-  printReceipt: async (data: ReceiptPrintData, preferredPrinter?: string): Promise<{ success: boolean; message?: string; printerUsed?: string }> => {
+  printReceipt: async (
+    data: ReceiptPrintData,
+    preferredPrinter?: string,
+    options?: { interactive?: boolean }
+  ): Promise<{ success: boolean; message?: string; printerUsed?: string }> => {
     try {
       console.log(`[PrintService] Initiating thermal print for order #${data.orderNo}...`)
 
-      // Format line items: Name on line 1, Qty x Price and Total on line 2
-      const itemsHtml = (data.items || []).map((item) => {
-        const qty = item.quantity
-        const unitPrice = Number(item.unitPrice) || 0
-        const subtotal = Number(item.subtotal) || 0
-        return `
+      // Layout mirrors the on-screen "Printed Receipt Preview" (ReceiptModal) exactly
+      const itemsHtml = (data.items || []).map((item) => `
           <div class="item-block">
-            <div class="item-title bold">${item.name}</div>
-            <div class="item-sub-row">
-              <span class="item-calc">${qty} &times; Rs. ${unitPrice.toFixed(2)}</span>
-              <span class="item-subtotal bold">Rs. ${subtotal.toFixed(2)}</span>
+            <div class="item-title">${escHtml(item.name)}</div>
+            <div class="row item-sub">
+              <span>${escHtml(item.quantity)} &times; ${fmtRs(item.unitPrice)}</span>
+              <span class="item-subtotal">${fmtRs(item.subtotal)}</span>
             </div>
           </div>
-        `
-      }).join('')
+        `).join('')
 
+      const shopName = data.shopName || 'Rajawaththa Super'
       const billLogoDataUri = getBillHeaderLogoDataUri()
       const headerHtml = billLogoDataUri
         ? `
-          <div class="text-center" style="margin-bottom: 6px;">
-            <img
-              src="${billLogoDataUri}"
-              alt="${data.shopName || 'Rajawaththa Super'}"
-              style="width: 100%; max-width: 72mm; height: auto; display: block; margin: 0 auto; object-fit: contain;"
-            />
+          <div class="text-center logo-wrap">
+            <img class="logo" src="${billLogoDataUri}" alt="${escHtml(shopName)}" />
           </div>
         `
         : `
-          <div class="text-center">
-            <div class="title">${(data.shopName || 'Rajawaththa Super').toUpperCase()}</div>
-            ${data.branchName ? `<div class="subtitle">${data.branchName}</div>` : ''}
-            ${data.address ? `<div class="subtitle">${data.address}</div>` : '<div class="subtitle">Rajawaththa Super</div>'}
-            ${data.phone ? `<div class="subtitle">Tel: ${data.phone}</div>` : '<div class="subtitle">Tel: 071-1172201</div>'}
+          <div class="text-center logo-wrap">
+            <div class="title">${escHtml(shopName.toUpperCase())}</div>
+            ${data.branchName ? `<div class="subtitle">${escHtml(data.branchName)}</div>` : ''}
+            <div class="subtitle">${escHtml(data.address || 'Rajawaththa Super')}</div>
+            <div class="subtitle">Tel: ${escHtml(data.phone || '071-1172201')}</div>
           </div>
+        `
+
+      const customerHtml = data.customerName
+        ? `<div class="row customer"><span class="bold">Customer:</span><span>${escHtml(data.customerName)}${data.customerPhone ? ` (${escHtml(data.customerPhone)})` : ''}</span></div>`
+        : ''
+
+      const paymentHtml = data.isCredit
+        ? `
+          <div class="credit-box">
+            <div class="row bold"><span>Payment:</span><span>CREDIT</span></div>
+            ${Number(data.creditAmount) > 0 ? `<div class="row bold"><span>Amount on Credit:</span><span>${fmtRs(data.creditAmount)}</span></div>` : ''}
+          </div>
+        `
+        : `
+          <div class="row"><span>Payment Method:</span><span class="bold">${escHtml(data.paymentMethod || 'CASH')}</span></div>
+          ${Number(data.cashGiven) > 0 ? `<div class="row"><span>Cash Tendered:</span><span>${fmtRs(data.cashGiven)}</span></div>` : ''}
+          ${Number(data.changeGiven) > 0 ? `<div class="row bold"><span>Change Given:</span><span>${fmtRs(data.changeGiven)}</span></div>` : ''}
         `
 
       const html = `
@@ -157,245 +340,95 @@ export const printService = {
         <html>
         <head>
           <meta charset="utf-8">
-          <title>Receipt ${data.orderNo}</title>
+          <title>Receipt ${escHtml(data.orderNo)}</title>
           <style>
-            @page {
-              margin: 0;
-              size: 80mm auto;
-            }
-            * {
-              box-sizing: border-box;
-            }
+            @page { margin: 0; }
+            * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            html { margin: 0; padding: 0; background: #fff; }
             body {
-              margin: 0;
-              padding: 4px 6px 14px 6px;
-              font-family: 'Courier New', Courier, 'Noto Sans Sinhala', monospace, sans-serif;
-              font-size: 13px;
-              line-height: 1.35;
+              margin: 0 auto;
+              padding: 4px 4mm 14px 4mm;
+              width: 72mm;
+              max-width: 100%;
+              font-family: 'Segoe UI', Arial, Helvetica, 'Noto Sans Sinhala', sans-serif;
+              font-size: 11.5px;
+              line-height: 1.55;
               color: #000;
               background: #fff;
-              width: 76mm;
             }
             .text-center { text-align: center; }
-            .text-right { text-align: right; }
-            .bold { font-weight: bold; }
-            .title {
-              font-size: 18px;
-              font-weight: 900;
-              letter-spacing: 0.5px;
-              margin-bottom: 3px;
-            }
-            .subtitle {
-              font-size: 12px;
-              color: #222;
-              margin-bottom: 2px;
-            }
-            .divider {
-              border-bottom: 1px dashed #000;
-              margin: 6px 0;
-            }
-            .double-divider {
-              border-bottom: 2px solid #000;
-              margin: 6px 0;
-            }
-            .row {
-              display: flex;
-              justify-content: space-between;
-              align-items: flex-start;
-              margin-bottom: 3px;
-            }
-            .item-block {
-              margin-bottom: 6px;
-              padding-bottom: 2px;
-            }
-            .item-title {
-              font-size: 13px;
-              word-break: break-word;
-              line-height: 1.3;
-            }
-            .item-sub-row {
-              display: flex;
-              justify-content: space-between;
-              font-size: 12px;
-              color: #111;
-              padding-left: 6px;
-              margin-top: 1px;
-            }
-            .item-calc {
-              color: #222;
-            }
-            .item-subtotal {
-              font-size: 13px;
-              text-align: right;
-            }
-            .total-banner {
-              display: flex;
-              justify-content: space-between;
-              font-size: 17px;
-              font-weight: 900;
-              padding: 3px 0;
-            }
-            .footer {
-              text-align: center;
-              font-size: 11px;
-              margin-top: 10px;
-              line-height: 1.4;
-            }
-            .footer-note {
-              font-weight: bold;
-              font-size: 12px;
-              margin-bottom: 4px;
-            }
-            .branding {
-              margin-top: 10px;
-              padding-top: 6px;
-              border-top: 1px solid #000;
-              font-size: 12px;
-              font-weight: 900;
-              letter-spacing: 0.5px;
-              text-transform: uppercase;
-            }
+            .bold { font-weight: 800; }
+            .logo-wrap { margin-bottom: 8px; }
+            .logo { width: 100%; max-width: 100%; height: auto; display: block; margin: 0 auto; object-fit: contain; }
+            .title { font-size: 17px; font-weight: 900; letter-spacing: 0.3px; margin-bottom: 2px; }
+            .subtitle { font-size: 11px; margin-bottom: 1px; }
+            .dash { border-top: 1.5px dashed #000; margin: 8px 0; }
+            .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
+            .row > span:last-child { text-align: right; }
+            .meta strong { font-weight: 800; }
+            .customer { font-weight: 800; margin-top: 2px; }
+            .items-head { font-weight: 800; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 5px; }
+            .item-block { margin-bottom: 5px; padding-bottom: 4px; border-bottom: 1px dotted #000; }
+            .item-block:last-child { border-bottom: none; }
+            .item-title { font-weight: 700; font-size: 12px; word-break: break-word; line-height: 1.35; }
+            .item-sub { font-size: 11.5px; margin-top: 1px; }
+            .item-subtotal { font-weight: 800; white-space: nowrap; }
+            .totals { font-size: 12px; line-height: 1.8; }
+            .total-due { font-size: 15px; font-weight: 900; padding-top: 5px; margin-top: 3px; border-top: 1.5px solid #000; }
+            .payment { font-size: 11.5px; line-height: 1.75; }
+            .credit-box { border: 1px dashed #000; padding: 4px 6px; margin: 3px 0; }
+            .footer { margin-top: 10px; padding-top: 8px; border-top: 1.5px dashed #000; text-align: center; font-size: 11px; }
+            .footer p { margin: 0; }
+            .footer-note { font-weight: 800; }
+            .footer-sub { font-size: 10px; margin-top: 2px !important; }
+            .branding { margin-top: 8px; padding-top: 6px; border-top: 1px solid #000; font-size: 11.5px; font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase; }
           </style>
         </head>
         <body>
           ${headerHtml}
 
-          <div class="divider"></div>
+          <div class="dash"></div>
 
-          <div class="row">
-            <span>Receipt #:</span>
-            <span class="bold">${data.orderNo}</span>
+          <div class="meta">
+            <div class="row"><span><strong>Order No:</strong></span><span>${escHtml(data.orderNo)}</span></div>
+            <div class="row"><span><strong>Date &amp; Time:</strong></span><span>${escHtml(data.dateTime)}</span></div>
+            <div class="row"><span><strong>Cashier:</strong></span><span>${escHtml(data.cashierName || 'Cashier 1')}</span></div>
+            ${customerHtml}
           </div>
-          <div class="row">
-            <span>Date:</span>
-            <span>${data.dateTime}</span>
-          </div>
-          ${data.cashierName ? `<div class="row"><span>Cashier:</span><span class="bold">${data.cashierName}</span></div>` : ''}
 
-          <div class="divider"></div>
-          <div class="row bold" style="font-size: 11px; text-transform: uppercase;">
-            <span>PRODUCT / QTY &times; PRICE</span>
-            <span>TOTAL (LKR)</span>
-          </div>
-          <div class="divider"></div>
+          <div class="dash"></div>
 
+          <div class="row items-head">
+            <span>Product / Qty &times; Price</span>
+            <span>Total</span>
+          </div>
           ${itemsHtml}
 
-          <div class="divider"></div>
+          <div class="dash"></div>
 
-          <div class="row">
-            <span>Subtotal:</span>
-            <span>Rs. ${Number(data.subtotal).toFixed(2)}</span>
+          <div class="totals">
+            <div class="row"><span>Subtotal:</span><span class="bold">${fmtRs(data.subtotal)}</span></div>
+            ${Number(data.discountAmount) > 0 ? `<div class="row bold"><span>Discount:</span><span>-${fmtRs(data.discountAmount)}</span></div>` : ''}
+            ${Number(data.taxAmount) > 0 ? `<div class="row"><span>Tax:</span><span>${fmtRs(data.taxAmount)}</span></div>` : ''}
+            <div class="row total-due"><span>TOTAL DUE:</span><span>${fmtRs(data.totalAmount)}</span></div>
           </div>
 
-          ${Number(data.discountAmount) > 0 ? `
-            <div class="row">
-              <span>Discount:</span>
-              <span>-Rs. ${Number(data.discountAmount).toFixed(2)}</span>
-            </div>
-          ` : ''}
+          <div class="dash"></div>
 
-          ${Number(data.taxAmount) > 0 ? `
-            <div class="row">
-              <span>Tax:</span>
-              <span>Rs. ${Number(data.taxAmount).toFixed(2)}</span>
-            </div>
-          ` : ''}
-
-          <div class="double-divider"></div>
-
-          <div class="total-banner">
-            <span>NET TOTAL:</span>
-            <span>Rs. ${Number(data.totalAmount).toFixed(2)}</span>
+          <div class="payment">
+            ${paymentHtml}
           </div>
-
-          <div class="double-divider"></div>
-
-          <div class="row">
-            <span>Payment (${data.paymentMethod || 'CASH'}):</span>
-            <span class="bold">Rs. ${Number(data.totalAmount).toFixed(2)}</span>
-          </div>
-
-          ${Number(data.cashGiven) > 0 ? `
-            <div class="row">
-              <span>Cash Tendered:</span>
-              <span>Rs. ${Number(data.cashGiven).toFixed(2)}</span>
-            </div>
-          ` : ''}
-
-          ${Number(data.changeGiven) > 0 ? `
-            <div class="row bold">
-              <span>Change Returned:</span>
-              <span>Rs. ${Number(data.changeGiven).toFixed(2)}</span>
-            </div>
-          ` : ''}
-
-          <div class="divider"></div>
 
           <div class="footer">
-            <div class="footer-note">${data.footerNote || 'Thank you for shopping at Rajawaththa Super!'}</div>
-            <div>Please retain this receipt for warranty / queries.</div>
+            <p class="footer-note">${escHtml(data.footerNote || 'Thank you for shopping at Rajawaththa Super!')}</p>
+            <p class="footer-sub">Please come again soon</p>
             <div class="branding">Software By Nexzt.lk</div>
           </div>
         </body>
         </html>
       `
 
-      // 2. Create Hidden Offscreen Window
-      const printWin = new BrowserWindow({
-        width: 320,
-        height: 600,
-        show: false,
-        webPreferences: {
-          nodeIntegration: false,
-          contextIsolation: true
-        }
-      })
-
-      await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
-
-      // 3. Detect System Printer
-      const systemPrinters = await printWin.webContents.getPrintersAsync()
-      let deviceName = preferredPrinter
-
-      if (!deviceName) {
-        // Look for thermal printer match: xp, pos, receipt, thermal
-        const thermalMatch = systemPrinters.find(p => /xp|pos|thermal|receipt|bixolon|epson/i.test(p.name))
-        if (thermalMatch) {
-          deviceName = thermalMatch.name
-        } else {
-          const defaultPrinter = systemPrinters.find(p => p.isDefault)
-          if (defaultPrinter) {
-            deviceName = defaultPrinter.name
-          }
-        }
-      }
-
-      console.log(`[PrintService] Selected target printer: "${deviceName || 'System Default'}" (Total printers found: ${systemPrinters.length})`)
-
-      return new Promise((resolve) => {
-        printWin.webContents.print(
-          {
-            silent: true,
-            printBackground: true,
-            deviceName: deviceName || undefined,
-            margins: { marginType: 'none' }
-          },
-          (success, failureReason) => {
-            try {
-              if (!printWin.isDestroyed()) printWin.close()
-            } catch (_) {}
-
-            if (success) {
-              console.log(`[PrintService] ✅ Successfully printed receipt to: ${deviceName || 'Default'}`)
-              resolve({ success: true, printerUsed: deviceName || 'Default' })
-            } else {
-              console.warn(`[PrintService] ⚠️ Print completed with notice:`, failureReason)
-              resolve({ success: false, message: failureReason || 'Printer error', printerUsed: deviceName })
-            }
-          }
-        )
-      })
+      return await executeHtmlPrint(html, preferredPrinter, `Receipt #${data.orderNo}`, options)
     } catch (err: any) {
       console.error('[PrintService] Error executing print:', err)
       return { success: false, message: err.message }
@@ -440,20 +473,24 @@ export const printService = {
           <style>
             @page {
               margin: 0;
-              size: 80mm auto;
             }
             * {
               box-sizing: border-box;
             }
-            body {
+            html {
               margin: 0;
-              padding: 6px 8px 16px 8px;
+              padding: 0;
+            }
+            body {
+              margin: 0 auto;
+              padding: 6px 4mm 16px 4mm;
               font-family: 'Courier New', Courier, 'Noto Sans Sinhala', monospace, sans-serif;
-              font-size: 13px;
+              font-size: 12.5px;
               line-height: 1.35;
               color: #000;
               background: #fff;
-              width: 76mm;
+              width: 72mm;
+              max-width: 100%;
             }
             .text-center { text-align: center; }
             .text-right { text-align: right; }
@@ -582,52 +619,7 @@ export const printService = {
         </html>
       `
 
-      const printWin = new BrowserWindow({
-        show: false,
-        webPreferences: {
-          nodeIntegration: false,
-          contextIsolation: true
-        }
-      })
-
-      await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
-
-      const printers = await printWin.webContents.getPrintersAsync()
-      let deviceName = ''
-
-      if (preferredPrinter && preferredPrinter !== 'default') {
-        const found = printers.find(
-          (p) => p.name.toLowerCase() === preferredPrinter.toLowerCase() || p.displayName?.toLowerCase() === preferredPrinter.toLowerCase()
-        )
-        if (found) deviceName = found.name
-      }
-
-      if (!deviceName) {
-        const defaultPrinter = printers.find((p) => p.isDefault)
-        if (defaultPrinter) deviceName = defaultPrinter.name
-      }
-
-      return new Promise((resolve) => {
-        printWin.webContents.print(
-          {
-            silent: true,
-            printBackground: true,
-            deviceName: deviceName || undefined,
-            margins: { marginType: 'none' }
-          },
-          (success, failureReason) => {
-            try {
-              printWin.close()
-            } catch (_) {}
-
-            if (success) {
-              resolve({ success: true, printerUsed: deviceName || 'Default' })
-            } else {
-              resolve({ success: false, message: failureReason || 'Printer error', printerUsed: deviceName })
-            }
-          }
-        )
-      })
+      return await executeHtmlPrint(html, preferredPrinter, `Expense #${data.voucherNo}`)
     } catch (err: any) {
       console.error('[PrintService] Error printing expense voucher:', err)
       return { success: false, message: err.message }
@@ -650,20 +642,24 @@ export const printService = {
           <style>
             @page {
               margin: 0;
-              size: 80mm auto;
             }
             * {
               box-sizing: border-box;
             }
-            body {
+            html {
               margin: 0;
-              padding: 4px 6px 14px 6px;
+              padding: 0;
+            }
+            body {
+              margin: 0 auto;
+              padding: 4px 4mm 14px 4mm;
               font-family: 'Courier New', Courier, 'Noto Sans Sinhala', monospace, sans-serif;
-              font-size: 13px;
+              font-size: 12.5px;
               line-height: 1.35;
               color: #000;
               background: #fff;
-              width: 76mm;
+              width: 72mm;
+              max-width: 100%;
             }
             .text-center { text-align: center; }
             .text-right { text-align: right; }
@@ -869,52 +865,7 @@ export const printService = {
         </html>
       `
 
-      const printWin = new BrowserWindow({
-        show: false,
-        webPreferences: {
-          nodeIntegration: false,
-          contextIsolation: true
-        }
-      })
-
-      await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
-
-      const printers = await printWin.webContents.getPrintersAsync()
-      let deviceName = ''
-
-      if (preferredPrinter && preferredPrinter !== 'default') {
-        const found = printers.find(
-          (p) => p.name.toLowerCase() === preferredPrinter.toLowerCase() || p.displayName?.toLowerCase() === preferredPrinter.toLowerCase()
-        )
-        if (found) deviceName = found.name
-      }
-
-      if (!deviceName) {
-        const defaultPrinter = printers.find((p) => p.isDefault)
-        if (defaultPrinter) deviceName = defaultPrinter.name
-      }
-
-      return new Promise((resolve) => {
-        printWin.webContents.print(
-          {
-            silent: true,
-            printBackground: true,
-            deviceName: deviceName || undefined,
-            margins: { marginType: 'none' }
-          },
-          (success, failureReason) => {
-            try {
-              printWin.close()
-            } catch (_) {}
-
-            if (success) {
-              resolve({ success: true, printerUsed: deviceName || 'Default' })
-            } else {
-              resolve({ success: false, message: failureReason || 'Printer error', printerUsed: deviceName })
-            }
-          }
-        )
-      })
+      return await executeHtmlPrint(html, preferredPrinter, `Order #${data.orderNo}`)
     } catch (err: any) {
       console.error('[PrintService] Error printing cake order receipt:', err)
       return { success: false, message: err.message }

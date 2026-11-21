@@ -818,6 +818,14 @@ export const getDatabase = async (): Promise<POSDatabase> => {
       /* column already exists */
     }
 
+    // ─── Migration 21: Update Owner display name to Mr.Malinda ──────────────────
+    try {
+      db.run(`UPDATE users SET name = 'Mr.Malinda' WHERE id = 'u0000000-0000-0000-0000-000000000001' OR LOWER(email) = 'owner@rj.com';`)
+      console.log('[Migration-21] Updated Owner display name to Mr.Malinda.')
+    } catch (e) {
+      console.warn('[Migration-21] Owner name update error:', e)
+    }
+
     console.log(`[Migration] All migrations applied. DB version set to ${MASTER_DB_VERSION}.`)
   }
 
@@ -963,7 +971,7 @@ export const seedInitialLocalData = (db: any) => {
   db.run(`
     INSERT OR REPLACE INTO users (id, shop_id, name, email, pin_hash, password_hash, role, is_active)
     VALUES 
-      ('u0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Janaka Ariyarathna (Owner)', 'owner@rj.com', '843522', 'JanakaW@2024!', 'owner', 1),
+      ('u0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Mr.Malinda', 'owner@rj.com', '843522', 'JanakaW@2024!', 'owner', 1),
       ('u0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000001', 'Sunil Jayasinghe (Manager)', 'manager@rj.com', '843522', 'manager123', 'manager', 1),
       ('u0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000001', 'Cashier 01', 'cashier1@rj.com', '843522', 'WB_Cash1#2024', 'cashier', 1),
       ('u0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000001', 'Cashier 02', 'cashier2@rj.com', '843522', 'WB_Cash2#2024', 'cashier', 1),

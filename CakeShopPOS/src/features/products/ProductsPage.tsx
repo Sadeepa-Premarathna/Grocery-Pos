@@ -144,7 +144,7 @@ export const ProductsPage: React.FC = () => {
       form.setFieldsValue({
         category_id: initialCat?.id || undefined,
         barcode: autoCode,
-        track_inventory: true,
+        track_inventory: false,
         unit: 'pcs',
         price: 0,
         cost_price: 0,

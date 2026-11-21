@@ -119,16 +119,26 @@ export const SettingsPage: React.FC = () => {
           const list = await window.electronAPI.getPrinters()
           if (Array.isArray(list) && list.length > 0) {
             setSystemPrinters(list)
+            const virtualRe = /microsoft print to pdf|onenote|xps|fax|send to onenote|foxit|nitro|pdf/i
+            const thermalRe = /xp|xprinter|pos|thermal|receipt|bixolon|epson|80mm|58mm|rongta|star|citizen|tsc|gprinter|sewoo/i
             const saved = localStorage.getItem('selected_printer')
-            if (saved && list.some((p: any) => p.name === saved)) {
-              setSelectedPrinter(saved)
+            const savedMatch = saved ? list.find((p: any) => p.name === saved) : undefined
+            const thermal = list.find((p: any) => !virtualRe.test(p.name) && thermalRe.test(p.name))
+            const realDefault = list.find((p: any) => p.isDefault && !virtualRe.test(p.name))
+            const anyReal = list.find((p: any) => !virtualRe.test(p.name))
+
+            if (savedMatch && (!virtualRe.test(savedMatch.name) || (!thermal && !anyReal))) {
+              setSelectedPrinter(savedMatch.name)
             } else {
-              const thermal = list.find((p: any) => /xp|pos|thermal|receipt|bixolon|epson/i.test(p.name))
               const def = list.find((p: any) => p.isDefault)
-              const chosen = thermal?.name || def?.name || list[0]?.name || ''
+              const chosen = thermal?.name || realDefault?.name || anyReal?.name || def?.name || list[0]?.name || ''
               if (chosen) {
                 setSelectedPrinter(chosen)
-                localStorage.setItem('selected_printer', chosen)
+                if (!virtualRe.test(chosen)) {
+                  localStorage.setItem('selected_printer', chosen)
+                } else {
+                  localStorage.removeItem('selected_printer')
+                }
               }
             }
           }

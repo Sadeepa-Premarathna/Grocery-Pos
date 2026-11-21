@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { X, Printer, Receipt, CheckCircle2, Loader2 } from 'lucide-react'
+import { message } from 'antd'
 import { formatCurrency, formatDateTime, formatQuantityWithUnit } from '../../lib/formatters'
 import { getProductImageSrc } from '../../lib/imageHelper'
 import { useAppStore } from '../../store/appStore'
@@ -14,26 +15,28 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ isOpen, onClose, ord
   const currentShop = useAppStore((state) => state.currentShop)
   const [isPrinting, setIsPrinting] = useState(false)
   const [hasPrinted, setHasPrinted] = useState(false)
+  const [printError, setPrintError] = useState<string | null>(null)
 
   // Reset printing state whenever a new order modal opens
   useEffect(() => {
     if (isOpen) {
       setIsPrinting(false)
       setHasPrinted(false)
+      setPrintError(null)
     }
   }, [isOpen, orderData?.order_no])
 
-  const handlePrint = async () => {
-    // Single-click protection: cannot be pressed more than once
-    if (isPrinting || hasPrinted || !orderData) return
+  const handlePrint = async (interactive: boolean = false) => {
+    // Single-click protection: cannot be pressed more than once while printing/printed
+    if (isPrinting || (hasPrinted && !interactive) || !orderData) return
 
     setIsPrinting(true)
-    setHasPrinted(true)
+    setPrintError(null)
 
     try {
-      if (window.electronAPI && orderData) {
+      if (window.electronAPI?.printReceipt && orderData) {
         const preferredPrinter = localStorage.getItem('selected_printer') || undefined
-        await window.electronAPI.printReceipt({
+        const res = await window.electronAPI.printReceipt({
           shopName: currentShop?.name || 'Rajawaththa Super',
           address: currentShop?.address || 'Rajawaththa Super',
           phone: currentShop?.phone || '071-1172201',
@@ -52,16 +55,40 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ isOpen, onClose, ord
           totalAmount: orderData.total_amount,
           paymentMethod: orderData.payments?.[0]?.method || 'CASH',
           cashGiven: orderData.payments?.[0]?.cash_given,
-          changeGiven: orderData.payments?.[0]?.change_given
-        }, preferredPrinter)
+          changeGiven: orderData.payments?.[0]?.change_given,
+          customerName: orderData.customer_name || undefined,
+          customerPhone: orderData.customer_phone || undefined,
+          isCredit: Boolean(orderData.is_credit),
+          creditAmount: orderData.credit_amount ? Number(orderData.credit_amount) : undefined
+        }, preferredPrinter, interactive ? { interactive: true } : undefined)
+
+        if (res && res.success) {
+          setHasPrinted(true)
+          message.success(`Printed bill via ${res.printerUsed || 'Printer'}`)
+          setTimeout(() => {
+            onClose()
+          }, 700)
+        } else {
+          const errText = res?.message || 'Printing failed. Check printer connection in Settings.'
+          setPrintError(errText)
+          setHasPrinted(false)
+          message.error(errText)
+        }
+      } else {
+        window.print()
+        setHasPrinted(true)
+        setTimeout(() => {
+          onClose()
+        }, 700)
       }
-    } catch (err) {
+    } catch (err: any) {
       console.warn('Receipt print error:', err)
+      const errText = err?.message || 'Receipt print failed'
+      setPrintError(errText)
+      setHasPrinted(false)
+      message.error(errText)
     } finally {
-      // Automatically return back to the sales screen after printing
-      setTimeout(() => {
-        onClose()
-      }, 700)
+      setIsPrinting(false)
     }
   }
 
@@ -146,7 +173,25 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ isOpen, onClose, ord
             </button>
             <button
               type="button"
-              onClick={handlePrint}
+              onClick={() => handlePrint(true)}
+              disabled={isPrinting}
+              title="Open Windows printer selection dialog"
+              style={{
+                padding: '6px 10px',
+                borderRadius: 8,
+                border: '1px solid #cbd5e1',
+                background: '#ffffff',
+                fontSize: 11.5,
+                fontWeight: 700,
+                color: '#334155',
+                cursor: isPrinting ? 'not-allowed' : 'pointer'
+              }}
+            >
+              Choose Printer
+            </button>
+            <button
+              type="button"
+              onClick={() => handlePrint(false)}
               disabled={isPrinting || hasPrinted}
               style={{
                 padding: '6px 14px',
@@ -181,6 +226,19 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ isOpen, onClose, ord
             </button>
           </div>
         </div>
+
+        {printError && (
+          <div style={{
+            padding: '8px 20px',
+            background: '#fef2f2',
+            borderBottom: '1px solid #fecaca',
+            color: '#b91c1c',
+            fontSize: 12,
+            fontWeight: 700
+          }}>
+            {printError}
+          </div>
+        )}
 
         {/* Scrollable Receipt Body (Receipt paper scrolls cleanly, never pushing buttons out of view) */}
         <div style={{
@@ -360,7 +418,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ isOpen, onClose, ord
           </button>
           <button
             type="button"
-            onClick={handlePrint}
+            onClick={() => handlePrint(false)}
             disabled={isPrinting || hasPrinted}
             className="pay-btn"
             style={{
