@@ -119,26 +119,16 @@ export const SettingsPage: React.FC = () => {
           const list = await window.electronAPI.getPrinters()
           if (Array.isArray(list) && list.length > 0) {
             setSystemPrinters(list)
-            const virtualRe = /microsoft print to pdf|onenote|xps|fax|send to onenote|foxit|nitro|pdf/i
-            const thermalRe = /xp|xprinter|pos|thermal|receipt|bixolon|epson|80mm|58mm|rongta|star|citizen|tsc|gprinter|sewoo/i
-            const saved = localStorage.getItem('selected_printer')
+            const saved = localStorage.getItem('selected_printer') || ''
             const savedMatch = saved ? list.find((p: any) => p.name === saved) : undefined
-            const thermal = list.find((p: any) => !virtualRe.test(p.name) && thermalRe.test(p.name))
-            const realDefault = list.find((p: any) => p.isDefault && !virtualRe.test(p.name))
-            const anyReal = list.find((p: any) => !virtualRe.test(p.name))
 
-            if (savedMatch && (!virtualRe.test(savedMatch.name) || (!thermal && !anyReal))) {
+            if (savedMatch) {
               setSelectedPrinter(savedMatch.name)
             } else {
-              const def = list.find((p: any) => p.isDefault)
-              const chosen = thermal?.name || realDefault?.name || anyReal?.name || def?.name || list[0]?.name || ''
-              if (chosen) {
-                setSelectedPrinter(chosen)
-                if (!virtualRe.test(chosen)) {
-                  localStorage.setItem('selected_printer', chosen)
-                } else {
-                  localStorage.removeItem('selected_printer')
-                }
+              // No printer explicitly chosen (or saved printer disconnected) -> use Windows Default printer
+              setSelectedPrinter('')
+              if (saved) {
+                localStorage.removeItem('selected_printer')
               }
             }
           }
@@ -501,8 +491,13 @@ export const SettingsPage: React.FC = () => {
               <select
                 value={selectedPrinter}
                 onChange={(e) => {
-                  setSelectedPrinter(e.target.value)
-                  localStorage.setItem('selected_printer', e.target.value)
+                  const val = e.target.value
+                  setSelectedPrinter(val)
+                  if (val) {
+                    localStorage.setItem('selected_printer', val)
+                  } else {
+                    localStorage.removeItem('selected_printer')
+                  }
                 }}
                 style={{
                   width: '100%',
@@ -516,6 +511,9 @@ export const SettingsPage: React.FC = () => {
                   cursor: 'pointer'
                 }}
               >
+                <option value="">
+                  System Default ({systemPrinters.find((p: any) => p.isDefault)?.name || 'Windows Default Printer'})
+                </option>
                 {systemPrinters.map((p: any) => (
                   <option key={p.name} value={p.name}>
                     {p.name} {p.isDefault ? '⭐ (Default)' : ''}

@@ -6,6 +6,7 @@ import { formatCurrency } from '../../lib/formatters'
 import { getProductImageSrc } from '../../lib/imageHelper'
 import { computeItemDiscount } from '../../store/cartStore'
 import { parseDiscountTiers, formatTierPill } from '../../lib/discountHelper'
+import { isMeasurableUnit, isSmallSubUnit, getMeasureLabels } from '../../lib/units'
 
 interface ProductQuantityModalProps {
   isOpen: boolean
@@ -24,8 +25,9 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
 }) => {
   if (!isOpen || !product) return null
 
-  const isWeightBased = product.unit?.toLowerCase() === 'kg' || product.unit?.toLowerCase() === 'g'
-  const isBaseUnitGram = product.unit?.toLowerCase() === 'g'
+  const isWeightBased = isMeasurableUnit(product.unit)
+  const isBaseUnitGram = isSmallSubUnit(product.unit)
+  const measureLabels = getMeasureLabels(product.unit)
   const [hasModalImgError, setHasModalImgError] = useState(false)
   const activeModalImagePath = product.image_path || (product as any).imagePath
   const modalImgSrc = getProductImageSrc(activeModalImagePath, product.name, product.category_name)
@@ -64,8 +66,8 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
       setHasModalImgError(false)
       setEntryMode('weight')
       setStockWarning(null)
-      const isWeight = product.unit?.toLowerCase() === 'kg' || product.unit?.toLowerCase() === 'g'
-      const isBaseGram = product.unit?.toLowerCase() === 'g'
+      const isWeight = isMeasurableUnit(product.unit)
+      const isBaseGram = isSmallSubUnit(product.unit)
       const stock = product.current_stock ?? 0
       const isTracked = Boolean(product.track_inventory)
 
@@ -205,16 +207,16 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     
     let weightLabel = ''
     if (k > 0 && g > 0) {
-      weightLabel = `${k} kg ${g} g (${(totalGrams / 1000).toFixed(3)} kg)`
+      weightLabel = `${k} ${measureLabels.majorShort} ${g} ${measureLabels.minorShort} (${(totalGrams / 1000).toFixed(3)} ${measureLabels.majorShort})`
     } else if (k > 0) {
-      weightLabel = `${k} kg (${(totalGrams / 1000).toFixed(2)} kg)`
+      weightLabel = `${k} ${measureLabels.majorShort} (${(totalGrams / 1000).toFixed(2)} ${measureLabels.majorShort})`
     } else {
-      weightLabel = `${g} g (${(totalGrams / 1000).toFixed(3)} kg)`
+      weightLabel = `${g} ${measureLabels.minorShort} (${(totalGrams / 1000).toFixed(3)} ${measureLabels.majorShort})`
     }
 
-    const unitPriceLabel = isBaseUnitGram 
-      ? `${formatCurrency(product.price)} / g` 
-      : `${formatCurrency(product.price)} / kg`
+    const unitPriceLabel = isBaseUnitGram
+      ? `${formatCurrency(product.price)} / ${measureLabels.minorShort}`
+      : `${formatCurrency(product.price)} / ${measureLabels.majorShort}`
 
     if (entryMode === 'price') {
       return `Target: ${formatCurrency(displaySubtotal)} (${weightLabel} @ ${unitPriceLabel})`
@@ -492,18 +494,31 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [totalGrams, countInput, priceInput, entryMode, product, normalizedQty, isWeightBased])
 
-  const weightPresets = [
-    { label: '250 g', kg: 0, g: 250, grams: 250 },
-    { label: '500 g', kg: 0, g: 500, grams: 500 },
-    { label: '750 g', kg: 0, g: 750, grams: 750 },
-    { label: '1.0 kg', kg: 1, g: 0, grams: 1000 },
-    { label: '1.25 kg', kg: 1, g: 250, grams: 1250 },
-    { label: '1.5 kg', kg: 1, g: 500, grams: 1500 },
-    { label: '2.0 kg', kg: 2, g: 0, grams: 2000 },
-    { label: '2.5 kg', kg: 2, g: 500, grams: 2500 },
-    { label: '3.0 kg', kg: 3, g: 0, grams: 3000 },
-    { label: '5.0 kg', kg: 5, g: 0, grams: 5000 }
-  ]
+  const weightPresets = measureLabels.kind === 'volume'
+    ? [
+        { label: '100 ml', kg: 0, g: 100, grams: 100 },
+        { label: '250 ml', kg: 0, g: 250, grams: 250 },
+        { label: '500 ml', kg: 0, g: 500, grams: 500 },
+        { label: '750 ml', kg: 0, g: 750, grams: 750 },
+        { label: '1.0 l', kg: 1, g: 0, grams: 1000 },
+        { label: '1.5 l', kg: 1, g: 500, grams: 1500 },
+        { label: '2.0 l', kg: 2, g: 0, grams: 2000 },
+        { label: '2.5 l', kg: 2, g: 500, grams: 2500 },
+        { label: '3.0 l', kg: 3, g: 0, grams: 3000 },
+        { label: '5.0 l', kg: 5, g: 0, grams: 5000 }
+      ]
+    : [
+        { label: '250 g', kg: 0, g: 250, grams: 250 },
+        { label: '500 g', kg: 0, g: 500, grams: 500 },
+        { label: '750 g', kg: 0, g: 750, grams: 750 },
+        { label: '1.0 kg', kg: 1, g: 0, grams: 1000 },
+        { label: '1.25 kg', kg: 1, g: 250, grams: 1250 },
+        { label: '1.5 kg', kg: 1, g: 500, grams: 1500 },
+        { label: '2.0 kg', kg: 2, g: 0, grams: 2000 },
+        { label: '2.5 kg', kg: 2, g: 500, grams: 2500 },
+        { label: '3.0 kg', kg: 3, g: 0, grams: 3000 },
+        { label: '5.0 kg', kg: 5, g: 0, grams: 5000 }
+      ]
 
   const countPresets = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15]
 
@@ -765,7 +780,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
                   className={`qty-mode-tab ${entryMode === 'weight' ? 'active' : 'inactive'}`}
                 >
                   <Scale size={18} strokeWidth={2.5} />
-                  <span>By Weight (Kg & g)</span>
+                  <span>{measureLabels.modeLabel}</span>
                 </button>
                 <button
                   type="button"
@@ -861,15 +876,15 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
                   type="button"
                   onClick={() => handleStepWeight(-250)}
                   className="qty-stepper-btn"
-                  title="Decrease 250g (-)"
+                  title={`Decrease 250${measureLabels.minorShort} (-)`}
                 >
                   <Minus size={22} strokeWidth={3} />
                 </button>
 
-                {/* Kg Input */}
+                {/* Major Unit Input (kg or l) */}
                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                   <div style={{ fontSize: 11.5, fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>
-                    Kilograms (kg)
+                    {measureLabels.majorFull}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 4, width: '100%', justifyContent: 'center' }}>
                     <input
@@ -891,16 +906,16 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
                         fontFamily: 'inherit'
                       }}
                     />
-                    <span style={{ fontSize: 16, fontWeight: 800, color: '#94a3b8' }}>kg</span>
+                    <span style={{ fontSize: 16, fontWeight: 800, color: '#94a3b8' }}>{measureLabels.majorShort}</span>
                   </div>
                 </div>
 
                 <div style={{ width: 1.5, height: 46, background: '#cbd5e1' }} />
 
-                {/* Grams Input */}
+                {/* Minor Unit Input (g or ml) */}
                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                   <div style={{ fontSize: 11.5, fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>
-                    Grams (g)
+                    {measureLabels.minorFull}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 4, width: '100%', justifyContent: 'center' }}>
                     <input
@@ -923,7 +938,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
                         fontFamily: 'inherit'
                       }}
                     />
-                    <span style={{ fontSize: 16, fontWeight: 800, color: '#94a3b8' }}>g</span>
+                    <span style={{ fontSize: 16, fontWeight: 800, color: '#94a3b8' }}>{measureLabels.minorShort}</span>
                   </div>
                 </div>
 
@@ -931,7 +946,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
                   type="button"
                   onClick={() => handleStepWeight(250)}
                   className="qty-stepper-btn primary"
-                  title="Increase 250g (+)"
+                  title={`Increase 250${measureLabels.minorShort} (+)`}
                 >
                   <Plus size={22} strokeWidth={3} />
                 </button>
@@ -1068,7 +1083,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
             >
               {isWeightBased
                 ? entryMode === 'weight'
-                  ? 'Standard Weight Presets'
+                  ? measureLabels.presetHeading
                   : 'Quick Cash Amounts'
                 : 'Quick Quantities'}
             </div>
@@ -1161,10 +1176,10 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
             {isWeightBased ? (
               entryMode === 'weight' ? (
                 <>
-                  <button type="button" onClick={() => handleStepWeight(100)} className="qty-chip-btn">+100 g</button>
-                  <button type="button" onClick={() => handleStepWeight(250)} className="qty-chip-btn">+250 g</button>
-                  <button type="button" onClick={() => handleStepWeight(500)} className="qty-chip-btn">+500 g</button>
-                  <button type="button" onClick={() => handleStepWeight(1000)} className="qty-chip-btn">+1 kg</button>
+                  <button type="button" onClick={() => handleStepWeight(100)} className="qty-chip-btn">+100 {measureLabels.minorShort}</button>
+                  <button type="button" onClick={() => handleStepWeight(250)} className="qty-chip-btn">+250 {measureLabels.minorShort}</button>
+                  <button type="button" onClick={() => handleStepWeight(500)} className="qty-chip-btn">+500 {measureLabels.minorShort}</button>
+                  <button type="button" onClick={() => handleStepWeight(1000)} className="qty-chip-btn">+1 {measureLabels.majorShort}</button>
                   <button
                     type="button"
                     onClick={() => {

@@ -115,7 +115,6 @@ export interface CakeOrderPrintData {
 
 
 const VIRTUAL_PRINTER_RE = /microsoft print to pdf|onenote|xps|fax|send to onenote|foxit|nitro|pdf/i
-const THERMAL_PRINTER_RE = /xp|xprinter|pos|thermal|receipt|bixolon|epson|80mm|58mm|rongta|rp80|rp58|zj|gp|gprinter|star|citizen|tsc|sewoo|hoin|hop|sprt|goojprt|sunmi|snbc|custom|generic/i
 
 function resolveTargetPrinter(
   systemPrinters: Electron.PrinterInfo[],

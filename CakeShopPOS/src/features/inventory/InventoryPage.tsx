@@ -27,6 +27,7 @@ import { productsApi } from '../../api/productsApi'
 import { categoriesApi } from '../../api/categoriesApi'
 import { ItemDiscountModal, type ItemDiscountConfig } from './ItemDiscountModal'
 import { parseDiscountTiers, tiersEqual, formatTierPill } from '../../lib/discountHelper'
+import { PRODUCT_UNITS, isMeasurableUnit, isSmallSubUnit, getMeasureLabels } from '../../lib/units'
 import { inventoryApi, StockPurchaseRecord } from '../../api/inventoryApi'
 import { suppliersApi, SupplierDto } from '../../api/suppliersApi'
 import { RefreshButton } from '../../components/RefreshButton'
@@ -213,7 +214,7 @@ export const InventoryPage: React.FC = () => {
   const handleProductSelectInMovementModal = (productId: string) => {
     const selectedProd = products.find((p) => p.id === productId)
     if (selectedProd) {
-      const isBaseGram = selectedProd.unit?.toLowerCase() === 'g'
+      const isBaseGram = isSmallSubUnit(selectedProd.unit)
       setMovementWeightMode(isBaseGram ? 'g' : 'kg')
       form.setFieldsValue({
         price: selectedProd.price,
@@ -223,7 +224,7 @@ export const InventoryPage: React.FC = () => {
       setQuickTierQty(2)
       setQuickTierTotal(null)
 
-      const isWeight = selectedProd.unit?.toLowerCase() === 'kg' || selectedProd.unit?.toLowerCase() === 'g'
+      const isWeight = isMeasurableUnit(selectedProd.unit)
       const curVal = Number(form.getFieldValue('stock_value')) || 0
       const effectivePrice = (priceBasis === 'cost' && selectedProd.cost_price) ? selectedProd.cost_price : (selectedProd.price || 0)
 
@@ -375,8 +376,8 @@ export const InventoryPage: React.FC = () => {
     const selectedProd = tracked.find((p) => p.id === pId)
     if (!selectedProd) return
 
-    const isWeight = selectedProd.unit?.toLowerCase() === 'kg' || selectedProd.unit?.toLowerCase() === 'g'
-    const isBaseGram = selectedProd.unit?.toLowerCase() === 'g'
+    const isWeight = isMeasurableUnit(selectedProd.unit)
+    const isBaseGram = isSmallSubUnit(selectedProd.unit)
 
     const activeBasis = overrideBasis || priceBasis
     const curSellingPrice = Number(form.getFieldValue('price')) || selectedProd.price || 0
@@ -439,8 +440,8 @@ export const InventoryPage: React.FC = () => {
   const handleNewProductMoneyAmountChange = (val: number | null) => {
     const amount = Number(val) || 0
     const chosenUnit = form.getFieldValue('new_unit') || 'pcs'
-    const isNewWeight = chosenUnit === 'kg' || chosenUnit === 'g'
-    const isBaseGram = chosenUnit === 'g'
+    const isNewWeight = isMeasurableUnit(chosenUnit)
+    const isBaseGram = isSmallSubUnit(chosenUnit)
     const curSellingPrice = Number(form.getFieldValue('new_price')) || 0
     const curCostPrice = Number(form.getFieldValue('new_cost_price')) || 0
     const unitPrice = curSellingPrice > 0 ? curSellingPrice : (curCostPrice > 0 ? curCostPrice : 0)
@@ -548,8 +549,8 @@ export const InventoryPage: React.FC = () => {
         await form.validateFields(['new_name', 'new_category_id', 'new_price'])
         const values = form.getFieldsValue()
         const chosenUnit = values.new_unit || 'pcs'
-        const isNewWeight = chosenUnit === 'kg' || chosenUnit === 'g'
-        const isNewBaseGram = chosenUnit === 'g'
+        const isNewWeight = isMeasurableUnit(chosenUnit)
+        const isNewBaseGram = isSmallSubUnit(chosenUnit)
 
         let qty = Number(values.new_quantity) || 0
         if (isNewWeight) {
@@ -688,8 +689,8 @@ export const InventoryPage: React.FC = () => {
         // NEW ITEM MODE via Backend API
         const selectedCat = categories.find((c) => c.id === values.new_category_id)
         const itemCode = values.new_barcode ? sanitizeBarcode(values.new_barcode) : generateCategoryItemCode(selectedCat, products)
-        const isNewWeight = values.new_unit?.toLowerCase() === 'kg' || values.new_unit?.toLowerCase() === 'g'
-        const isNewBaseGram = values.new_unit?.toLowerCase() === 'g'
+        const isNewWeight = isMeasurableUnit(values.new_unit)
+        const isNewBaseGram = isSmallSubUnit(values.new_unit)
 
         let finalNewStock = Number(values.new_quantity) || 0
         if (isNewWeight) {
@@ -2195,8 +2196,9 @@ export const InventoryPage: React.FC = () => {
               {({ getFieldValue }) => {
                 const pId = getFieldValue('product_id')
                 const selectedProd = tracked.find((p) => p.id === pId)
-                const isWeight = selectedProd?.unit?.toLowerCase() === 'kg' || selectedProd?.unit?.toLowerCase() === 'g'
-                const isBaseGram = selectedProd?.unit?.toLowerCase() === 'g'
+                const isWeight = isMeasurableUnit(selectedProd?.unit)
+                const isBaseGram = isSmallSubUnit(selectedProd?.unit)
+                const mLabels = getMeasureLabels(selectedProd?.unit)
                 const currentQty = Number(getFieldValue('quantity')) || 0
                 const kgPart = Number(getFieldValue('weight_kg')) || 0
                 const gPart = Number(getFieldValue('weight_g')) || 0
@@ -2562,7 +2564,7 @@ export const InventoryPage: React.FC = () => {
                                 label: (
                                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontWeight: 700, padding: '3px 0' }}>
                                     <Scale size={15} />
-                                    <span>{isWeight ? 'By Weight' : 'By Qty'}</span>
+                                    <span>{isWeight ? mLabels.shortModeLabel : 'By Qty'}</span>
                                   </div>
                                 ),
                                 value: 'weight'
@@ -2699,12 +2701,12 @@ export const InventoryPage: React.FC = () => {
                               <div style={{ textAlign: 'right' }}>
                                 <span style={{ fontSize: 18, fontWeight: 900, color: '#15803d' }}>
                                   {isWeight
-                                    ? `${kgPart} kg ${gPart} g`
+                                    ? `${kgPart} ${mLabels.majorShort} ${gPart} ${mLabels.minorShort}`
                                     : `${currentQty} ${selectedProd?.unit || 'pcs'}`}
                                 </span>
                                 {isWeight && (
                                   <div style={{ fontSize: 11, color: '#166534', fontWeight: 700 }}>
-                                    ({normalizedChange} {selectedProd?.unit || 'kg'})
+                                    ({normalizedChange} {selectedProd?.unit || mLabels.majorShort})
                                   </div>
                                 )}
                               </div>
@@ -2747,9 +2749,9 @@ export const InventoryPage: React.FC = () => {
                                   <Form.Item
                                     label={
                                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', minHeight: 20 }}>
-                                        <span style={{ fontWeight: 700, fontSize: 12.5 }}>Weight (Kg & g)</span>
+                                        <span style={{ fontWeight: 700, fontSize: 12.5 }}>{mLabels.kind === 'volume' ? 'Volume (L & ml)' : 'Weight (Kg & g)'}</span>
                                         <span style={{ fontSize: 11, fontWeight: 700, color: '#16a34a' }}>
-                                          = {kgPart} kg {gPart} g ({isBaseGram ? (kgPart * 1000 + gPart) + 'g' : (kgPart + gPart / 1000).toFixed(3) + 'kg'})
+                                          = {kgPart} {mLabels.majorShort} {gPart} {mLabels.minorShort} ({isBaseGram ? (kgPart * 1000 + gPart) + mLabels.minorShort : (kgPart + gPart / 1000).toFixed(3) + mLabels.majorShort})
                                         </span>
                                       </div>
                                     }
@@ -2760,7 +2762,7 @@ export const InventoryPage: React.FC = () => {
                                         <InputNumber
                                           min={0}
                                           placeholder="0"
-                                          addonAfter="kg"
+                                          addonAfter={mLabels.majorShort}
                                           size="large"
                                           style={{ width: '100%', fontWeight: 700 }}
                                           onChange={(val) => {
@@ -2777,7 +2779,7 @@ export const InventoryPage: React.FC = () => {
                                           min={0}
                                           max={999}
                                           placeholder="0"
-                                          addonAfter="g"
+                                          addonAfter={mLabels.minorShort}
                                           size="large"
                                           style={{ width: '100%', fontWeight: 700 }}
                                           onChange={(val) => {
@@ -3002,18 +3004,15 @@ export const InventoryPage: React.FC = () => {
                     >
                       <Select
                         size="large"
+                        showSearch
+                        optionFilterProp="label"
                         style={{ borderRadius: 8 }}
+                        options={PRODUCT_UNITS.map((u) => ({ value: u.value, label: u.label }))}
                         onChange={(val) => {
-                          if (val === 'g') setNewProductWeightMode('g')
-                          else if (val === 'kg') setNewProductWeightMode('kg')
+                          if (val === 'g' || val === 'ml') setNewProductWeightMode('g')
+                          else if (val === 'kg' || val === 'l') setNewProductWeightMode('kg')
                         }}
-                      >
-                        <Select.Option value="pcs">pcs (Pieces)</Select.Option>
-                        <Select.Option value="kg">kg (Kilograms)</Select.Option>
-                        <Select.Option value="g">g (Grams)</Select.Option>
-                        <Select.Option value="slice">slice (Portion)</Select.Option>
-                        <Select.Option value="box">box (Pack)</Select.Option>
-                      </Select>
+                      />
                     </Form.Item>
                   </div>
 
@@ -3279,8 +3278,9 @@ export const InventoryPage: React.FC = () => {
                   <Form.Item noStyle shouldUpdate={(prev, cur) => prev.new_unit !== cur.new_unit || prev.new_quantity !== cur.new_quantity || prev.new_price !== cur.new_price || prev.new_cost_price !== cur.new_cost_price}>
                     {({ getFieldValue }) => {
                       const chosenUnit = getFieldValue('new_unit') || 'pcs'
-                      const isNewWeight = chosenUnit === 'kg' || chosenUnit === 'g'
-                      const isBaseGram = chosenUnit === 'g'
+                      const isNewWeight = isMeasurableUnit(chosenUnit)
+                      const isBaseGram = isSmallSubUnit(chosenUnit)
+                      const newMeasureLabels = getMeasureLabels(chosenUnit)
                       const kgPart = Number(getFieldValue('new_weight_kg')) || 0
                       const gPart = Number(getFieldValue('new_weight_g')) || 0
                       const currentQty = Number(getFieldValue('new_quantity')) || 0
@@ -3303,7 +3303,7 @@ export const InventoryPage: React.FC = () => {
                                   label: (
                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontWeight: 700, padding: '3px 0' }}>
                                       <Scale size={15} />
-                                      <span>{isNewWeight ? 'By Weight' : 'By Qty'}</span>
+                                      <span>{isNewWeight ? newMeasureLabels.shortModeLabel : 'By Qty'}</span>
                                     </div>
                                   ),
                                   value: 'weight'
@@ -3380,7 +3380,7 @@ export const InventoryPage: React.FC = () => {
                                 <div style={{ textAlign: 'right' }}>
                                   <span style={{ fontSize: 16, fontWeight: 900, color: '#15803d' }}>
                                     {isNewWeight
-                                      ? `${kgPart} kg ${gPart} g (${normalizedNewStock} ${chosenUnit})`
+                                      ? `${kgPart} ${newMeasureLabels.majorShort} ${gPart} ${newMeasureLabels.minorShort} (${normalizedNewStock} ${chosenUnit})`
                                       : `${currentQty} ${chosenUnit}`}
                                   </span>
                                 </div>
@@ -3393,14 +3393,14 @@ export const InventoryPage: React.FC = () => {
                                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                                     <Form.Item
                                       name="new_weight_kg"
-                                      label={<span style={{ fontWeight: 700, fontSize: 12.5 }}>Weight (kg)</span>}
+                                      label={<span style={{ fontWeight: 700, fontSize: 12.5 }}>{newMeasureLabels.majorFull}</span>}
                                       initialValue={1}
                                       rules={[
                                         {
                                           validator: (_, val) => {
                                             if (val !== undefined && val !== null && val !== '') {
-                                              if (Number(val) < 0) return Promise.reject(new Error('kg cannot be negative'))
-                                              if (Number(val) > 10000) return Promise.reject(new Error('kg too large'))
+                                              if (Number(val) < 0) return Promise.reject(new Error(`${newMeasureLabels.majorShort} cannot be negative`))
+                                              if (Number(val) > 10000) return Promise.reject(new Error(`${newMeasureLabels.majorShort} too large`))
                                             }
                                             return Promise.resolve()
                                           }
@@ -3413,12 +3413,11 @@ export const InventoryPage: React.FC = () => {
                                         step={1}
                                         placeholder="0"
                                         size="large"
-                                        addonAfter="kg"
+                                        addonAfter={newMeasureLabels.majorShort}
                                         style={{ width: '100%', borderRadius: 8, fontWeight: 700 }}
                                         onChange={(val) => {
                                           const k = Number(val) || 0
                                           const g = Number(form.getFieldValue('new_weight_g')) || 0
-                                          const isBaseGram = chosenUnit === 'g'
                                           form.setFieldsValue({ new_quantity: isBaseGram ? (k * 1000 + g) : (k + g / 1000) })
                                         }}
                                       />
@@ -3426,14 +3425,14 @@ export const InventoryPage: React.FC = () => {
 
                                     <Form.Item
                                       name="new_weight_g"
-                                      label={<span style={{ fontWeight: 700, fontSize: 12.5 }}>Weight (g)</span>}
+                                      label={<span style={{ fontWeight: 700, fontSize: 12.5 }}>{newMeasureLabels.minorFull}</span>}
                                       initialValue={0}
                                       rules={[
                                         {
                                           validator: (_, val) => {
                                             if (val !== undefined && val !== null && val !== '') {
-                                              if (Number(val) < 0) return Promise.reject(new Error('g cannot be negative'))
-                                              if (Number(val) >= 1000) return Promise.reject(new Error('g must be < 1000'))
+                                              if (Number(val) < 0) return Promise.reject(new Error(`${newMeasureLabels.minorShort} cannot be negative`))
+                                              if (Number(val) >= 1000) return Promise.reject(new Error(`${newMeasureLabels.minorShort} must be < 1000`))
                                             }
                                             return Promise.resolve()
                                           }
@@ -3447,7 +3446,7 @@ export const InventoryPage: React.FC = () => {
                                         step={50}
                                         placeholder="0"
                                         size="large"
-                                        addonAfter="g"
+                                        addonAfter={newMeasureLabels.minorShort}
                                         style={{ width: '100%', borderRadius: 8, fontWeight: 700 }}
                                         onChange={(val) => {
                                           const g = Number(val) || 0

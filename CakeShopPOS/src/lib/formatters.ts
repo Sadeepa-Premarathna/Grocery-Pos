@@ -100,5 +100,30 @@ export const formatQuantityWithUnit = (qty: number, unit?: string): string => {
     }
     return `${Math.round(qty)}g`
   }
+  if (u === 'l') {
+    if (qty < 1 && qty > 0) {
+      return `${Math.round(qty * 1000)}ml`
+    }
+    const wholeL = Math.floor(qty)
+    const remMl = Math.round((qty - wholeL) * 1000)
+    if (remMl > 0 && wholeL > 0) {
+      return `${wholeL}l ${remMl}ml`
+    }
+    if (wholeL > 0) {
+      return `${wholeL} l`
+    }
+    return `${qty} l`
+  }
+  if (u === 'ml') {
+    if (qty >= 1000) {
+      const wholeL = Math.floor(qty / 1000)
+      const remMl = Math.round(qty % 1000)
+      if (remMl > 0) {
+        return `${wholeL}l ${remMl}ml`
+      }
+      return `${wholeL} l`
+    }
+    return `${Math.round(qty)}ml`
+  }
   return `${qty} ${unit || 'pcs'}`
 }

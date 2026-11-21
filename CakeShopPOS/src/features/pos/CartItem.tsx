@@ -16,43 +16,49 @@ export const CartItem: React.FC<CartItemProps> = ({ item, onUpdateQuantity, onRe
   const unitLower = item.unit?.toLowerCase() || 'pcs'
   const isKg = unitLower === 'kg'
   const isGram = unitLower === 'g'
-  const isWeight = isKg || isGram
+  const isLitre = unitLower === 'l'
+  const isMl = unitLower === 'ml'
+  const isMajorMeasure = isKg || isLitre
+  const isMinorMeasure = isGram || isMl
+  const isWeight = isMajorMeasure || isMinorMeasure
+  const majorLabel = isLitre || isMl ? 'l' : 'kg'
+  const minorLabel = isLitre || isMl ? 'ml' : 'g'
 
-  const stepDelta = isGram ? 50 : isKg ? (item.quantity <= 0.5 ? 0.05 : 0.25) : 1
+  const stepDelta = isMinorMeasure ? 50 : isMajorMeasure ? (item.quantity <= 0.5 ? 0.05 : 0.25) : 1
   const [hasImgError, setHasImgError] = React.useState(false)
 
   const activeImagePath = item.image_path || (item as any).imagePath
   const imgSrc = getProductImageSrc(activeImagePath, item.product_name)
 
-  // Formatted display string for quantity (e.g., 250g, 500g, 1.5kg, 3 pcs)
+  // Formatted display string for quantity (e.g., 250g, 500ml, 1.5kg, 1l 500ml, 3)
   const displayQty = React.useMemo(() => {
-    if (isKg) {
+    if (isMajorMeasure) {
       if (item.quantity < 1 && item.quantity > 0) {
-        return `${Math.round(item.quantity * 1000)}g`
+        return `${Math.round(item.quantity * 1000)}${minorLabel}`
       }
-      const wholeKg = Math.floor(item.quantity)
-      const remG = Math.round((item.quantity - wholeKg) * 1000)
-      if (remG > 0 && wholeKg > 0) {
-        return `${wholeKg}kg ${remG}g`
+      const whole = Math.floor(item.quantity)
+      const rem = Math.round((item.quantity - whole) * 1000)
+      if (rem > 0 && whole > 0) {
+        return `${whole}${majorLabel} ${rem}${minorLabel}`
       }
-      if (wholeKg > 0) {
-        return `${wholeKg}kg`
+      if (whole > 0) {
+        return `${whole}${majorLabel}`
       }
-      return `${item.quantity}kg`
+      return `${item.quantity}${majorLabel}`
     }
-    if (isGram) {
+    if (isMinorMeasure) {
       if (item.quantity >= 1000) {
-        const wholeKg = Math.floor(item.quantity / 1000)
-        const remG = Math.round(item.quantity % 1000)
-        if (remG > 0) {
-          return `${wholeKg}kg ${remG}g`
+        const whole = Math.floor(item.quantity / 1000)
+        const rem = Math.round(item.quantity % 1000)
+        if (rem > 0) {
+          return `${whole}${majorLabel} ${rem}${minorLabel}`
         }
-        return `${wholeKg}kg`
+        return `${whole}${majorLabel}`
       }
-      return `${Math.round(item.quantity)}g`
+      return `${Math.round(item.quantity)}${minorLabel}`
     }
     return `${item.quantity}`
-  }, [item.quantity, isKg, isGram])
+  }, [item.quantity, isMajorMeasure, isMinorMeasure, majorLabel, minorLabel])
 
   const isTracked = Boolean(item.track_inventory)
   const availableStock = item.current_stock !== undefined ? item.current_stock : Infinity
@@ -189,7 +195,7 @@ export const CartItem: React.FC<CartItemProps> = ({ item, onUpdateQuantity, onRe
               <button
                 type="button"
                 className="qty-btn"
-                title={`Decrease by ${isWeight ? (isGram ? '50g' : `${stepDelta}kg`) : '1'}`}
+                title={`Decrease by ${isWeight ? (isMinorMeasure ? `50${minorLabel}` : `${stepDelta}${majorLabel}`) : '1'}`}
                 onClick={(e) => {
                   e.stopPropagation()
                   const nextQty = Math.max(0, Math.round((item.quantity - stepDelta) * 1000) / 1000)
@@ -222,7 +228,7 @@ export const CartItem: React.FC<CartItemProps> = ({ item, onUpdateQuantity, onRe
                 title={
                   isAtMaxStock
                     ? `Cannot increase: Store has only ${availableStock} ${item.unit || 'pcs'}`
-                    : `Increase by ${isWeight ? (isGram ? '50g' : `${stepDelta}kg`) : '1'}`
+                    : `Increase by ${isWeight ? (isMinorMeasure ? `50${minorLabel}` : `${stepDelta}${majorLabel}`) : '1'}`
                 }
                 onClick={(e) => {
                   e.stopPropagation()

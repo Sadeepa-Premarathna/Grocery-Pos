@@ -19,6 +19,7 @@ import { productsApi } from '../../api/productsApi'
 import { categoriesApi } from '../../api/categoriesApi'
 import { useAppStore } from '../../store/appStore'
 import { formatCurrency } from '../../lib/formatters'
+import { PRODUCT_UNITS, isMeasurableUnit, isSmallSubUnit, getMeasureLabels } from '../../lib/units'
 import { generateCategoryItemCode } from '../../lib/skuGenerator'
 import { getAutoMatchedProductImage, getProductImageSrc } from '../../lib/imageHelper'
 import { RefreshButton } from '../../components/RefreshButton'
@@ -320,8 +321,8 @@ export const ProductsPage: React.FC = () => {
       const selCat = categories.find((c) => c.id === values.category_id)
       const itemCode = values.barcode ? values.barcode.trim() : generateCategoryItemCode(selCat, products)
 
-      const isWeight = values.unit?.toLowerCase() === 'kg' || values.unit?.toLowerCase() === 'g'
-      const isBaseGram = values.unit?.toLowerCase() === 'g'
+      const isWeight = isMeasurableUnit(values.unit)
+      const isBaseGram = isSmallSubUnit(values.unit)
       let finalInitialStock = Number(values.initial_stock) || 0
       if (isWeight) {
         if (values.initial_stock_kg !== undefined || values.initial_stock_g !== undefined) {
@@ -1377,13 +1378,13 @@ export const ProductsPage: React.FC = () => {
               rules={[{ required: true, message: 'Please select a unit' }]}
               style={{ marginBottom: 0 }}
             >
-              <Select size="large" style={{ borderRadius: 8 }}>
-                <Select.Option value="pcs">pcs (Pieces)</Select.Option>
-                <Select.Option value="kg">kg (Kilograms)</Select.Option>
-                <Select.Option value="g">g (Grams)</Select.Option>
-                <Select.Option value="slice">slice (Portion)</Select.Option>
-                <Select.Option value="box">box (Pack)</Select.Option>
-              </Select>
+              <Select
+                size="large"
+                showSearch
+                optionFilterProp="label"
+                style={{ borderRadius: 8 }}
+                options={PRODUCT_UNITS.map((u) => ({ value: u.value, label: u.label }))}
+              />
             </Form.Item>
           </div>
 
@@ -1687,7 +1688,9 @@ export const ProductsPage: React.FC = () => {
               {({ getFieldValue }) => {
                 if (!getFieldValue('track_inventory')) return null
                 const curUnit = getFieldValue('unit') || 'pcs'
-                const isWeight = curUnit === 'kg' || curUnit === 'g'
+                const isWeight = isMeasurableUnit(curUnit)
+                const mLabels = getMeasureLabels(curUnit)
+                const isSmallBase = isSmallSubUnit(curUnit)
 
                 return (
                   <div style={{ marginTop: 12, padding: '12px 14px', borderRadius: 8, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
@@ -1696,14 +1699,14 @@ export const ProductsPage: React.FC = () => {
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 8 }}>
                           <Form.Item
                             name="initial_stock_kg"
-                            label={<span style={{ fontWeight: 600, fontSize: 12, color: '#334155' }}>Initial Weight (kg)</span>}
+                            label={<span style={{ fontWeight: 600, fontSize: 12, color: '#334155' }}>{mLabels.kind === 'volume' ? 'Initial Volume (l)' : 'Initial Weight (kg)'}</span>}
                             initialValue={1}
                             rules={[
                               {
                                 validator: (_, val) => {
                                   if (val !== undefined && val !== null && val !== '') {
-                                    if (Number(val) < 0) return Promise.reject(new Error('kg cannot be negative'))
-                                    if (Number(val) > 10000) return Promise.reject(new Error('kg too large'))
+                                    if (Number(val) < 0) return Promise.reject(new Error(`${mLabels.majorShort} cannot be negative`))
+                                    if (Number(val) > 10000) return Promise.reject(new Error(`${mLabels.majorShort} too large`))
                                   }
                                   return Promise.resolve()
                                 }
@@ -1715,27 +1718,26 @@ export const ProductsPage: React.FC = () => {
                               min={0}
                               step={1}
                               placeholder="0"
-                              addonAfter="kg"
+                              addonAfter={mLabels.majorShort}
                               style={{ width: '100%', borderRadius: 8 }}
                               onChange={(val) => {
                                 const k = Number(val) || 0
                                 const g = Number(form.getFieldValue('initial_stock_g')) || 0
-                                const isBaseGram = curUnit === 'g'
-                                form.setFieldsValue({ initial_stock: isBaseGram ? (k * 1000 + g) : (k + g / 1000) })
+                                form.setFieldsValue({ initial_stock: isSmallBase ? (k * 1000 + g) : (k + g / 1000) })
                               }}
                             />
                           </Form.Item>
 
                           <Form.Item
                             name="initial_stock_g"
-                            label={<span style={{ fontWeight: 600, fontSize: 12, color: '#334155' }}>Grams (g)</span>}
+                            label={<span style={{ fontWeight: 600, fontSize: 12, color: '#334155' }}>{mLabels.minorFull}</span>}
                             initialValue={0}
                             rules={[
                               {
                                 validator: (_, val) => {
                                   if (val !== undefined && val !== null && val !== '') {
-                                    if (Number(val) < 0) return Promise.reject(new Error('g cannot be negative'))
-                                    if (Number(val) >= 1000) return Promise.reject(new Error('g must be < 1000'))
+                                    if (Number(val) < 0) return Promise.reject(new Error(`${mLabels.minorShort} cannot be negative`))
+                                    if (Number(val) >= 1000) return Promise.reject(new Error(`${mLabels.minorShort} must be < 1000`))
                                   }
                                   return Promise.resolve()
                                 }
@@ -1748,19 +1750,18 @@ export const ProductsPage: React.FC = () => {
                               max={999}
                               step={50}
                               placeholder="0"
-                              addonAfter="g"
+                              addonAfter={mLabels.minorShort}
                               style={{ width: '100%', borderRadius: 8 }}
                               onChange={(val) => {
                                 const g = Number(val) || 0
                                 const k = Number(form.getFieldValue('initial_stock_kg')) || 0
-                                const isBaseGram = curUnit === 'g'
-                                form.setFieldsValue({ initial_stock: isBaseGram ? (k * 1000 + g) : (k + g / 1000) })
+                                form.setFieldsValue({ initial_stock: isSmallBase ? (k * 1000 + g) : (k + g / 1000) })
                               }}
                             />
                           </Form.Item>
                         </div>
 
-                        <Form.Item name="initial_stock" hidden initialValue={curUnit === 'g' ? 1000 : 1}>
+                        <Form.Item name="initial_stock" hidden initialValue={isSmallBase ? 1000 : 1}>
                           <Input />
                         </Form.Item>
                       </div>

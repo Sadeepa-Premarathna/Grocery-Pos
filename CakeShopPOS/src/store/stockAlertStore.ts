@@ -50,8 +50,8 @@ export const useStockAlertStore = create<StockAlertState>((set, get) => ({
 
         const stock = p.current_stock ?? 0
         const unit = (p.unit || 'pcs').toLowerCase()
-        const isGram = unit === 'g'
-        const threshold = isGram ? 500 : 5
+        const isSmallUnit = unit === 'g' || unit === 'ml'
+        const threshold = isSmallUnit ? 500 : 5
 
         const isOutOfStock = stock <= 0
         const isLowStock = stock > 0 && stock <= threshold

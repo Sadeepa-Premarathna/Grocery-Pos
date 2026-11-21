@@ -13,6 +13,7 @@ import { productsApi } from '../../api/productsApi'
 import { categoriesApi } from '../../api/categoriesApi'
 import { useCartStore, CartItem as CartItemType } from '../../store/cartStore'
 import { useAppStore } from '../../store/appStore'
+import { PRODUCT_UNITS } from '../../lib/units'
 import { playScanBeep } from '../../hooks/useBarcodeScanner'
 import { getAutoMatchedProductImage } from '../../lib/imageHelper'
 import { formatCurrency } from '../../lib/formatters'
@@ -604,13 +605,13 @@ export const POSPage: React.FC = () => {
               initialValue="pcs"
               style={{ marginBottom: 0 }}
             >
-              <Select size="large" style={{ borderRadius: 8 }}>
-                <Select.Option value="pcs">pcs (Pieces)</Select.Option>
-                <Select.Option value="kg">kg (Kilograms)</Select.Option>
-                <Select.Option value="g">g (Grams)</Select.Option>
-                <Select.Option value="box">box (Pack)</Select.Option>
-                <Select.Option value="slice">slice (Portion)</Select.Option>
-              </Select>
+              <Select
+                size="large"
+                showSearch
+                optionFilterProp="label"
+                style={{ borderRadius: 8 }}
+                options={PRODUCT_UNITS.map((u) => ({ value: u.value, label: u.label }))}
+              />
             </Form.Item>
           </div>
 
