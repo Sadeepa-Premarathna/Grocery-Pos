@@ -117,38 +117,32 @@ export interface CakeOrderPrintData {
 const VIRTUAL_PRINTER_RE = /microsoft print to pdf|onenote|xps|fax|send to onenote|foxit|nitro|pdf/i
 
 function resolveTargetPrinter(
-  systemPrinters: Electron.PrinterInfo[],
-  preferredPrinter?: string
+  systemPrinters: Electron.PrinterInfo[]
 ): { deviceName: string; isVirtual: boolean } {
   if (!systemPrinters || systemPrinters.length === 0) {
     return { deviceName: '', isVirtual: false }
   }
 
-  // 1) Printer explicitly chosen by the owner in Settings -> always use exactly that printer
-  const pref = (preferredPrinter || '').trim()
-  if (pref && pref.toLowerCase() !== 'default' && pref.toLowerCase() !== 'auto') {
-    const matched = systemPrinters.find(
-      (p) =>
-        p.name.toLowerCase() === pref.toLowerCase() ||
-        (p.displayName && p.displayName.toLowerCase() === pref.toLowerCase())
-    )
-    if (matched) {
-      return { deviceName: matched.name, isVirtual: VIRTUAL_PRINTER_RE.test(matched.name) }
+  // Always use the machine's Windows default printer automatically
+  const defaultPrinter = systemPrinters.find((p) => p.isDefault)
+  if (defaultPrinter) {
+    return {
+      deviceName: defaultPrinter.name,
+      isVirtual: VIRTUAL_PRINTER_RE.test(defaultPrinter.name)
     }
-    console.warn(`[PrintService] Selected printer "${pref}" not found, falling back to Windows default printer`)
   }
 
-  // 2) No printer chosen (or chosen one disconnected) -> Windows default printer
-  const chosen = systemPrinters.find((p) => p.isDefault) || systemPrinters[0]
+  // If Windows has no explicit default marked, fall back to the first available printer
+  const fallback = systemPrinters[0]
   return {
-    deviceName: chosen?.name || '',
-    isVirtual: chosen ? VIRTUAL_PRINTER_RE.test(chosen.name) : false
+    deviceName: fallback?.name || '',
+    isVirtual: fallback ? VIRTUAL_PRINTER_RE.test(fallback.name) : false
   }
 }
 
 async function executeHtmlPrint(
   html: string,
-  preferredPrinter?: string,
+  _preferredPrinter?: string,
   label: string = 'Receipt',
   options?: { interactive?: boolean }
 ): Promise<{ success: boolean; message?: string; printerUsed?: string }> {
@@ -193,7 +187,7 @@ async function executeHtmlPrint(
       return { success: false, message: 'No printers installed in Windows.' }
     }
 
-    const { deviceName, isVirtual } = resolveTargetPrinter(systemPrinters, preferredPrinter)
+    const { deviceName, isVirtual } = resolveTargetPrinter(systemPrinters)
     console.log(
       `[PrintService] [${label}] Target printer: "${deviceName || 'System Default'}" (virtual=${isVirtual}, interactive=${Boolean(options?.interactive)}, available=${systemPrinters.length})`
     )

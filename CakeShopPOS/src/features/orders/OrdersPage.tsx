@@ -428,7 +428,6 @@ export const OrdersPage: React.FC = () => {
     }
 
     try {
-      const preferredPrinter = localStorage.getItem('selected_printer') || undefined
       const res = await window.electronAPI.printReceipt(
         {
           shopName: currentShop?.name || 'Rajawaththa Super',
@@ -451,7 +450,7 @@ export const OrdersPage: React.FC = () => {
           cashGiven: order.payments?.[0]?.cashGiven,
           changeGiven: order.payments?.[0]?.changeGiven
         },
-        preferredPrinter
+        undefined
       )
       if (res && res.success) {
         message.success(`Receipt printed for ${order.orderNo}`)

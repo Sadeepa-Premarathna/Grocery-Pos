@@ -206,11 +206,10 @@ export const expensesApi = {
     }
   },
 
-  printVoucher: async (voucherData: any, printerName?: string): Promise<{ success: boolean; message?: string; printerUsed?: string }> => {
+  printVoucher: async (voucherData: any, _printerName?: string): Promise<{ success: boolean; message?: string; printerUsed?: string }> => {
     const api = typeof window !== 'undefined' ? (window as any).electronAPI : undefined
     if (api?.printExpenseVoucher) {
-      const target = printerName || (typeof localStorage !== 'undefined' ? localStorage.getItem('selected_printer') || undefined : undefined)
-      return await api.printExpenseVoucher(voucherData, target)
+      return await api.printExpenseVoucher(voucherData, undefined)
     }
     return { success: false, message: 'Printer service not available in current environment' }
   }

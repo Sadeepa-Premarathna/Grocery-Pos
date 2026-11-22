@@ -35,7 +35,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ isOpen, onClose, ord
 
     try {
       if (window.electronAPI?.printReceipt && orderData) {
-        const preferredPrinter = localStorage.getItem('selected_printer') || undefined
         const res = await window.electronAPI.printReceipt({
           shopName: currentShop?.name || 'Rajawaththa Super',
           address: currentShop?.address || 'Rajawaththa Super',
@@ -60,7 +59,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ isOpen, onClose, ord
           customerPhone: orderData.customer_phone || undefined,
           isCredit: Boolean(orderData.is_credit),
           creditAmount: orderData.credit_amount ? Number(orderData.credit_amount) : undefined
-        }, preferredPrinter, interactive ? { interactive: true } : undefined)
+        }, undefined, interactive ? { interactive: true } : undefined)
 
         if (res && res.success) {
           setHasPrinted(true)

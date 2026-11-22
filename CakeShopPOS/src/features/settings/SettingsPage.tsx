@@ -119,18 +119,9 @@ export const SettingsPage: React.FC = () => {
           const list = await window.electronAPI.getPrinters()
           if (Array.isArray(list) && list.length > 0) {
             setSystemPrinters(list)
-            const saved = localStorage.getItem('selected_printer') || ''
-            const savedMatch = saved ? list.find((p: any) => p.name === saved) : undefined
-
-            if (savedMatch) {
-              setSelectedPrinter(savedMatch.name)
-            } else {
-              // No printer explicitly chosen (or saved printer disconnected) -> use Windows Default printer
-              setSelectedPrinter('')
-              if (saved) {
-                localStorage.removeItem('selected_printer')
-              }
-            }
+            localStorage.removeItem('selected_printer')
+            const def = list.find((p: any) => p.isDefault) || list[0]
+            setSelectedPrinter(def?.name || '')
           }
         } catch (err) {
           console.error('Failed to load printers:', err)
@@ -485,41 +476,23 @@ export const SettingsPage: React.FC = () => {
 
           <div style={{ marginBottom: 14 }}>
             <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
-              Detected Windows Receipt Printer
+              Automatic Windows Default Printer
             </label>
             {systemPrinters.length > 0 ? (
-              <select
-                value={selectedPrinter}
-                onChange={(e) => {
-                  const val = e.target.value
-                  setSelectedPrinter(val)
-                  if (val) {
-                    localStorage.setItem('selected_printer', val)
-                  } else {
-                    localStorage.removeItem('selected_printer')
-                  }
-                }}
-                style={{
-                  width: '100%',
-                  padding: '10px 12px',
-                  borderRadius: 10,
-                  border: '1.5px solid #cbd5e1',
-                  background: '#ffffff',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  color: '#0f172a',
-                  cursor: 'pointer'
-                }}
-              >
-                <option value="">
-                  System Default ({systemPrinters.find((p: any) => p.isDefault)?.name || 'Windows Default Printer'})
-                </option>
-                {systemPrinters.map((p: any) => (
-                  <option key={p.name} value={p.name}>
-                    {p.name} {p.isDefault ? '⭐ (Default)' : ''}
-                  </option>
-                ))}
-              </select>
+              <div style={{
+                padding: '10px 14px',
+                background: '#f8fafc',
+                borderRadius: 10,
+                border: '1.5px solid #cbd5e1',
+                fontSize: 13,
+                fontWeight: 700,
+                color: '#0f172a'
+              }}>
+                {systemPrinters.find((p: any) => p.isDefault)?.name || selectedPrinter || 'Windows Default Printer'}
+                <div style={{ fontSize: 11.5, fontWeight: 500, color: '#64748b', marginTop: 3 }}>
+                  Printing automatically uses this machine&apos;s Windows Default printer. Change the default printer in Windows Settings if needed.
+                </div>
+              </div>
             ) : (
               <div style={{
                 padding: '10px 14px',
