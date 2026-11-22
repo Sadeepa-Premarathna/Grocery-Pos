@@ -21,6 +21,8 @@ import { sanitizeBarcode, findProductByBarcode, barcodesMatch } from '../../lib/
 
 export const POSPage: React.FC = () => {
   const currentShop = useAppStore((state) => state.currentShop)
+  const currentUser = useAppStore((state) => state.currentUser)
+  const isCashier = (currentUser?.role || 'cashier') === 'cashier'
   const addItem = useCartStore((state) => state.addItem)
   const clearCart = useCartStore((state) => state.clearCart)
   const cartItems = useCartStore((state) => state.items)
@@ -154,6 +156,20 @@ export const POSPage: React.FC = () => {
 
     if (!matched) {
       playScanBeep('error')
+      if (isCashier) {
+        setLastScannedInfo({
+          barcode: cleanCode,
+          name: 'Product not found',
+          status: 'not_found',
+          time: Date.now()
+        })
+        message.warning({
+          content: `Barcode "${cleanCode}" not found. Contact Owner or Manager to add new products.`,
+          key: 'barcode-scan-msg',
+          duration: 3.5
+        })
+        return
+      }
       setLastScannedInfo({
         barcode: cleanCode,
         name: 'Not in catalog (Click to Add)',
@@ -219,7 +235,7 @@ export const POSPage: React.FC = () => {
 
   // Save new product scanned on POS and immediately add it to the active bill
   const handleQuickAddScannedProduct = async (values: any) => {
-    if (!currentShop) return
+    if (!currentShop || isCashier) return
     setQuickAddSaving(true)
     try {
       const selCat = categories.find((c) => c.id === values.category_id)
@@ -459,7 +475,7 @@ export const POSPage: React.FC = () => {
 
       {/* Quick-Add Unknown Scanned Barcode Modal on POS Screen */}
       <Modal
-        open={isQuickAddOpen}
+        open={!isCashier && isQuickAddOpen}
         onCancel={() => setIsQuickAddOpen(false)}
         onOk={() => quickAddForm.submit()}
         confirmLoading={quickAddSaving}

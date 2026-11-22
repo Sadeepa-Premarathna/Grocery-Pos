@@ -38,6 +38,8 @@ import {
 
 export const ProductsPage: React.FC = () => {
   const currentShop = useAppStore((state) => state.currentShop)
+  const currentUser = useAppStore((state) => state.currentUser)
+  const isCashier = (currentUser?.role || 'cashier') === 'cashier'
   const [products, setProducts] = useState<Product[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [searchQuery, setSearchQuery] = useState('')
@@ -102,6 +104,10 @@ export const ProductsPage: React.FC = () => {
   }, [currentShop?.id])
 
   const handleOpenModal = (product?: Product, scannedBarcode?: string) => {
+    if (isCashier) {
+      message.warning('Only Owner or Manager can add or edit products.')
+      return
+    }
     setBarcodeScannedHighlight(Boolean(scannedBarcode))
     hasScannedBarcodeRef.current = Boolean(scannedBarcode)
 
@@ -257,6 +263,11 @@ export const ProductsPage: React.FC = () => {
       const scannedCode = sanitizeBarcode(rawBarcode)
       if (!scannedCode) return
 
+      if (isCashier) {
+        setSearchQuery(scannedCode)
+        return
+      }
+
       if (isModalOpen) {
         await applyScannedOrTypedBarcode(scannedCode)
         return
@@ -316,7 +327,7 @@ export const ProductsPage: React.FC = () => {
   }
 
   const handleSaveProduct = async (values: any) => {
-    if (!currentShop) return
+    if (!currentShop || isCashier) return
     try {
       const selCat = categories.find((c) => c.id === values.category_id)
       const itemCode = values.barcode ? values.barcode.trim() : generateCategoryItemCode(selCat, products)
@@ -406,6 +417,7 @@ export const ProductsPage: React.FC = () => {
   }
 
   const handleDeleteProduct = async (product: Product) => {
+    if (isCashier) return
     if (!currentShop) return
     try {
       await productsApi.delete(product.id)
@@ -521,64 +533,85 @@ export const ProductsPage: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0, flexWrap: 'nowrap' }}>
-          <div
-            style={{
-              height: 38,
-              padding: '0 14px',
-              borderRadius: 10,
-              background: '#f0fdf4',
-              border: '1.5px solid #86efac',
-              color: '#15803d',
-              fontSize: 12,
-              fontWeight: 700,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 7
-            }}
-            title="Scan any product barcode with your scanner to automatically open Add / Edit Product"
-          >
-            <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#16a34a' }} />
-            <Scan size={14} />
-            <span>Scan Barcode to Add / Edit</span>
-          </div>
+          {!isCashier && (
+            <div
+              style={{
+                height: 38,
+                padding: '0 14px',
+                borderRadius: 10,
+                background: '#f0fdf4',
+                border: '1.5px solid #86efac',
+                color: '#15803d',
+                fontSize: 12,
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 7
+              }}
+              title="Scan any product barcode with your scanner to automatically open Add / Edit Product"
+            >
+              <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#16a34a' }} />
+              <Scan size={14} />
+              <span>Scan Barcode to Add / Edit</span>
+            </div>
+          )}
 
           <RefreshButton onClick={loadData} isLoading={isLoading} />
 
-          <button
-            onClick={() => handleOpenModal()}
-            style={{
-              height: 38,
-              padding: '0 18px',
-              borderRadius: 10,
-              fontSize: 13,
-              fontWeight: 700,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-              border: 'none',
-              background: 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)',
-              color: '#ffffff',
-              cursor: 'pointer',
-              boxShadow: '0 2px 8px rgba(22, 163, 74, 0.3)',
-              transition: 'all 0.15s ease',
-              whiteSpace: 'nowrap',
-              flexShrink: 0
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.opacity = '0.92'
-              e.currentTarget.style.transform = 'translateY(-1px)'
-              e.currentTarget.style.boxShadow = '0 4px 12px rgba(22, 163, 74, 0.4)'
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.opacity = '1'
-              e.currentTarget.style.transform = 'none'
-              e.currentTarget.style.boxShadow = '0 2px 8px rgba(22, 163, 74, 0.3)'
-            }}
-          >
-            <Plus size={16} strokeWidth={2.5} style={{ flexShrink: 0 }} />
-            <span style={{ whiteSpace: 'nowrap' }}>Add New Product</span>
-          </button>
+          {!isCashier ? (
+            <button
+              onClick={() => handleOpenModal()}
+              style={{
+                height: 38,
+                padding: '0 18px',
+                borderRadius: 10,
+                fontSize: 13,
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                border: 'none',
+                background: 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)',
+                color: '#ffffff',
+                cursor: 'pointer',
+                boxShadow: '0 2px 8px rgba(22, 163, 74, 0.3)',
+                transition: 'all 0.15s ease',
+                whiteSpace: 'nowrap',
+                flexShrink: 0
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.opacity = '0.92'
+                e.currentTarget.style.transform = 'translateY(-1px)'
+                e.currentTarget.style.boxShadow = '0 4px 12px rgba(22, 163, 74, 0.4)'
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.opacity = '1'
+                e.currentTarget.style.transform = 'none'
+                e.currentTarget.style.boxShadow = '0 2px 8px rgba(22, 163, 74, 0.3)'
+              }}
+            >
+              <Plus size={16} strokeWidth={2.5} style={{ flexShrink: 0 }} />
+              <span style={{ whiteSpace: 'nowrap' }}>Add New Product</span>
+            </button>
+          ) : (
+            <span
+              style={{
+                height: 36,
+                padding: '0 12px',
+                borderRadius: 10,
+                background: '#f1f5f9',
+                border: '1px solid #cbd5e1',
+                color: '#475569',
+                fontSize: 12,
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center'
+              }}
+            >
+              View Only
+            </span>
+          )}
         </div>
       </div>
 
@@ -853,6 +886,7 @@ export const ProductsPage: React.FC = () => {
                   product={product}
                   onEdit={handleOpenModal}
                   onDelete={handleDeleteProduct}
+                  readOnly={isCashier}
                 />
               ))}
             </div>
@@ -889,9 +923,11 @@ export const ProductsPage: React.FC = () => {
                     <th style={{ padding: '13px 16px', width: '10%', fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                       Cost Price
                     </th>
-                    <th style={{ padding: '13px 18px', textAlign: 'right', width: '10%', fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                      Quick Action
-                    </th>
+                    {!isCashier && (
+                      <th style={{ padding: '13px 18px', textAlign: 'right', width: '10%', fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                        Quick Action
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -1023,9 +1059,10 @@ export const ProductsPage: React.FC = () => {
                             <div style={{ marginTop: 3 }}>
                               <button
                                 type="button"
+                                disabled={isCashier}
                                 onClick={(e) => {
                                   e.stopPropagation()
-                                  setQuickDiscountProduct(product)
+                                  if (!isCashier) setQuickDiscountProduct(product)
                                 }}
                                 style={{
                                   fontSize: 10.5,
@@ -1038,10 +1075,10 @@ export const ProductsPage: React.FC = () => {
                                   display: 'inline-flex',
                                   alignItems: 'center',
                                   gap: 4,
-                                  cursor: 'pointer',
+                                  cursor: isCashier ? 'default' : 'pointer',
                                   transition: 'all 0.15s ease'
                                 }}
-                                title="Click to view or edit discount tabs"
+                                title={isCashier ? 'Active discount' : 'Click to view or edit discount tabs'}
                               >
                                 <Percent size={10} />
                                 <span>
@@ -1055,7 +1092,7 @@ export const ProductsPage: React.FC = () => {
                                 </span>
                               </button>
                             </div>
-                          ) : (
+                          ) : !isCashier ? (
                             <div style={{ marginTop: 3 }}>
                               <button
                                 type="button"
@@ -1083,7 +1120,7 @@ export const ProductsPage: React.FC = () => {
                                 <span>Add Discount</span>
                               </button>
                             </div>
-                          )}
+                          ) : null}
                         </td>
 
                         {/* Cost Price & Margin */}
@@ -1119,6 +1156,7 @@ export const ProductsPage: React.FC = () => {
 
 
                         {/* Quick Action */}
+                        {!isCashier && (
                         <td style={{ padding: '12px 18px', textAlign: 'right' }}>
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
                             <button
@@ -1190,6 +1228,7 @@ export const ProductsPage: React.FC = () => {
                             </Popconfirm>
                           </div>
                         </td>
+                        )}
                       </tr>
                     )
                   })}

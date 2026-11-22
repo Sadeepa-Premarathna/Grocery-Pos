@@ -16,14 +16,16 @@ import { getProductImageSrc } from '../../lib/imageHelper'
 
 interface ProductCardItemProps {
   product: Product
-  onEdit: (product: Product) => void
-  onDelete: (product: Product) => void
+  onEdit?: (product: Product) => void
+  onDelete?: (product: Product) => void
+  readOnly?: boolean
 }
 
 export const ProductCardItem: React.FC<ProductCardItemProps> = ({
   product,
   onEdit,
-  onDelete
+  onDelete,
+  readOnly = false
 }) => {
   const [hasImgError, setHasImgError] = useState(false)
   const [isHovered, setIsHovered] = useState(false)
@@ -57,12 +59,14 @@ export const ProductCardItem: React.FC<ProductCardItemProps> = ({
           : '0 1px 3px rgba(0, 0, 0, 0.03)',
         transform: isHovered ? 'translateY(-3px)' : 'translateY(0)',
         transition: 'all 0.22s cubic-bezier(0.4, 0, 0.2, 1)',
-        cursor: 'pointer',
+        cursor: readOnly ? 'default' : 'pointer',
         position: 'relative'
       }}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      onClick={() => onEdit(product)}
+      onClick={() => {
+        if (!readOnly) onEdit?.(product)
+      }}
     >
       {/* ── Image & Top Badges ── */}
       <div
@@ -432,6 +436,7 @@ export const ProductCardItem: React.FC<ProductCardItemProps> = ({
       </div>
 
       {/* ── Actions Bar ── */}
+      {!readOnly && (
       <div
         style={{
           padding: '10px 14px',
@@ -445,7 +450,7 @@ export const ProductCardItem: React.FC<ProductCardItemProps> = ({
       >
         <button
           type="button"
-          onClick={() => onEdit(product)}
+          onClick={() => onEdit?.(product)}
           style={{
             flex: 1,
             height: 34,
@@ -480,7 +485,7 @@ export const ProductCardItem: React.FC<ProductCardItemProps> = ({
         <Popconfirm
           title="Remove Product"
           description={`Are you sure you want to remove "${product.name}" from the active catalog?`}
-          onConfirm={() => onDelete(product)}
+          onConfirm={() => onDelete?.(product)}
           okText="Yes, Remove"
           cancelText="Cancel"
           okButtonProps={{ danger: true, style: { fontWeight: 700 } }}
@@ -515,6 +520,7 @@ export const ProductCardItem: React.FC<ProductCardItemProps> = ({
           </button>
         </Popconfirm>
       </div>
+      )}
     </div>
   )
 }

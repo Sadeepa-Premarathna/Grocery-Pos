@@ -47,6 +47,7 @@ import { sanitizeBarcode, findProductByBarcode } from '../../lib/barcodeHelper'
 export const InventoryPage: React.FC = () => {
   const currentShop = useAppStore((state) => state.currentShop)
   const currentUser = useAppStore((state) => state.currentUser)
+  const isCashier = (currentUser?.role || 'cashier') === 'cashier'
 
   const [products, setProducts] = useState<Product[]>([])
   const [categories, setCategories] = useState<Category[]>([])
@@ -150,6 +151,10 @@ export const InventoryPage: React.FC = () => {
   }, [currentShop?.id])
 
   const handleOpenMovementModal = (product?: Product) => {
+    if (isCashier) {
+      message.warning('Only Owner or Manager can update inventory.')
+      return
+    }
     form.resetFields()
     setModalStep(0)
     setMovementEntryMode('weight')
@@ -311,6 +316,10 @@ export const InventoryPage: React.FC = () => {
     async (rawBarcode) => {
       const scannedCode = sanitizeBarcode(rawBarcode)
       if (!scannedCode || isGRNModalOpen) return
+      if (isCashier) {
+        setSearchQuery(scannedCode)
+        return
+      }
       let matched = findProductByBarcode(products, scannedCode)
       if (!matched && currentShop?.id) {
         try {
@@ -1179,76 +1188,97 @@ export const InventoryPage: React.FC = () => {
 
           <RefreshButton onClick={loadData} isLoading={isLoading} />
 
-          {/* Primary Action: Supplier Bill Inward / Multi-item GRN */}
-          <button
-            onClick={() => setIsGRNModalOpen(true)}
-            style={{
-              height: 38,
-              padding: '0 16px',
-              borderRadius: 10,
-              fontSize: 13,
-              fontWeight: 800,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-              border: 'none',
-              background: 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)',
-              color: '#ffffff',
-              cursor: 'pointer',
-              boxShadow: '0 2px 8px rgba(22, 163, 74, 0.35)',
-              transition: 'all 0.15s ease',
-              whiteSpace: 'nowrap',
-              flexShrink: 0
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.opacity = '0.92'
-              e.currentTarget.style.transform = 'translateY(-1px)'
-              e.currentTarget.style.boxShadow = '0 4px 12px rgba(22, 163, 74, 0.45)'
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.opacity = '1'
-              e.currentTarget.style.transform = 'none'
-              e.currentTarget.style.boxShadow = '0 2px 8px rgba(22, 163, 74, 0.35)'
-            }}
-          >
-            <FileSpreadsheet size={16} style={{ flexShrink: 0 }} />
-            <span style={{ whiteSpace: 'nowrap' }}>Supplier Bill Inward (GRN)</span>
-          </button>
+          {!isCashier ? (
+            <>
+              {/* Primary Action: Supplier Bill Inward / Multi-item GRN */}
+              <button
+                onClick={() => setIsGRNModalOpen(true)}
+                style={{
+                  height: 38,
+                  padding: '0 16px',
+                  borderRadius: 10,
+                  fontSize: 13,
+                  fontWeight: 800,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)',
+                  color: '#ffffff',
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 8px rgba(22, 163, 74, 0.35)',
+                  transition: 'all 0.15s ease',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.opacity = '0.92'
+                  e.currentTarget.style.transform = 'translateY(-1px)'
+                  e.currentTarget.style.boxShadow = '0 4px 12px rgba(22, 163, 74, 0.45)'
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.opacity = '1'
+                  e.currentTarget.style.transform = 'none'
+                  e.currentTarget.style.boxShadow = '0 2px 8px rgba(22, 163, 74, 0.35)'
+                }}
+              >
+                <FileSpreadsheet size={16} style={{ flexShrink: 0 }} />
+                <span style={{ whiteSpace: 'nowrap' }}>Supplier Bill Inward (GRN)</span>
+              </button>
 
-          {/* Secondary Action: Single Item Adjustment */}
-          <button
-            onClick={() => handleOpenMovementModal()}
-            style={{
-              height: 38,
-              padding: '0 14px',
-              borderRadius: 10,
-              fontSize: 12.5,
-              fontWeight: 600,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 6,
-              border: '1.5px solid #cbd5e1',
-              background: '#ffffff',
-              color: '#334155',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease',
-              whiteSpace: 'nowrap',
-              flexShrink: 0
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.borderColor = '#94a3b8'
-              e.currentTarget.style.background = '#f8fafc'
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.borderColor = '#cbd5e1'
-              e.currentTarget.style.background = '#ffffff'
-            }}
-          >
-            <Layers size={15} style={{ flexShrink: 0, color: '#64748b' }} />
-            <span style={{ whiteSpace: 'nowrap' }}>Single Item Adjustment</span>
-          </button>
+              {/* Secondary Action: Single Item Adjustment */}
+              <button
+                onClick={() => handleOpenMovementModal()}
+                style={{
+                  height: 38,
+                  padding: '0 14px',
+                  borderRadius: 10,
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  border: '1.5px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#334155',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.borderColor = '#94a3b8'
+                  e.currentTarget.style.background = '#f8fafc'
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.borderColor = '#cbd5e1'
+                  e.currentTarget.style.background = '#ffffff'
+                }}
+              >
+                <Layers size={15} style={{ flexShrink: 0, color: '#64748b' }} />
+                <span style={{ whiteSpace: 'nowrap' }}>Single Item Adjustment</span>
+              </button>
+            </>
+          ) : (
+            <span
+              style={{
+                height: 36,
+                padding: '0 12px',
+                borderRadius: 10,
+                background: '#f1f5f9',
+                border: '1px solid #cbd5e1',
+                color: '#475569',
+                fontSize: 12,
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center'
+              }}
+            >
+              View Only
+            </span>
+          )}
         </div>
       </div>
 
@@ -1258,7 +1288,7 @@ export const InventoryPage: React.FC = () => {
           suppliers={suppliers}
           isLoading={isLoading}
           onRefresh={loadData}
-          onOpenGRN={() => setIsGRNModalOpen(true)}
+          onOpenGRN={isCashier ? undefined : () => setIsGRNModalOpen(true)}
         />
       ) : (
         <>
@@ -1481,9 +1511,11 @@ export const InventoryPage: React.FC = () => {
                   <th style={{ padding: '13px 16px', width: '14%', fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                     Stock
                   </th>
-                  <th style={{ padding: '13px 18px', textAlign: 'right', width: '12%', fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    Update Stock
-                  </th>
+                  {!isCashier && (
+                    <th style={{ padding: '13px 18px', textAlign: 'right', width: '12%', fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      Update Stock
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -1642,47 +1674,49 @@ export const InventoryPage: React.FC = () => {
                       </td>
 
                       {/* Quick Action */}
-                      <td style={{ padding: '10px 18px', textAlign: 'right' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
-                          <button
-                            onClick={() => handleOpenMovementModal(product)}
-                            title="Record Stock Movement / Update Stock"
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 6,
-                              padding: '6px 12px',
-                              borderRadius: 8,
-                              border: '1px solid #bbf7d0',
-                              background: '#f0fdf4',
-                              color: '#15803d',
-                              fontSize: 12,
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              transition: 'all 0.15s ease',
-                              boxShadow: '0 1px 2px rgba(22, 163, 74, 0.08)',
-                              whiteSpace: 'nowrap'
-                            }}
-                            onMouseEnter={(e) => {
-                              e.currentTarget.style.background = '#16a34a'
-                              e.currentTarget.style.color = '#ffffff'
-                              e.currentTarget.style.borderColor = '#16a34a'
-                              e.currentTarget.style.boxShadow = '0 3px 8px rgba(22, 163, 74, 0.25)'
-                              e.currentTarget.style.transform = 'translateY(-1px)'
-                            }}
-                            onMouseLeave={(e) => {
-                              e.currentTarget.style.background = '#f0fdf4'
-                              e.currentTarget.style.color = '#15803d'
-                              e.currentTarget.style.borderColor = '#bbf7d0'
-                              e.currentTarget.style.boxShadow = '0 1px 2px rgba(22, 163, 74, 0.08)'
-                              e.currentTarget.style.transform = 'none'
-                            }}
-                          >
-                            <PlusCircle size={14} />
-                            <span>Restock</span>
-                          </button>
-                        </div>
-                      </td>
+                      {!isCashier && (
+                        <td style={{ padding: '10px 18px', textAlign: 'right' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
+                            <button
+                              onClick={() => handleOpenMovementModal(product)}
+                              title="Record Stock Movement / Update Stock"
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                padding: '6px 12px',
+                                borderRadius: 8,
+                                border: '1px solid #bbf7d0',
+                                background: '#f0fdf4',
+                                color: '#15803d',
+                                fontSize: 12,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                transition: 'all 0.15s ease',
+                                boxShadow: '0 1px 2px rgba(22, 163, 74, 0.08)',
+                                whiteSpace: 'nowrap'
+                              }}
+                              onMouseEnter={(e) => {
+                                e.currentTarget.style.background = '#16a34a'
+                                e.currentTarget.style.color = '#ffffff'
+                                e.currentTarget.style.borderColor = '#16a34a'
+                                e.currentTarget.style.boxShadow = '0 3px 8px rgba(22, 163, 74, 0.25)'
+                                e.currentTarget.style.transform = 'translateY(-1px)'
+                              }}
+                              onMouseLeave={(e) => {
+                                e.currentTarget.style.background = '#f0fdf4'
+                                e.currentTarget.style.color = '#15803d'
+                                e.currentTarget.style.borderColor = '#bbf7d0'
+                                e.currentTarget.style.boxShadow = '0 1px 2px rgba(22, 163, 74, 0.08)'
+                                e.currentTarget.style.transform = 'none'
+                              }}
+                            >
+                              <PlusCircle size={14} />
+                              <span>Restock</span>
+                            </button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   )
                 })}
