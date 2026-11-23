@@ -709,6 +709,29 @@ export const syncService = {
           }))
           await postSupabase('shops', shopPayload)
         }
+        const localUsers = db.query<any>(`SELECT * FROM users;`)
+        if (localUsers && localUsers.length > 0) {
+          const userPayload = localUsers
+            .map((u) => {
+              const uid = toValidUuid(u.id)
+              if (!uid) return null
+              return {
+                id: uid,
+                tenant_id: defaultTenantId,
+                shop_id: toValidUuid(u.shop_id) || defaultShopId,
+                name: u.name || 'Staff',
+                email: u.email || null,
+                pin_hash: u.pin_hash || 'default',
+                password_hash: u.password_hash || null,
+                role: u.role || 'cashier',
+                is_active: u.is_active !== 0
+              }
+            })
+            .filter(Boolean)
+          if (userPayload.length > 0) {
+            await postSupabase('users', userPayload).catch(() => {})
+          }
+        }
       } catch (_) {}
 
       // =========================================================================
@@ -818,7 +841,7 @@ export const syncService = {
               price: Number(p.price) || 0,
               cost_price: p.cost_price ? Number(p.cost_price) : null,
               barcode: p.barcode ? String(p.barcode).trim() : null,
-              image_path: null,
+              image_path: p.image_path && !String(p.image_path).startsWith('data:') ? p.image_path : null,
               unit: p.unit || 'pcs',
               track_inventory: p.track_inventory === 1 || p.track_inventory === true,
               is_active: p.is_active !== undefined ? (p.is_active ? true : false) : true,
@@ -910,7 +933,7 @@ export const syncService = {
         for (const o of pendingOrders) {
           try {
             const orderId = toValidUuid(o.id) || o.id
-            const orderRow = {
+            const orderRow: any = {
               id: orderId,
               shop_id: toValidUuid(o.shop_id) || defaultShopId,
               order_no: o.order_no,
@@ -924,6 +947,11 @@ export const syncService = {
               total_amount: Number(o.total_amount) || 0,
               status: o.status || 'completed',
               note: o.note || null,
+              customer_id: toValidUuid(o.customer_id),
+              customer_name: o.customer_name || null,
+              customer_phone: o.customer_phone || null,
+              is_credit: o.is_credit === 1 || o.is_credit === true,
+              credit_amount: Number(o.credit_amount) || 0,
               local_id: o.local_id || orderId,
               sync_status: 'synced',
               created_at: o.created_at || new Date().toISOString()
@@ -933,7 +961,10 @@ export const syncService = {
               await postSupabase('orders', [orderRow])
             } catch (postErr: any) {
               const errMsg = postErr.message || ''
-              if (errMsg.includes('orders_shop_id_order_no_key') || errMsg.includes('23505') || errMsg.includes('duplicate key')) {
+              if (errMsg.includes('is_credit') || errMsg.includes('credit_amount') || errMsg.includes('customer_id')) {
+                const { customer_id, customer_name, customer_phone, is_credit, credit_amount, ...baseOrderRow } = orderRow
+                await postSupabase('orders', [baseOrderRow])
+              } else if (errMsg.includes('orders_shop_id_order_no_key') || errMsg.includes('23505') || errMsg.includes('duplicate key')) {
                 const disambiguatedOrderNo = `${orderRow.order_no}-${Math.floor(100 + Math.random() * 900)}`
                 orderRow.order_no = disambiguatedOrderNo
                 db.run(`UPDATE orders SET order_no = ? WHERE id = ?;`, [disambiguatedOrderNo, o.id])
@@ -1321,11 +1352,13 @@ export const syncService = {
               sync_status: 'synced',
               created_at: cust.created_at || new Date().toISOString()
             }
+            let directOk = false
+            let queueOk = false
             try {
-              await postSupabase('customers', [custPayload])
+              directOk = await postSupabase('customers', [custPayload])
             } catch (_) {}
             try {
-              await postSupabase('sync_queue', [{
+              queueOk = await postSupabase('sync_queue', [{
                 table_name: 'customers',
                 operation: 'UPSERT',
                 record_id: custId,
@@ -1334,8 +1367,10 @@ export const syncService = {
                 created_at: new Date().toISOString()
               }])
             } catch (_) {}
-            db.run(`UPDATE customers SET sync_status = 'synced' WHERE id = ?;`, [cust.id])
-            totalSynced++
+            if (directOk || queueOk) {
+              db.run(`UPDATE customers SET sync_status = 'synced' WHERE id = ?;`, [cust.id])
+              totalSynced++
+            }
           } catch (_) {}
         }
       }
@@ -1362,11 +1397,13 @@ export const syncService = {
               sync_status: 'synced',
               created_at: sp.created_at || new Date().toISOString()
             }
+            let directOk = false
+            let queueOk = false
             try {
-              await postSupabase('supplier_payments', [spPayload])
+              directOk = await postSupabase('supplier_payments', [spPayload])
             } catch (_) {}
             try {
-              await postSupabase('sync_queue', [{
+              queueOk = await postSupabase('sync_queue', [{
                 table_name: 'supplier_payments',
                 operation: 'UPSERT',
                 record_id: spId,
@@ -1375,8 +1412,10 @@ export const syncService = {
                 created_at: new Date().toISOString()
               }])
             } catch (_) {}
-            db.run(`UPDATE supplier_payments SET sync_status = 'synced' WHERE id = ?;`, [sp.id])
-            totalSynced++
+            if (directOk || queueOk) {
+              db.run(`UPDATE supplier_payments SET sync_status = 'synced' WHERE id = ?;`, [sp.id])
+              totalSynced++
+            }
           } catch (_) {}
         }
       }
@@ -1404,11 +1443,13 @@ export const syncService = {
               sync_status: 'synced',
               created_at: cp.created_at || new Date().toISOString()
             }
+            let directOk = false
+            let queueOk = false
             try {
-              await postSupabase('customer_payments', [cpPayload])
+              directOk = await postSupabase('customer_payments', [cpPayload])
             } catch (_) {}
             try {
-              await postSupabase('sync_queue', [{
+              queueOk = await postSupabase('sync_queue', [{
                 table_name: 'customer_payments',
                 operation: 'UPSERT',
                 record_id: cpId,
@@ -1417,8 +1458,10 @@ export const syncService = {
                 created_at: new Date().toISOString()
               }])
             } catch (_) {}
-            db.run(`UPDATE customer_payments SET sync_status = 'synced' WHERE id = ?;`, [cp.id])
-            totalSynced++
+            if (directOk || queueOk) {
+              db.run(`UPDATE customer_payments SET sync_status = 'synced' WHERE id = ?;`, [cp.id])
+              totalSynced++
+            }
           } catch (_) {}
         }
       }
@@ -1449,6 +1492,8 @@ export const syncService = {
                 await deleteSupabase(`expenses?id=eq.${recId}`)
               } else if (item.table_name === 'suppliers') {
                 await deleteSupabase(`suppliers?id=eq.${recId}`)
+              } else if (item.table_name === 'customers') {
+                await deleteSupabase(`customers?id=eq.${recId}`)
               }
 
               // Always mirror delete operation into cloud sync_queue
