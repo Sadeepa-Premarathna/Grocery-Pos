@@ -451,13 +451,14 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
       for (const item of billItems) {
         const itemLineTotal = Math.round(item.receivedQty * item.costPrice * 100) / 100
 
-        // A. Record stock movement
+        // A. Record stock movement (creates FIFO batch at this stock's sellingPrice & costPrice)
         await inventoryApi.recordMovement(
           {
             productId: item.productId,
             type: 'IN',
             quantity: item.receivedQty,
             costPerUnit: item.costPrice,
+            sellingPrice: item.sellingPrice > 0 ? item.sellingPrice : item.originalSellingPrice,
             totalCost: itemLineTotal,
             supplierId: selectedSupplierId,
             supplierName: supName,
@@ -470,7 +471,8 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
           shopId
         )
 
-        // B. If cost price, selling price, or discount changed, update product catalog
+        // B. Preserve old stock price when existing stock remains (FIFO switches to new price automatically once old stock finishes)
+        const hasExistingStock = (Number(item.currentStock) || 0) > 0
         const costChanged = item.costPrice !== item.originalCostPrice
         const priceChanged = item.sellingPrice !== item.originalSellingPrice && item.sellingPrice > 0
         const discountChanged =
@@ -480,15 +482,15 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
           item.discountLabel !== item.originalDiscountLabel ||
           !tiersEqual(item.discountTiers, item.originalDiscountTiers)
 
-        if (costChanged || priceChanged || discountChanged) {
+        if ((!hasExistingStock && (costChanged || priceChanged)) || discountChanged) {
           try {
             await productsApi.update(item.productId, {
               shopId,
               shop_id: shopId,
               categoryId: undefined,
               name: item.productName,
-              price: priceChanged ? item.sellingPrice : item.originalSellingPrice,
-              costPrice: costChanged ? item.costPrice : item.originalCostPrice,
+              price: !hasExistingStock && priceChanged ? item.sellingPrice : item.originalSellingPrice,
+              costPrice: !hasExistingStock && costChanged ? item.costPrice : item.originalCostPrice,
               unit: item.unit,
               trackInventory: true,
               isActive: true,

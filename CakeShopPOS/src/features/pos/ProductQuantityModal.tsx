@@ -28,6 +28,30 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
   const isWeightBased = isMeasurableUnit(product.unit)
   const isBaseUnitGram = isSmallSubUnit(product.unit)
   const measureLabels = getMeasureLabels(product.unit)
+
+  // FIFO Stock Batches with distinct prices (oldest first)
+  const activeBatches = useMemo(
+    () => (product.stock_batches || []).filter((b) => Number(b.remaining_qty) > 0.0001),
+    [product.stock_batches]
+  )
+  const distinctBatchPrices = useMemo(() => {
+    const prices = new Set(activeBatches.map((b) => Number(b.selling_price) || 0).filter((p) => p > 0))
+    return prices.size
+  }, [activeBatches])
+  const hasMultiplePriceBatches = distinctBatchPrices > 1
+  const [selectedBatchId, setSelectedBatchId] = useState<string | undefined>(activeBatches[0]?.id)
+
+  useEffect(() => {
+    setSelectedBatchId(activeBatches[0]?.id)
+  }, [product.id, isOpen, activeBatches.length])
+
+  const selectedBatch = useMemo(
+    () => activeBatches.find((b) => b.id === selectedBatchId) || activeBatches[0],
+    [activeBatches, selectedBatchId]
+  )
+  const effectiveUnitPrice = selectedBatch && Number(selectedBatch.selling_price) > 0
+    ? Number(selectedBatch.selling_price)
+    : product.price
   const [hasModalImgError, setHasModalImgError] = useState(false)
   const activeModalImagePath = product.image_path || (product as any).imagePath
   const modalImgSrc = getProductImageSrc(activeModalImagePath, product.name, product.category_name)
@@ -166,6 +190,40 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     return Math.max(1, Math.round(raw))
   }, [isWeightBased, entryMode, priceInput, isBaseUnitGram, totalGrams, countInput, product])
 
+  // FIFO split calculation when requested qty exceeds selected batch and multiple price batches exist
+  const fifoSplitCalc = useMemo(() => {
+    if (!hasMultiplePriceBatches || (isWeightBased && entryMode === 'price') || normalizedQty <= 0) {
+      return null
+    }
+    const ordered = selectedBatch
+      ? [selectedBatch, ...activeBatches.filter((b) => b.id !== selectedBatch.id)]
+      : activeBatches
+    let rem = normalizedQty
+    const parts: Array<{ qty: number; price: number }> = []
+    let total = 0
+    for (const b of ordered) {
+      if (rem <= 0.0001) break
+      const take = Math.min(Number(b.remaining_qty) || 0, rem)
+      if (take > 0.0001) {
+        const bPrice = Number(b.selling_price) || effectiveUnitPrice
+        parts.push({ qty: Math.round(take * 1000) / 1000, price: bPrice })
+        total += take * bPrice
+        rem = Math.round((rem - take) * 1000) / 1000
+      }
+    }
+    if (rem > 0.0001) {
+      const lastPrice = Number(ordered[ordered.length - 1]?.selling_price) || effectiveUnitPrice
+      parts.push({ qty: rem, price: lastPrice })
+      total += rem * lastPrice
+    }
+    const distinctUsed = new Set(parts.map((p) => p.price)).size
+    if (distinctUsed <= 1) return null
+    return {
+      parts,
+      total: Math.round(total * 100) / 100
+    }
+  }, [hasMultiplePriceBatches, isWeightBased, entryMode, normalizedQty, selectedBatch, activeBatches, effectiveUnitPrice])
+
   const displaySubtotal = useMemo(() => {
     if (!product) return 0
     if (isWeightBased && entryMode === 'price') {
@@ -173,8 +231,9 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
       return Math.round(p * 100) / 100
     }
     if (normalizedQty <= 0) return 0
-    return Math.round(product.price * normalizedQty * 100) / 100
-  }, [product, isWeightBased, entryMode, priceInput, normalizedQty])
+    if (fifoSplitCalc) return fifoSplitCalc.total
+    return Math.round(effectiveUnitPrice * normalizedQty * 100) / 100
+  }, [product, isWeightBased, entryMode, priceInput, normalizedQty, fifoSplitCalc, effectiveUnitPrice])
 
   const productDiscountTiers = useMemo(
     () => parseDiscountTiers(product?.discount_tiers ?? (product as any)?.discountTiers),
@@ -444,9 +503,18 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     if (normalizedQty > 0) {
       const customSubtotal = (isWeightBased && entryMode === 'price')
         ? Math.round((parseFloat(priceInput) || 0) * 100) / 100
-        : undefined
+        : (fifoSplitCalc ? fifoSplitCalc.total : undefined)
 
-      onConfirm(product, normalizedQty, customSubtotal)
+      const productWithBatch: Product = selectedBatch
+        ? {
+            ...product,
+            price: effectiveUnitPrice,
+            cost_price: selectedBatch.cost_price ?? product.cost_price,
+            selected_batch_id: selectedBatch.id
+          } as any
+        : product
+
+      onConfirm(productWithBatch, normalizedQty, customSubtotal)
       onClose()
     }
   }
@@ -820,6 +888,53 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
           </div>
 
           {/* Active Stock Typing Warning Alert */}
+          {hasMultiplePriceBatches && (
+            <div
+              style={{
+                background: '#f0f9ff',
+                border: '1.5px solid #7dd3fc',
+                borderRadius: 12,
+                padding: '8px 12px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 6
+              }}
+            >
+              <div style={{ fontSize: 11, fontWeight: 800, color: '#0369a1', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                Stock Price Batches (Old Stock Sells First)
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {activeBatches.map((b, idx) => {
+                  const isSel = selectedBatch?.id === b.id
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => setSelectedBatchId(b.id)}
+                      style={{
+                        padding: '5px 10px',
+                        borderRadius: 8,
+                        border: isSel ? '2px solid #0284c7' : '1px solid #bae6fd',
+                        background: isSel ? '#0284c7' : '#ffffff',
+                        color: isSel ? '#ffffff' : '#0c4a6e',
+                        fontSize: 11.5,
+                        fontWeight: 800,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {idx === 0 ? 'Old Stock' : `New Batch #${idx + 1}`}: {formatCurrency(b.selling_price)} ({b.remaining_qty} {product.unit || 'pcs'})
+                    </button>
+                  )
+                })}
+              </div>
+              {fifoSplitCalc && (
+                <div style={{ fontSize: 11.5, fontWeight: 700, color: '#0369a1' }}>
+                  FIFO Split: {fifoSplitCalc.parts.map((p) => `${p.qty} × ${formatCurrency(p.price)}`).join(' + ')} = {formatCurrency(fifoSplitCalc.total)}
+                </div>
+              )}
+            </div>
+          )}
+
           {stockWarning && (
             <div
               style={{

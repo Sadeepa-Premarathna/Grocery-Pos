@@ -242,7 +242,8 @@ const PULL_TABLES: Array<{ table: string; conflict: string }> = [
   { table: 'cash_sessions', conflict: 'id' },
   { table: 'supplier_payments', conflict: 'id' },
   { table: 'customer_payments', conflict: 'id' },
-  { table: 'cake_orders', conflict: 'id' }
+  { table: 'cake_orders', conflict: 'id' },
+  { table: 'stock_batches', conflict: 'id' }
 ]
 
 let isPullInProgress = false
@@ -517,7 +518,8 @@ export function countPendingDatabaseUpdates(db: any): number {
         (SELECT COUNT(*) FROM customers WHERE sync_status = 'pending' OR sync_status IS NULL) +
         (SELECT COUNT(*) FROM supplier_payments WHERE sync_status = 'pending' OR sync_status IS NULL) +
         (SELECT COUNT(*) FROM customer_payments WHERE sync_status = 'pending' OR sync_status IS NULL) +
-        (SELECT COUNT(*) FROM cake_orders WHERE sync_status = 'pending' OR sync_status IS NULL)
+        (SELECT COUNT(*) FROM cake_orders WHERE sync_status = 'pending' OR sync_status IS NULL) +
+        (SELECT COUNT(*) FROM stock_batches WHERE sync_status = 'pending' OR sync_status IS NULL)
       ) AS cnt;
     `) as { cnt: number } | undefined
     return res?.cnt || 0
@@ -614,7 +616,8 @@ export const syncService = {
         'customers',
         'supplier_payments',
         'customer_payments',
-        'cake_orders'
+        'cake_orders',
+        'stock_batches'
       ]
       for (const tbl of tablesToResync) {
         try {
@@ -1580,6 +1583,55 @@ export const syncService = {
               } catch (_) {}
               if (directOk || queueOk) {
                 db.run(`UPDATE cake_orders SET sync_status = 'synced' WHERE id = ?;`, [co.id])
+                totalSynced++
+              }
+            } catch (_) {}
+          }
+        }
+      } catch (_) {}
+
+      // =========================================================================
+      // 8d. DIRECT SYNC: FIFO Stock Batches
+      // =========================================================================
+      try {
+        const pendingBatches = db.query<any>(
+          `SELECT * FROM stock_batches WHERE sync_status = 'pending' OR sync_status IS NULL LIMIT 50;`
+        )
+        if (pendingBatches && pendingBatches.length > 0) {
+          for (const sb of pendingBatches) {
+            try {
+              const sbId = toValidUuid(sb.id) || sb.id
+              const sbPayload = {
+                id: sbId,
+                shop_id: toValidUuid(sb.shop_id) || defaultShopId,
+                product_id: toValidUuid(sb.product_id),
+                selling_price: Number(sb.selling_price) || 0,
+                cost_price: Number(sb.cost_price) || 0,
+                initial_qty: Number(sb.initial_qty) || 0,
+                remaining_qty: Number(sb.remaining_qty) || 0,
+                supplier_id: toValidUuid(sb.supplier_id),
+                supplier_name: sb.supplier_name || null,
+                invoice_no: sb.invoice_no || null,
+                received_at: sb.received_at || new Date().toISOString(),
+                sync_status: 'synced'
+              }
+              let directOk = false
+              let queueOk = false
+              try {
+                directOk = await postSupabase('stock_batches', [sbPayload])
+              } catch (_) {}
+              try {
+                queueOk = await postSupabase('sync_queue', [{
+                  table_name: 'stock_batches',
+                  operation: 'UPSERT',
+                  record_id: sbId,
+                  payload: sbPayload,
+                  status: 'synced',
+                  created_at: new Date().toISOString()
+                }])
+              } catch (_) {}
+              if (directOk || queueOk) {
+                db.run(`UPDATE stock_batches SET sync_status = 'synced' WHERE id = ?;`, [sb.id])
                 totalSynced++
               }
             } catch (_) {}

@@ -489,6 +489,23 @@ CREATE TABLE IF NOT EXISTS cake_orders (
 ALTER TABLE cake_orders ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Allow public access for POS operations" ON cake_orders FOR ALL USING (true) WITH CHECK (true);
 
+CREATE TABLE IF NOT EXISTS stock_batches (
+    id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    shop_id        UUID           REFERENCES shops(id) ON DELETE CASCADE,
+    product_id     UUID           NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    selling_price  DECIMAL(10,2)  NOT NULL,
+    cost_price     DECIMAL(10,2)  DEFAULT 0,
+    initial_qty    DECIMAL(10,3)  NOT NULL DEFAULT 0,
+    remaining_qty  DECIMAL(10,3)  NOT NULL DEFAULT 0,
+    supplier_id    UUID           REFERENCES suppliers(id) ON DELETE SET NULL,
+    supplier_name  VARCHAR(150),
+    invoice_no     VARCHAR(100),
+    received_at    TIMESTAMPTZ    DEFAULT now(),
+    sync_status    VARCHAR(20)    DEFAULT 'synced'
+);
+ALTER TABLE stock_batches ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow public access for POS operations" ON stock_batches FOR ALL USING (true) WITH CHECK (true);
+
 -- ============================================================================
 -- 18. SUPABASE REALTIME REPLICATION (For instant live sync across terminals)
 -- ============================================================================

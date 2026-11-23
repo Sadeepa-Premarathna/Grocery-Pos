@@ -19,6 +19,20 @@ import { type ProductDiscountTier, parseDiscountTiers } from '../lib/discountHel
 export type { ProductDiscountTier }
 export type ProductDiscountType = 'NONE' | 'PERCENT' | 'FLAT' | 'QTY_PERCENT' | 'QTY_FLAT' | 'QTY_TIERS'
 
+export interface StockBatch {
+  id: string
+  shop_id?: string
+  product_id: string
+  selling_price: number
+  cost_price?: number
+  initial_qty: number
+  remaining_qty: number
+  supplier_id?: string | null
+  supplier_name?: string | null
+  invoice_no?: string | null
+  received_at?: string
+}
+
 export interface Product {
   id: string
   shop_id?: string
@@ -57,6 +71,7 @@ export interface Product {
   discountLabel?: string
   discount_tiers?: ProductDiscountTier[]
   discountTiers?: ProductDiscountTier[]
+  stock_batches?: StockBatch[]
   created_at?: string
   createdAt?: string
   updated_at?: string
@@ -102,6 +117,7 @@ export function normalizeProduct(raw: any, shopId: string = 'default'): Product 
     discountLabel: raw.discountLabel || raw.discount_label || '',
     discount_tiers: parseDiscountTiers(raw.discount_tiers ?? raw.discountTiers),
     discountTiers: parseDiscountTiers(raw.discountTiers ?? raw.discount_tiers),
+    stock_batches: Array.isArray(raw.stock_batches) ? raw.stock_batches : [],
     created_at: raw.created_at || raw.createdAt,
     createdAt: raw.createdAt || raw.created_at,
     updated_at: raw.updated_at || raw.updatedAt,

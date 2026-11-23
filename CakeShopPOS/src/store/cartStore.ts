@@ -6,6 +6,7 @@ import { type ProductDiscountTier, parseDiscountTiers, computeTierUnitPrice, com
 export interface CartItem extends OrderItem {
   barcode?: string
   image_path?: string
+  batch_id?: string
   unit: string
   current_stock?: number
   track_inventory?: boolean
@@ -193,21 +194,29 @@ export const useCartStore = create<CartState>((set, get) => ({
         const discLbl = product.discount_label ?? (product as any).discountLabel ?? existing.discount_label
         const effectiveTiers = prodTiers.length > 0 || (discType === 'QTY_TIERS') ? prodTiers : existing.discount_tiers
 
+        const effectiveUnitPrice = replaceQty && product.price > 0 ? product.price : existing.unit_price
         const disc = computeItemDiscount(
           discType,
           discVal,
           discMin,
           discLbl,
           newQty,
-          existing.unit_price,
+          effectiveUnitPrice,
           effectiveTiers
         )
 
         const calculatedSubtotal = customSubtotal !== undefined
           ? Math.max(0, Math.round(customSubtotal * 100) / 100)
-          : Math.max(0, Math.round((newQty * existing.unit_price - disc.discount) * 100) / 100)
+          : Math.max(0, Math.round((newQty * effectiveUnitPrice - disc.discount) * 100) / 100)
 
         existing.quantity = newQty
+        existing.unit_price = effectiveUnitPrice
+        if (replaceQty && product.cost_price !== undefined) {
+          existing.cost_price = product.cost_price
+        }
+        if ((product as any).selected_batch_id !== undefined) {
+          existing.batch_id = (product as any).selected_batch_id
+        }
         existing.discount_type = discType
         existing.discount_value = discVal
         existing.discount_min_qty = discMin
@@ -241,6 +250,7 @@ export const useCartStore = create<CartState>((set, get) => ({
           product_name: product.name,
           unit_price: product.price,
           cost_price: product.cost_price,
+          batch_id: (product as any).selected_batch_id,
           quantity: qty,
           discount: disc.discount,
           promo_label: disc.promoLabel,

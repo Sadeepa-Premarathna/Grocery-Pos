@@ -1,5 +1,6 @@
 import { getDatabase } from '../database'
 import { v4 as uuidv4 } from 'uuid'
+import { getActiveBatchesMap, type StockBatchRow } from './stockBatchHelper'
 
 const KATUGASTOTA_ID = 'b0000000-0000-0000-0000-000000000001'
 
@@ -28,46 +29,52 @@ export interface DBProduct {
   category_name?: string
   category_color?: string
   current_stock?: number
+  stock_batches?: StockBatchRow[]
 }
 
 export const productRepo = {
   /**
-   * Get all active products for a specific shop/branch.
+   * Get all active products for a specific shop/branch (including active FIFO stock_batches).
    */
   getByShopId: async (shopId?: string): Promise<DBProduct[]> => {
     const db = await getDatabase()
-    if (!shopId) {
-      return db.query<DBProduct>(
+    const rows: DBProduct[] = !shopId
+      ? db.query<DBProduct>(
+          `
+          SELECT 
+            p.*,
+            c.name as category_name,
+            c.color as category_color,
+            COALESCE(i.quantity, 0) as current_stock
+          FROM products p
+          LEFT JOIN categories c ON p.category_id = c.id
+          LEFT JOIN inventory i ON p.id = i.product_id AND (i.shop_id = p.shop_id OR i.shop_id IS NULL)
+          WHERE p.is_active = 1
+          ORDER BY c.sort_order ASC, p.name ASC
         `
-        SELECT 
-          p.*,
-          c.name as category_name,
-          c.color as category_color,
-          COALESCE(i.quantity, 0) as current_stock
-        FROM products p
-        LEFT JOIN categories c ON p.category_id = c.id
-        LEFT JOIN inventory i ON p.id = i.product_id AND (i.shop_id = p.shop_id OR i.shop_id IS NULL)
-        WHERE p.is_active = 1
-        ORDER BY c.sort_order ASC, p.name ASC
-      `
-      )
+        )
+      : db.query<DBProduct>(
+          `
+          SELECT 
+            p.*,
+            c.name as category_name,
+            c.color as category_color,
+            COALESCE(i.quantity, 0) as current_stock
+          FROM products p
+          LEFT JOIN categories c ON p.category_id = c.id
+          LEFT JOIN inventory i ON p.id = i.product_id AND (i.shop_id = ? OR i.shop_id IS NULL)
+          WHERE (p.is_active = 1 OR p.is_active IS NULL)
+            AND (p.shop_id = ? OR p.shop_id IS NULL)
+          ORDER BY c.sort_order ASC, p.name ASC
+        `,
+          [shopId, shopId]
+        )
+
+    const batchesMap = getActiveBatchesMap(db, rows.map((r) => r.id))
+    for (const r of rows) {
+      r.stock_batches = batchesMap.get(r.id) || []
     }
-    return db.query<DBProduct>(
-      `
-      SELECT 
-        p.*,
-        c.name as category_name,
-        c.color as category_color,
-        COALESCE(i.quantity, 0) as current_stock
-      FROM products p
-      LEFT JOIN categories c ON p.category_id = c.id
-      LEFT JOIN inventory i ON p.id = i.product_id AND (i.shop_id = ? OR i.shop_id IS NULL)
-      WHERE (p.is_active = 1 OR p.is_active IS NULL)
-        AND (p.shop_id = ? OR p.shop_id IS NULL)
-      ORDER BY c.sort_order ASC, p.name ASC
-    `,
-      [shopId, shopId]
-    )
+    return rows
   },
 
   /**

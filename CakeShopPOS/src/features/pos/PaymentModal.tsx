@@ -215,6 +215,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, onO
       local_id: orderId,
       items: items.map((i) => ({
         product_id: i.product_id,
+        batch_id: i.batch_id,
         product_name: i.product_name,
         unit_price: i.unit_price,
         cost_price: i.cost_price,

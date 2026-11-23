@@ -1,6 +1,11 @@
 import { getDatabase } from '../database'
 import { v4 as uuidv4 } from 'uuid'
 import dayjs from 'dayjs'
+import {
+  ensureInitialBatchIfNeeded,
+  deductStockBatchesFifo,
+  syncProductPriceFromActiveBatch
+} from './stockBatchHelper'
 
 export const orderRepo = {
   getNextOrderNumber: async (_shopId: string, branchCode: string, terminalId: string): Promise<string> => {
@@ -81,9 +86,38 @@ export const orderRepo = {
       ]
     )
 
-    // 2. Insert Order Items & Decrement Stock
+    // 2. Insert Order Items & Decrement Stock (with FIFO Batch Deduction & Auto Price Transition)
     for (const item of orderData.items || []) {
       const itemId = uuidv4()
+
+      // Decrement inventory & FIFO stock batches
+      const currentInv = db.queryOne<{ quantity: number }>(
+        `SELECT quantity FROM inventory WHERE product_id = ?`,
+        [item.product_id]
+      )
+      const prodRow = db.queryOne<{ price: number; cost_price: number }>(
+        `SELECT price, cost_price FROM products WHERE id = ?`,
+        [item.product_id]
+      )
+
+      const qtyBefore = currentInv?.quantity || 0
+      const qtyAfter = qtyBefore - item.quantity
+
+      ensureInitialBatchIfNeeded(
+        db,
+        item.product_id,
+        shopId,
+        qtyBefore,
+        Number(prodRow?.price) || Number(item.unit_price) || 0,
+        Number(prodRow?.cost_price) || Number(item.cost_price) || 0
+      )
+      const fifoDeduct = deductStockBatchesFifo(db, item.product_id, item.quantity, item.batch_id)
+      syncProductPriceFromActiveBatch(db, item.product_id)
+
+      const effectiveCostPrice = fifoDeduct.weightedCostPerUnit > 0
+        ? fifoDeduct.weightedCostPerUnit
+        : (item.cost_price || prodRow?.cost_price || null)
+
       db.run(
         `
         INSERT INTO order_items (
@@ -98,21 +132,12 @@ export const orderRepo = {
           item.product_name,
           item.item_code || null,
           item.unit_price,
-          item.cost_price || null,
+          effectiveCostPrice,
           item.quantity,
           item.discount || 0,
           item.subtotal
         ]
       )
-
-      // Decrement inventory
-      const currentInv = db.queryOne<{ quantity: number }>(
-        `SELECT quantity FROM inventory WHERE product_id = ?`,
-        [item.product_id]
-      )
-
-      const qtyBefore = currentInv?.quantity || 0
-      const qtyAfter = qtyBefore - item.quantity
 
       db.run(
         `UPDATE inventory SET quantity = quantity - ?, updated_at = datetime('now') WHERE product_id = ?`,

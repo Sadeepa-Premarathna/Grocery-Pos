@@ -641,12 +641,16 @@ export const InventoryPage: React.FC = () => {
           ? Number(values.total_stock_cost)
           : undefined
 
+        const newSellingPrice = Number(values.price)
+        const newCostPrice = Number(values.cost_price) || 0
+
         await inventoryApi.recordMovement({
           productId: values.product_id,
           type: values.type,
           quantity: finalQty,
           note: finalNote,
           costPerUnit: values.cost_price !== undefined ? Number(values.cost_price) : undefined,
+          sellingPrice: !isNaN(newSellingPrice) && newSellingPrice > 0 ? newSellingPrice : selectedProd.price,
           doneBy: currentUser?.name || currentUser?.role || 'Owner',
           supplierId: values.supplier_id,
           supplierName: supplierName,
@@ -656,9 +660,8 @@ export const InventoryPage: React.FC = () => {
           recordExpense: values.record_expense !== false
         }, currentShop.id)
 
-        // Check if selling price, cost price, or discount rules were edited, and update product catalog
-        const newSellingPrice = Number(values.price)
-        const newCostPrice = Number(values.cost_price) || 0
+        // Preserve old stock price when existing stock remains on IN (FIFO switches to new price automatically once old stock finishes)
+        const isInWithExistingStock = String(values.type || 'IN').toUpperCase() === 'IN' && (Number(selectedProd.current_stock) || 0) > 0
         const priceChanged = !isNaN(newSellingPrice) && newSellingPrice > 0 && newSellingPrice !== selectedProd.price
         const costChanged = !isNaN(newCostPrice) && newCostPrice !== (selectedProd.cost_price || 0)
         const origDisc = productToDiscountConfig(selectedProd)
@@ -669,15 +672,15 @@ export const InventoryPage: React.FC = () => {
           String(stockDiscountConfig.discountLabel || '') !== String(origDisc.discountLabel || '') ||
           !tiersEqual(stockDiscountConfig.discountTiers, origDisc.discountTiers)
 
-        if (priceChanged || costChanged || discountChanged) {
+        if ((!isInWithExistingStock && (priceChanged || costChanged)) || discountChanged) {
           await productsApi.update(selectedProd.id, {
             shopId: currentShop?.id,
             shop_id: currentShop?.id,
             categoryId: selectedProd.category_id,
             name: selectedProd.name,
             description: selectedProd.description,
-            price: priceChanged ? newSellingPrice : selectedProd.price,
-            costPrice: costChanged ? newCostPrice : (selectedProd.cost_price || 0),
+            price: !isInWithExistingStock && priceChanged ? newSellingPrice : selectedProd.price,
+            costPrice: !isInWithExistingStock && costChanged ? newCostPrice : (selectedProd.cost_price || 0),
             barcode: selectedProd.barcode,
             unit: selectedProd.unit,
             trackInventory: Boolean(selectedProd.track_inventory),

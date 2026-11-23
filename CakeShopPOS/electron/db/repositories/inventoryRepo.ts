@@ -1,6 +1,13 @@
 import { getDatabase } from '../database'
 import { v4 as uuidv4 } from 'uuid'
 import dayjs from 'dayjs'
+import {
+  ensureInitialBatchIfNeeded,
+  addStockBatch,
+  deductStockBatchesFifo,
+  reconcileBatchesForAdjust,
+  syncProductPriceFromActiveBatch
+} from './stockBatchHelper'
 
 export interface StockMovementInput {
   shopId?: string
@@ -9,6 +16,7 @@ export interface StockMovementInput {
   quantity: number
   note?: string
   costPerUnit?: number
+  sellingPrice?: number
   doneBy?: string
   supplierId?: string
   supplierName?: string
@@ -61,8 +69,8 @@ export const inventoryRepo = {
       [movement.productId]
     )
 
-    const product = db.queryOne<{ name: string; unit: string; cost_price: number; shop_id?: string }>(
-      `SELECT name, unit, cost_price, shop_id FROM products WHERE id = ?`,
+    const product = db.queryOne<{ name: string; unit: string; price: number; cost_price: number; shop_id?: string }>(
+      `SELECT name, unit, price, cost_price, shop_id FROM products WHERE id = ?`,
       [movement.productId]
     )
 
@@ -101,6 +109,46 @@ export const inventoryRepo = {
     const effectiveTotalCost = movement.totalCost !== undefined && movement.totalCost !== null && Number(movement.totalCost) > 0
       ? Number(movement.totalCost)
       : Math.round(movement.quantity * effectiveCostPerUnit * 100) / 100
+
+    // 1b. FIFO Stock Batches: preserve old stock at old price, record new stock at new price
+    const oldSellingPrice = Number(product?.price) || 0
+    const oldCostPrice = Number(product?.cost_price) || 0
+    const batchSellingPrice =
+      movement.sellingPrice !== undefined && movement.sellingPrice !== null && Number(movement.sellingPrice) > 0
+        ? Number(movement.sellingPrice)
+        : oldSellingPrice
+
+    if (mType === 'IN') {
+      ensureInitialBatchIfNeeded(db, movement.productId, shopId, qtyBefore, oldSellingPrice, oldCostPrice)
+      addStockBatch(db, {
+        shopId,
+        productId: movement.productId,
+        sellingPrice: batchSellingPrice,
+        costPrice: effectiveCostPerUnit,
+        quantity: movement.quantity,
+        supplierId: movement.supplierId,
+        supplierName: movement.supplierName,
+        invoiceNo: movement.invoiceNo
+      })
+      syncProductPriceFromActiveBatch(db, movement.productId)
+    } else if (mType === 'RETURN') {
+      addStockBatch(db, {
+        shopId,
+        productId: movement.productId,
+        sellingPrice: batchSellingPrice,
+        costPrice: effectiveCostPerUnit,
+        quantity: movement.quantity,
+        supplierName: 'Customer Return'
+      })
+      syncProductPriceFromActiveBatch(db, movement.productId)
+    } else if (mType === 'OUT' || mType === 'SALE' || mType === 'DAMAGE') {
+      ensureInitialBatchIfNeeded(db, movement.productId, shopId, qtyBefore, oldSellingPrice, oldCostPrice)
+      deductStockBatchesFifo(db, movement.productId, movement.quantity)
+      syncProductPriceFromActiveBatch(db, movement.productId)
+    } else if (mType === 'ADJUST') {
+      reconcileBatchesForAdjust(db, movement.productId, shopId, qtyAfter, batchSellingPrice, effectiveCostPerUnit)
+      syncProductPriceFromActiveBatch(db, movement.productId)
+    }
 
     // 2. Insert Stock Movement
     db.run(

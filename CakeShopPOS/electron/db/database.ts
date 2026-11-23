@@ -841,6 +841,29 @@ export const getDatabase = async (): Promise<POSDatabase> => {
       console.warn('[Migration-22] Performance indexes notice:', e)
     }
 
+    // Migration 23: FIFO Stock Batches table for preserving old stock prices when new stock arrives at a different price
+    try {
+      db.run(`
+        CREATE TABLE IF NOT EXISTS stock_batches (
+          id             TEXT PRIMARY KEY,
+          shop_id        TEXT DEFAULT 'b0000000-0000-0000-0000-000000000001',
+          product_id     TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+          selling_price  REAL NOT NULL,
+          cost_price     REAL DEFAULT 0,
+          initial_qty    REAL NOT NULL DEFAULT 0,
+          remaining_qty  REAL NOT NULL DEFAULT 0,
+          supplier_id    TEXT,
+          supplier_name  TEXT,
+          invoice_no     TEXT,
+          received_at    TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+          sync_status    TEXT DEFAULT 'pending'
+        );
+        CREATE INDEX IF NOT EXISTS idx_stock_batches_product ON stock_batches(product_id, received_at ASC);
+      `)
+    } catch (e) {
+      console.warn('[Migration-23] stock_batches table notice:', e)
+    }
+
     console.log(`[Migration] All migrations applied. DB version set to ${MASTER_DB_VERSION}.`)
   }
 

@@ -6,6 +6,7 @@ export interface RecordStockMovementRequest {
   quantity: number
   note?: string
   costPerUnit?: number
+  sellingPrice?: number
   doneBy?: string
   supplierId?: string
   supplierName?: string
