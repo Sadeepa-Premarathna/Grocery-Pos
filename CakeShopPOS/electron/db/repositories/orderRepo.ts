@@ -189,7 +189,7 @@ export const orderRepo = {
         COALESCE(sum(discount_amount), 0) as total_discount,
         COALESCE(avg(total_amount), 0) as avg_order_value
       FROM orders
-      WHERE substr(created_at, 1, 10) = ? 
+      WHERE COALESCE(strftime('%Y-%m-%d', created_at, 'localtime'), substr(created_at, 1, 10)) = ? 
         AND (LOWER(status) = 'completed' OR status IS NULL OR status = '')
         AND (? = 0 OR shop_id = ?)
     `,
@@ -201,7 +201,7 @@ export const orderRepo = {
       SELECT p.method, COALESCE(sum(p.amount), 0) as total_amount
       FROM payments p
       JOIN orders o ON p.order_id = o.id
-      WHERE substr(o.created_at, 1, 10) = ? 
+      WHERE COALESCE(strftime('%Y-%m-%d', o.created_at, 'localtime'), substr(o.created_at, 1, 10)) = ? 
         AND (LOWER(o.status) = 'completed' OR o.status IS NULL OR o.status = '')
         AND (? = 0 OR o.shop_id = ?)
       GROUP BY p.method
@@ -219,7 +219,7 @@ export const orderRepo = {
     const params: any[] = []
 
     if (dateStr) {
-      sql += ` AND substr(created_at, 1, 10) = ?`
+      sql += ` AND COALESCE(strftime('%Y-%m-%d', created_at, 'localtime'), substr(created_at, 1, 10)) = ?`
       params.push(dateStr)
     }
     if (filterByShop) {
@@ -828,8 +828,8 @@ export const orderRepo = {
         count(p.id) as total_products,
         COALESCE(sum(MAX(COALESCE(i.quantity, 0), 0) * COALESCE(p.cost_price, 0)), 0) as total_cost_value,
         COALESCE(sum(MAX(COALESCE(i.quantity, 0), 0) * COALESCE(p.price, 0)), 0) as total_retail_value,
-        sum(CASE WHEN COALESCE(i.quantity, 0) <= COALESCE(i.min_quantity, 5) AND COALESCE(i.quantity, 0) > 0 THEN 1 ELSE 0 END) as low_stock_count,
-        sum(CASE WHEN COALESCE(i.quantity, 0) <= 0 THEN 1 ELSE 0 END) as out_of_stock_count
+        sum(CASE WHEN p.track_inventory = 1 AND COALESCE(i.quantity, 0) <= COALESCE(i.min_quantity, 5) AND COALESCE(i.quantity, 0) > 0 THEN 1 ELSE 0 END) as low_stock_count,
+        sum(CASE WHEN p.track_inventory = 1 AND COALESCE(i.quantity, 0) <= 0 THEN 1 ELSE 0 END) as out_of_stock_count
       FROM products p
       LEFT JOIN inventory i ON p.id = i.product_id AND (? = 0 OR i.shop_id = ? OR (i.shop_id IS NULL AND ? = 'b0000000-0000-0000-0000-000000000001'))
       WHERE (p.is_active = 1 OR p.is_active IS NULL)
@@ -849,14 +849,15 @@ export const orderRepo = {
     }>(
       `
       SELECT 
-        COALESCE(sum(quantity * COALESCE(cost_per_unit, 0)), 0) as damage_cost,
-        COALESCE(sum(quantity), 0) as damage_qty,
+        COALESCE(sum(sm.quantity * COALESCE(sm.cost_per_unit, p.cost_price, 0)), 0) as damage_cost,
+        COALESCE(sum(sm.quantity), 0) as damage_qty,
         count(*) as damage_events
-      FROM stock_movements
-      WHERE type = 'DAMAGE' 
-        AND COALESCE(strftime('%Y-%m-%d', created_at, 'localtime'), substr(created_at, 1, 10)) >= ? 
-        AND COALESCE(strftime('%Y-%m-%d', created_at, 'localtime'), substr(created_at, 1, 10)) <= ?
-        AND (? = 0 OR shop_id = ? OR (shop_id IS NULL AND ? = 'b0000000-0000-0000-0000-000000000001'))
+      FROM stock_movements sm
+      LEFT JOIN products p ON sm.product_id = p.id
+      WHERE sm.type = 'DAMAGE' 
+        AND COALESCE(strftime('%Y-%m-%d', sm.created_at, 'localtime'), substr(sm.created_at, 1, 10)) >= ? 
+        AND COALESCE(strftime('%Y-%m-%d', sm.created_at, 'localtime'), substr(sm.created_at, 1, 10)) <= ?
+        AND (? = 0 OR sm.shop_id = ? OR (sm.shop_id IS NULL AND ? = 'b0000000-0000-0000-0000-000000000001'))
     `,
       [startDateStr, endDateStr, isSpecificShop ? 1 : 0, targetShopId, targetShopId]
     )
@@ -922,6 +923,7 @@ export const orderRepo = {
       LEFT JOIN inventory i ON p.id = i.product_id AND (? = 0 OR i.shop_id = ? OR (i.shop_id IS NULL AND ? = 'b0000000-0000-0000-0000-000000000001'))
       LEFT JOIN categories c ON p.category_id = c.id
       WHERE (p.is_active = 1 OR p.is_active IS NULL)
+        AND p.track_inventory = 1
         AND (? = 0 OR p.shop_id = ? OR (p.shop_id IS NULL AND ? = 'b0000000-0000-0000-0000-000000000001'))
         AND COALESCE(i.quantity, 0) <= COALESCE(i.min_quantity, 5)
       ORDER BY current_stock ASC
@@ -1131,7 +1133,7 @@ export const orderRepo = {
            count(p.id) as total_products,
            COALESCE(sum(MAX(COALESCE(i.quantity, 0), 0) * COALESCE(p.cost_price, 0)), 0) as total_cost_value,
            COALESCE(sum(MAX(COALESCE(i.quantity, 0), 0) * COALESCE(p.price, 0)), 0) as total_retail_value,
-           sum(CASE WHEN COALESCE(i.quantity, 0) <= COALESCE(i.min_quantity, 5) AND COALESCE(i.quantity, 0) > 0 THEN 1 ELSE 0 END) as low_stock_count
+           sum(CASE WHEN p.track_inventory = 1 AND COALESCE(i.quantity, 0) <= COALESCE(i.min_quantity, 5) AND COALESCE(i.quantity, 0) > 0 THEN 1 ELSE 0 END) as low_stock_count
          FROM products p
          LEFT JOIN inventory i ON p.id = i.product_id AND (i.shop_id = ? OR (i.shop_id IS NULL AND ? = 'b0000000-0000-0000-0000-000000000001'))
          WHERE (p.is_active = 1 OR p.is_active IS NULL)
