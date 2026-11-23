@@ -511,8 +511,9 @@ function setupIpcHandlers() {
 
   ipcMain.handle('sync:pending-count', async () => await syncRepo.getPendingCount())
   ipcMain.handle('sync:trigger', async () => {
+    const pushRes = await syncService.processSyncQueue()
     await syncService.pullCatalogNow().catch(() => {})
-    return await syncService.processSyncQueue()
+    return pushRes
   })
   ipcMain.handle('sync:get-config', async () => await syncService.getCloudConfig())
   ipcMain.handle('sync:save-config', async (_, params: { url: string; anonKey: string; resyncAll?: boolean }) =>

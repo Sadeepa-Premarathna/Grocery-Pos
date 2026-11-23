@@ -456,6 +456,39 @@ CREATE POLICY "Allow public access for POS operations" ON supplier_payments FOR 
 CREATE POLICY "Allow public access for POS operations" ON customers         FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY "Allow public access for POS operations" ON customer_payments FOR ALL USING (true) WITH CHECK (true);
 
+CREATE TABLE IF NOT EXISTS cake_orders (
+    id                     UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    order_no               VARCHAR(50)    NOT NULL UNIQUE,
+    shop_id                UUID           REFERENCES shops(id) ON DELETE CASCADE,
+    customer_name          VARCHAR(150)   NOT NULL,
+    customer_phone         VARCHAR(30)    NOT NULL,
+    customer_email         VARCHAR(150),
+    cake_name              VARCHAR(150)   NOT NULL,
+    flavor                 VARCHAR(100),
+    weight_kg              DECIMAL(10,3)  DEFAULT 1,
+    shape                  VARCHAR(50)    DEFAULT 'Round',
+    tier_count             INTEGER        DEFAULT 1,
+    wording                TEXT,
+    special_instructions   TEXT,
+    reference_image        TEXT,
+    pickup_date            DATE           NOT NULL,
+    pickup_time            VARCHAR(20),
+    total_amount           DECIMAL(10,2)  NOT NULL DEFAULT 0,
+    advance_amount         DECIMAL(10,2)  NOT NULL DEFAULT 0,
+    balance_amount         DECIMAL(10,2)  NOT NULL DEFAULT 0,
+    advance_payment_method VARCHAR(20)    DEFAULT 'CASH',
+    balance_payment_method VARCHAR(20),
+    payment_status         VARCHAR(30)    DEFAULT 'advance_paid',
+    status                 VARCHAR(30)    DEFAULT 'pending',
+    taken_by               VARCHAR(100),
+    created_at             TIMESTAMPTZ    DEFAULT now(),
+    updated_at             TIMESTAMPTZ    DEFAULT now(),
+    completed_at           TIMESTAMPTZ,
+    sync_status            VARCHAR(20)    DEFAULT 'synced'
+);
+ALTER TABLE cake_orders ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow public access for POS operations" ON cake_orders FOR ALL USING (true) WITH CHECK (true);
+
 -- ============================================================================
 -- 18. SUPABASE REALTIME REPLICATION (For instant live sync across terminals)
 -- ============================================================================
@@ -465,7 +498,7 @@ BEGIN
         ALTER PUBLICATION supabase_realtime ADD TABLE
             products, inventory, orders, order_items, stock_movements,
             categories, expenses, suppliers, cash_sessions, settings,
-            supplier_payments, customers, customer_payments;
+            supplier_payments, customers, customer_payments, cake_orders;
     END IF;
 EXCEPTION
     WHEN duplicate_object THEN NULL;

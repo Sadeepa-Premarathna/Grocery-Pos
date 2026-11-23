@@ -241,7 +241,8 @@ const PULL_TABLES: Array<{ table: string; conflict: string }> = [
   { table: 'expenses', conflict: 'id' },
   { table: 'cash_sessions', conflict: 'id' },
   { table: 'supplier_payments', conflict: 'id' },
-  { table: 'customer_payments', conflict: 'id' }
+  { table: 'customer_payments', conflict: 'id' },
+  { table: 'cake_orders', conflict: 'id' }
 ]
 
 let isPullInProgress = false
@@ -319,6 +320,10 @@ function normalizeCloudRow(table: string, cloudRow: any): any {
     case 'cash_sessions':
       row.shop_id = row.shop_id || defaultShopId
       row.session_date = String(row.session_date || row.created_at || today).slice(0, 10)
+      break
+    case 'cake_orders':
+      row.shop_id = row.shop_id || defaultShopId
+      row.pickup_date = String(row.pickup_date || today).slice(0, 10)
       break
   }
   return row
@@ -435,6 +440,45 @@ async function pullCloudCatalog(): Promise<{ success: boolean; tables: Record<st
                   }
                 }
               } catch (_) {}
+            } else if (table === 'users' && row.email) {
+              try {
+                const match = db.queryOne<{ id: string }>(
+                  `SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1;`,
+                  [row.email]
+                )
+                if (match?.id) {
+                  const retryRow = { ...row, id: match.id }
+                  exec(buildUpsertSql(table, keys, conflict, hasSyncStatus), keys.map((k) => retryRow[k]))
+                  merged++
+                  continue
+                }
+              } catch (_) {}
+            } else if (table === 'categories' && row.name) {
+              try {
+                const match = db.queryOne<{ id: string }>(
+                  `SELECT id FROM categories WHERE (shop_id = ? OR shop_id IS NULL) AND LOWER(name) = LOWER(?) LIMIT 1;`,
+                  [row.shop_id || defaultShopId, row.name]
+                )
+                if (match?.id) {
+                  const retryRow = { ...row, id: match.id }
+                  exec(buildUpsertSql(table, keys, conflict, hasSyncStatus), keys.map((k) => retryRow[k]))
+                  merged++
+                  continue
+                }
+              } catch (_) {}
+            } else if (table === 'orders' && row.order_no) {
+              try {
+                const match = db.queryOne<{ id: string; sync_status?: string }>(
+                  `SELECT id, sync_status FROM orders WHERE order_no = ? LIMIT 1;`,
+                  [row.order_no]
+                )
+                if (match?.id && match.sync_status !== 'pending') {
+                  const retryRow = { ...row, id: match.id }
+                  exec(buildUpsertSql(table, keys, conflict, hasSyncStatus), keys.map((k) => retryRow[k]))
+                  merged++
+                  continue
+                }
+              } catch (_) {}
             }
             // Otherwise the record already exists locally under another key – keep local copy.
             skipped++
@@ -445,6 +489,7 @@ async function pullCloudCatalog(): Promise<{ success: boolean; tables: Record<st
       summary[table] = { cloud: cloudRows.length, merged, skipped }
     }
 
+    db.save()
     const totals = Object.entries(summary).map(([t, s]) => `${t}=${s.merged}/${s.cloud}`).join(', ')
     console.log(`[CloudPull] 📥 Full Supabase → Local merge complete: ${totals}`)
     return { success: true, tables: summary }
@@ -471,7 +516,8 @@ export function countPendingDatabaseUpdates(db: any): number {
         (SELECT COUNT(*) FROM cash_sessions WHERE sync_status = 'pending' OR sync_status IS NULL) +
         (SELECT COUNT(*) FROM customers WHERE sync_status = 'pending' OR sync_status IS NULL) +
         (SELECT COUNT(*) FROM supplier_payments WHERE sync_status = 'pending' OR sync_status IS NULL) +
-        (SELECT COUNT(*) FROM customer_payments WHERE sync_status = 'pending' OR sync_status IS NULL)
+        (SELECT COUNT(*) FROM customer_payments WHERE sync_status = 'pending' OR sync_status IS NULL) +
+        (SELECT COUNT(*) FROM cake_orders WHERE sync_status = 'pending' OR sync_status IS NULL)
       ) AS cnt;
     `) as { cnt: number } | undefined
     return res?.cnt || 0
@@ -567,7 +613,8 @@ export const syncService = {
         'cash_sessions',
         'customers',
         'supplier_payments',
-        'customer_payments'
+        'customer_payments',
+        'cake_orders'
       ]
       for (const tbl of tablesToResync) {
         try {
@@ -585,9 +632,9 @@ export const syncService = {
       }
     }
 
-    // 6. Trigger immediate pull & push sync to the new Supabase account
-    await pullCloudCatalog().catch(() => {})
+    // 6. Trigger immediate push-first then pull sync to the Supabase account
     const syncRes = await syncService.processSyncQueue()
+    await pullCloudCatalog().catch(() => {})
     return {
       success: true,
       message: `Connected to ${cleanUrl} and synced ${syncRes.count || 0} records!`,
@@ -633,11 +680,11 @@ export const syncService = {
 
     console.log(`[SyncService] Event-Driven Cloud Sync Engine active (syncs strictly when database updates occur).`)
 
-    // Initial single check on application startup
+    // Initial single bidirectional check on application startup: Push local pending first, then Pull cloud updates
     setTimeout(async () => {
       await loadSavedSupabaseConfigFromDb()
-      pullCloudCatalog().catch(() => {})
-      syncService.processSyncQueue(getApiUrl?.()).catch(() => {})
+      await syncService.processSyncQueue(getApiUrl?.()).catch(() => {})
+      await pullCloudCatalog().catch(() => {})
     }, 2500)
   },
 
@@ -760,8 +807,10 @@ export const syncService = {
             // 1. Try to post directly to 'suppliers' table
             // NOTE: If Supabase RLS blocks anon writes (code 42501), we gracefully
             //       fall through and still mirror to sync_queue below.
+            let directOk = false
+            let queueOk = false
             try {
-              await postSupabase('suppliers', [supPayload])
+              directOk = await postSupabase('suppliers', [supPayload])
               console.log(`[AutoSync] ✅ Synced Supplier "${sup.name}" directly to Supabase.`)
             } catch (supErr: any) {
               const code = supErr.message?.match(/42501|RLS|security policy/i)
@@ -774,7 +823,7 @@ export const syncService = {
 
             // 2. Always mirror rich payload into sync_queue (guaranteed cloud persistence)
             try {
-              await postSupabase('sync_queue', [{
+              queueOk = await postSupabase('sync_queue', [{
                 table_name: 'suppliers',
                 operation: 'UPSERT',
                 record_id: validId,
@@ -786,9 +835,11 @@ export const syncService = {
               console.warn('[AutoSync] sync_queue supplier mirror notice:', qErr.message)
             }
 
-            db.run(`UPDATE suppliers SET sync_status = 'synced' WHERE id = ?;`, [sup.id])
-            db.run(`UPDATE sync_queue SET status = 'synced', synced_at = datetime('now') WHERE table_name = 'suppliers' AND record_id = ?;`, [sup.id])
-            totalSynced++
+            if (directOk || queueOk) {
+              db.run(`UPDATE suppliers SET sync_status = 'synced' WHERE id = ?;`, [sup.id])
+              db.run(`UPDATE sync_queue SET status = 'synced', synced_at = datetime('now') WHERE table_name = 'suppliers' AND record_id = ?;`, [sup.id])
+              totalSynced++
+            }
           } catch (supErr: any) {
             console.error(`[AutoSync] ❌ Could not sync Supplier "${sup.name}":`, supErr.message)
           }
@@ -1070,15 +1121,17 @@ export const syncService = {
               sync_status: 'synced'
             }
 
+            let directOk = false
+            let queueOk = false
             try {
-              await postSupabase('stock_movements', [movRow])
+              directOk = await postSupabase('stock_movements', [movRow])
             } catch (movPostErr: any) {
               console.warn('[AutoSync] stock_movements direct post notice (mirroring to sync_queue):', movPostErr.message)
             }
 
             // Also mirror rich payload into Supabase sync_queue
             try {
-              await postSupabase('sync_queue', [{
+              queueOk = await postSupabase('sync_queue', [{
                 table_name: 'stock_movements',
                 operation: 'UPSERT',
                 record_id: movId,
@@ -1103,9 +1156,11 @@ export const syncService = {
               }])
             } catch (_) {}
 
-            db.run(`UPDATE stock_movements SET sync_status = 'synced' WHERE id = ?;`, [s.id])
-            db.run(`UPDATE sync_queue SET status = 'synced', synced_at = datetime('now') WHERE table_name = 'stock_movements' AND record_id = ?;`, [s.id])
-            totalSynced++
+            if (directOk || queueOk) {
+              db.run(`UPDATE stock_movements SET sync_status = 'synced' WHERE id = ?;`, [s.id])
+              db.run(`UPDATE sync_queue SET status = 'synced', synced_at = datetime('now') WHERE table_name = 'stock_movements' AND record_id = ?;`, [s.id])
+              totalSynced++
+            }
           } catch (_) {}
         }
       }
@@ -1467,6 +1522,72 @@ export const syncService = {
       }
 
       // =========================================================================
+      // 8c. DIRECT SYNC: Cake Orders
+      // =========================================================================
+      try {
+        const pendingCakeOrders = db.query<any>(
+          `SELECT * FROM cake_orders WHERE sync_status = 'pending' OR sync_status IS NULL LIMIT 50;`
+        )
+        if (pendingCakeOrders && pendingCakeOrders.length > 0) {
+          for (const co of pendingCakeOrders) {
+            try {
+              const coId = toValidUuid(co.id) || co.id
+              const coShopId = toValidUuid(co.shop_id) || defaultShopId
+              const coPayload = {
+                id: coId,
+                order_no: co.order_no,
+                shop_id: coShopId,
+                customer_name: co.customer_name,
+                customer_phone: co.customer_phone,
+                customer_email: co.customer_email || null,
+                cake_name: co.cake_name,
+                flavor: co.flavor || null,
+                weight_kg: Number(co.weight_kg) || 1,
+                shape: co.shape || 'Round',
+                tier_count: Number(co.tier_count) || 1,
+                wording: co.wording || null,
+                special_instructions: co.special_instructions || null,
+                reference_image: co.reference_image && !String(co.reference_image).startsWith('data:') ? co.reference_image : null,
+                pickup_date: co.pickup_date ? String(co.pickup_date).slice(0, 10) : new Date().toISOString().split('T')[0],
+                pickup_time: co.pickup_time || null,
+                total_amount: Number(co.total_amount) || 0,
+                advance_amount: Number(co.advance_amount) || 0,
+                balance_amount: Number(co.balance_amount) || 0,
+                advance_payment_method: co.advance_payment_method || 'CASH',
+                balance_payment_method: co.balance_payment_method || null,
+                payment_status: co.payment_status || 'advance_paid',
+                status: co.status || 'pending',
+                taken_by: co.taken_by || null,
+                created_at: co.created_at || new Date().toISOString(),
+                updated_at: co.updated_at || new Date().toISOString(),
+                completed_at: co.completed_at || null,
+                sync_status: 'synced'
+              }
+              let directOk = false
+              let queueOk = false
+              try {
+                directOk = await postSupabase('cake_orders', [coPayload])
+              } catch (_) {}
+              try {
+                queueOk = await postSupabase('sync_queue', [{
+                  table_name: 'cake_orders',
+                  operation: 'UPSERT',
+                  record_id: coId,
+                  payload: coPayload,
+                  status: 'synced',
+                  created_at: new Date().toISOString()
+                }])
+              } catch (_) {}
+              if (directOk || queueOk) {
+                db.run(`UPDATE cake_orders SET sync_status = 'synced' WHERE id = ?;`, [co.id])
+                totalSynced++
+              }
+            } catch (_) {}
+          }
+        }
+      } catch (_) {}
+
+      // =========================================================================
       // 9. PROCESS SYNC QUEUE TABLE (including Cloud DELETES)
       // =========================================================================
       const pendingQueue = (await syncRepo.getPendingItems(50)) || []
@@ -1494,6 +1615,10 @@ export const syncService = {
                 await deleteSupabase(`suppliers?id=eq.${recId}`)
               } else if (item.table_name === 'customers') {
                 await deleteSupabase(`customers?id=eq.${recId}`)
+              } else if (item.table_name === 'categories') {
+                await deleteSupabase(`categories?id=eq.${recId}`)
+              } else if (item.table_name === 'cake_orders') {
+                await deleteSupabase(`cake_orders?id=eq.${recId}`)
               }
 
               // Always mirror delete operation into cloud sync_queue
@@ -1521,6 +1646,10 @@ export const syncService = {
       if (totalSynced > 0) {
         console.log(`[AutoSync] 🚀 Auto-sync completed: ${totalSynced} items synchronized with Supabase Cloud.`)
         db.save()
+        // If more than 50 records were pending, automatically drain the remaining batches
+        if (countPendingDatabaseUpdates(db) > 0) {
+          syncService.triggerSync(400)
+        }
         return { success: true, count: totalSynced }
       }
 
