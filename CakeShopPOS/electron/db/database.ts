@@ -826,6 +826,21 @@ export const getDatabase = async (): Promise<POSDatabase> => {
       console.warn('[Migration-21] Owner name update error:', e)
     }
 
+    // Migration 22: Performance indexes for fast page loads with large datasets
+    try {
+      db.run(`
+        CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items(order_id);
+        CREATE INDEX IF NOT EXISTS idx_payments_order_id ON payments(order_id);
+        CREATE INDEX IF NOT EXISTS idx_stock_movements_created ON stock_movements(created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_stock_movements_product ON stock_movements(product_id);
+        CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date DESC);
+        CREATE INDEX IF NOT EXISTS idx_products_shop_active ON products(shop_id, is_active);
+        CREATE INDEX IF NOT EXISTS idx_orders_shop_created ON orders(shop_id, created_at DESC);
+      `)
+    } catch (e) {
+      console.warn('[Migration-22] Performance indexes notice:', e)
+    }
+
     console.log(`[Migration] All migrations applied. DB version set to ${MASTER_DB_VERSION}.`)
   }
 

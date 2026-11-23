@@ -47,6 +47,8 @@ export const ProductsPage: React.FC = () => {
   const [stockFilter, setStockFilter] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all')
   const [sortBy, setSortBy] = useState<'name_asc' | 'name_desc' | 'price_asc' | 'price_desc' | 'stock_asc' | 'stock_desc'>('name_asc')
   const [viewMode] = useState<'cards' | 'table'>('table')
+  const [currentPage, setCurrentPage] = useState<number>(1)
+  const [pageSize, setPageSize] = useState<number>(30)
 
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
@@ -475,6 +477,16 @@ export const ProductsPage: React.FC = () => {
       })
   }, [products, searchQuery, selectedCategory, stockFilter, sortBy])
 
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [searchQuery, selectedCategory, stockFilter, sortBy, pageSize])
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize))
+  const paginatedProducts = useMemo(() => {
+    const start = (currentPage - 1) * pageSize
+    return filteredProducts.slice(start, start + pageSize)
+  }, [filteredProducts, currentPage, pageSize])
+
   // Category counts for pills
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {}
@@ -880,7 +892,7 @@ export const ProductsPage: React.FC = () => {
                 paddingBottom: 24
               }}
             >
-              {filteredProducts.map((product) => (
+              {paginatedProducts.map((product) => (
                 <ProductCardItem
                   key={product.id}
                   product={product}
@@ -931,7 +943,7 @@ export const ProductsPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredProducts.map((product) => {
+                  {paginatedProducts.map((product) => {
                     const isTracked = Boolean(product.track_inventory)
                     const catColor = product.category_color || '#16a34a'
 
@@ -969,6 +981,7 @@ export const ProductsPage: React.FC = () => {
                               <img
                                 src={getProductImageSrc(product.image_path || (product as any).imagePath, product.name, product.category_name) || undefined}
                                 alt={product.name}
+                                loading="lazy"
                                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                                 onError={(e) => {
                                   const imgPath = product.image_path || (product as any).imagePath
@@ -1286,6 +1299,77 @@ export const ProductsPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            {filteredProducts.length > 0 && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '10px 18px',
+                  borderTop: '1px solid #e2e8f0',
+                  background: '#f8fafc',
+                  fontSize: 12.5,
+                  color: '#475569',
+                  flexWrap: 'wrap',
+                  gap: 10
+                }}
+              >
+                <div style={{ fontWeight: 600 }}>
+                  Showing{' '}
+                  <strong>{(currentPage - 1) * pageSize + 1}</strong>–
+                  <strong>{Math.min(currentPage * pageSize, filteredProducts.length)}</strong> of{' '}
+                  <strong>{filteredProducts.length}</strong> products
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Select
+                    size="small"
+                    value={pageSize}
+                    onChange={(v) => setPageSize(v)}
+                    style={{ width: 98 }}
+                    options={[
+                      { value: 30, label: '30 / page' },
+                      { value: 50, label: '50 / page' },
+                      { value: 100, label: '100 / page' }
+                    ]}
+                  />
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 6,
+                      border: '1px solid #cbd5e1',
+                      background: currentPage <= 1 ? '#f1f5f9' : '#ffffff',
+                      color: currentPage <= 1 ? '#94a3b8' : '#0f172a',
+                      fontWeight: 700,
+                      cursor: currentPage <= 1 ? 'not-allowed' : 'pointer'
+                    }}
+                  >
+                    Prev
+                  </button>
+                  <span style={{ fontWeight: 700, minWidth: 64, textAlign: 'center' }}>
+                    {currentPage} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={currentPage >= totalPages}
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 6,
+                      border: '1px solid #cbd5e1',
+                      background: currentPage >= totalPages ? '#f1f5f9' : '#ffffff',
+                      color: currentPage >= totalPages ? '#94a3b8' : '#0f172a',
+                      fontWeight: 700,
+                      cursor: currentPage >= totalPages ? 'not-allowed' : 'pointer'
+                    }}
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -28,8 +28,19 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('')
   const [manualBarcode, setManualBarcode] = useState<string>('')
   const [focusedIndex, setFocusedIndex] = useState<number>(-1)
+  const [visibleCount, setVisibleCount] = useState<number>(60)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const barcodeInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    setVisibleCount(60)
+  }, [searchQuery, selectedCategory])
+
+  useEffect(() => {
+    if (focusedIndex >= visibleCount) {
+      setVisibleCount(focusedIndex + 30)
+    }
+  }, [focusedIndex, visibleCount])
 
   const handleTriggerScan = (rawCode: string) => {
     const clean = sanitizeBarcode(rawCode)
@@ -473,8 +484,16 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
           )}
         </div>
       ) : (
-        <div className="product-grid">
-          {filteredProducts.map((product, idx) => (
+        <div
+          className="product-grid"
+          onScroll={(e) => {
+            const el = e.currentTarget
+            if (visibleCount < filteredProducts.length && el.scrollTop + el.clientHeight >= el.scrollHeight - 260) {
+              setVisibleCount((prev) => Math.min(filteredProducts.length, prev + 60))
+            }
+          }}
+        >
+          {filteredProducts.slice(0, visibleCount).map((product, idx) => (
             <ProductCard
               key={product.id}
               product={product}
@@ -482,6 +501,26 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
               isFocused={focusedIndex === idx}
             />
           ))}
+          {visibleCount < filteredProducts.length && (
+            <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'center', padding: '12px 0' }}>
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => Math.min(filteredProducts.length, prev + 60))}
+                style={{
+                  padding: '8px 20px',
+                  borderRadius: 10,
+                  border: '1.5px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#334155',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                Load More ({filteredProducts.length - visibleCount} remaining)
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

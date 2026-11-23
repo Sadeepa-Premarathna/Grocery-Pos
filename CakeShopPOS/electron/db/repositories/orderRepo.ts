@@ -230,9 +230,33 @@ export const orderRepo = {
     params.push(limit)
 
     const orders = db.query(sql, params)
+    if (!orders || orders.length === 0) return []
+
+    // Batch fetch items & payments in 2 queries instead of 2*N queries (eliminates N+1 slowdown)
+    const itemsByOrder = new Map<string, any[]>()
+    const paymentsByOrder = new Map<string, any[]>()
+    const CHUNK = 400
+    const orderIds = orders.map((o: any) => o.id)
+    for (let idx = 0; idx < orderIds.length; idx += CHUNK) {
+      const slice = orderIds.slice(idx, idx + CHUNK)
+      const ph = slice.map(() => '?').join(',')
+      const batchItems = db.query(`SELECT * FROM order_items WHERE order_id IN (${ph})`, slice)
+      for (const it of batchItems || []) {
+        const list = itemsByOrder.get(it.order_id) || []
+        list.push(it)
+        itemsByOrder.set(it.order_id, list)
+      }
+      const batchPayments = db.query(`SELECT * FROM payments WHERE order_id IN (${ph})`, slice)
+      for (const pm of batchPayments || []) {
+        const list = paymentsByOrder.get(pm.order_id) || []
+        list.push(pm)
+        paymentsByOrder.set(pm.order_id, list)
+      }
+    }
+
     return orders.map((o: any) => {
-      const items = db.query(`SELECT * FROM order_items WHERE order_id = ?`, [o.id])
-      const payments = db.query(`SELECT * FROM payments WHERE order_id = ?`, [o.id])
+      const items = itemsByOrder.get(o.id) || []
+      const payments = paymentsByOrder.get(o.id) || []
       return {
         id: o.id,
         localId: o.local_id || o.id,
