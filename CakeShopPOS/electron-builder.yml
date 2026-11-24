@@ -16,10 +16,6 @@ files:
 extraResources:
   - from: "node_modules/sql.js/dist/sql-wasm.wasm"
     to: "sql-wasm.wasm"
-  - from: "../database/cakeshop_local.db"
-    to: "database/cakeshop_local.db"
-  - from: "../database/cakeshop_local.db"
-    to: "cakeshop_local.db"
   - from: "public/images"
     to: "images"
   - from: "build/icon.ico"

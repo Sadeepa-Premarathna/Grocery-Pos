@@ -18,7 +18,7 @@ class UpdaterService {
   private mainWindow: BrowserWindow | null = null
   private currentStatus: UpdaterStatus = {
     status: 'idle',
-    currentVersion: app?.getVersion ? app.getVersion() : '1.3.1'
+    currentVersion: app?.getVersion ? app.getVersion() : '1.3.2'
   }
   private checkIntervalTimer: NodeJS.Timeout | null = null
 
