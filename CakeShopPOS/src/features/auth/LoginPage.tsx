@@ -170,9 +170,12 @@ export const LoginPage: React.FC = () => {
         }
       }
 
-      // 4. Offline fallback verification (Current PIN: 843522 & default 123456)
-      if (!loggedInUser && (code === '843522' || code === '123456' || code === '112233')) {
-        const targetOp = selectedOperator || PRESET_OPERATORS[0]
+      // 4. Offline fallback verification (Cashier PIN: 223344, Owner/Manager PIN: 843522)
+      const fallbackTargetOp = selectedOperator || PRESET_OPERATORS[0]
+      const isFallbackPinValid =
+        fallbackTargetOp.role === 'cashier' ? code === '223344' : code === '843522'
+      if (!loggedInUser && isFallbackPinValid) {
+        const targetOp = fallbackTargetOp
         const fallbackShop = isPoojapitiyaPin ? POOJAPITIYA_SHOP : KATUGASTOTA_SHOP
         loggedInUser = {
           id: targetOp.id,
@@ -311,7 +314,7 @@ export const LoginPage: React.FC = () => {
            cleanEmail === 'poojapitiya@wasanacake.com' ||
            cleanEmail === 'branch2' ||
            cleanEmail === 'poojapitiya') &&
-          (cleanPassword === '886655' || cleanPassword === '123456' || cleanPassword === 'cashier123')
+          (cleanPassword === '886655' || cleanPassword === '223344' || cleanPassword === 'cashier123')
 
         const foundOp = isPoojapitiya
           ? (PRESET_OPERATORS.find((o) => o.id === 'u0000000-0000-0000-0000-000000000005') || PRESET_OPERATORS[4])
@@ -324,15 +327,13 @@ export const LoginPage: React.FC = () => {
              ))
 
         const validRolePasswords: Record<string, string[]> = {
-          owner: ['JanakaW@2024!', 'owner123', '843522', '123456'],
-          manager: ['manager123', '843522', '123456'],
-          cashier: ['WB_Cash1#2024', 'WB_Cash2#2024', 'cashier123', '843522', '123456', '886655']
+          owner: ['JanakaW@2024!', 'owner123', '843522'],
+          manager: ['manager123', '843522'],
+          cashier: ['WB_Cash1#2024', 'WB_Cash2#2024', 'cashier123', '223344', '886655']
         }
 
         const isAllowed = isPoojapitiya || (foundOp && (
-          (validRolePasswords[foundOp.role] && validRolePasswords[foundOp.role].includes(cleanPassword)) ||
-          cleanPassword === '843522' ||
-          cleanPassword === '123456'
+          Boolean(validRolePasswords[foundOp.role] && validRolePasswords[foundOp.role].includes(cleanPassword))
         ))
 
         if (foundOp && isAllowed) {

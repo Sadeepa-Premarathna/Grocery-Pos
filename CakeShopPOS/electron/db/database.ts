@@ -864,6 +864,17 @@ export const getDatabase = async (): Promise<POSDatabase> => {
       console.warn('[Migration-23] stock_batches table notice:', e)
     }
 
+    // Migration 24: Set cashier account PIN to 223344
+    try {
+      db.run(`
+        UPDATE users
+        SET pin_hash = '223344', updated_at = datetime('now')
+        WHERE LOWER(role) = 'cashier' AND id != 'u0000000-0000-0000-0000-000000000005';
+      `)
+    } catch (e) {
+      console.warn('[Migration-24] Cashier PIN update error:', e)
+    }
+
     console.log(`[Migration] All migrations applied. DB version set to ${MASTER_DB_VERSION}.`)
   }
 
@@ -1005,14 +1016,14 @@ export const seedInitialLocalData = (db: any) => {
       );
   `)
 
-  // 2. Seed Default Operators (PIN: 123456 / 843522 / 886655)
+  // 2. Seed Default Operators (Cashier PIN: 223344, Owner/Manager PIN: 843522, Branch2: 886655)
   db.run(`
     INSERT OR REPLACE INTO users (id, shop_id, name, email, pin_hash, password_hash, role, is_active)
     VALUES 
       ('u0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Mr.Malinda', 'owner@rj.com', '843522', 'JanakaW@2024!', 'owner', 1),
       ('u0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000001', 'Sunil Jayasinghe (Manager)', 'manager@rj.com', '843522', 'manager123', 'manager', 1),
-      ('u0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000001', 'Cashier 01', 'cashier1@rj.com', '843522', 'WB_Cash1#2024', 'cashier', 1),
-      ('u0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000001', 'Cashier 02', 'cashier2@rj.com', '843522', 'WB_Cash2#2024', 'cashier', 1),
+      ('u0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000001', 'Cashier 01', 'cashier1@rj.com', '223344', 'WB_Cash1#2024', 'cashier', 1),
+      ('u0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000001', 'Cashier 02', 'cashier2@rj.com', '223344', 'WB_Cash2#2024', 'cashier', 1),
       ('u0000000-0000-0000-0000-000000000005', 'b0000000-0000-0000-0000-000000000002', 'Wasana Cake - Poojapitiya', 'branch2@wasanacake.com', '886655', '886655', 'cashier', 1);
   `)
 

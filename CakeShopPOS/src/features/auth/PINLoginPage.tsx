@@ -41,7 +41,7 @@ export const PINLoginPage: React.FC = () => {
           setPin('')
         }
       } else {
-        if (fullPin === '123456') {
+        if (fullPin === '223344') {
           setUser({
             id: 'u0000000-0000-0000-0000-000000000002',
             tenant_id: currentShop?.tenant_id || '',
@@ -51,7 +51,7 @@ export const PINLoginPage: React.FC = () => {
             is_active: true
           })
         } else {
-          setError('Invalid PIN — Demo PIN is 123456')
+          setError('Invalid PIN — Please try again')
           setPin('')
         }
       }
@@ -154,7 +154,7 @@ export const PINLoginPage: React.FC = () => {
         {/* Demo hint */}
         <div className="pin-demo-hint">
           <UserCheck size={14} style={{ color: 'var(--primary)' }} />
-          <span>Demo PIN: <strong>123456</strong></span>
+          <span>Cashier PIN: <strong>223344</strong></span>
         </div>
       </div>
     </div>
