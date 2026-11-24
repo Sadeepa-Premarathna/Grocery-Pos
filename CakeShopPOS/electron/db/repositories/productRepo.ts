@@ -4,6 +4,23 @@ import { getActiveBatchesMap, type StockBatchRow } from './stockBatchHelper'
 
 const KATUGASTOTA_ID = 'b0000000-0000-0000-0000-000000000001'
 
+function formatProductName(raw?: string | null): string {
+  const cleaned = String(raw || '').trim().replace(/\s+/g, ' ')
+  if (!cleaned) return ''
+  return cleaned
+    .split(' ')
+    .map((word) =>
+      word
+        .split('-')
+        .map((part) => {
+          if (!part || /^\d/.test(part)) return part
+          return part.charAt(0).toUpperCase() + part.slice(1)
+        })
+        .join('-')
+    )
+    .join(' ')
+}
+
 export interface DBProduct {
   id: string
   category_id?: string
@@ -224,7 +241,7 @@ export const productRepo = {
         targetId,
         categoryId,
         itemCode,
-        product.name,
+        formatProductName(product.name),
         product.description || null,
         Number(product.price) || 0,
         product.cost_price ? Number(product.cost_price) : (product.costPrice ? Number(product.costPrice) : null),

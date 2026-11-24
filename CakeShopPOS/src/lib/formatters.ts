@@ -127,3 +127,30 @@ export const formatQuantityWithUnit = (qty: number, unit?: string): string => {
   }
   return `${qty} ${unit || 'pcs'}`
 }
+
+/**
+ * Professionally capitalizes product names (Title Case) while keeping numeric unit suffixes
+ * like 5kg, 400g, 250ml, 1.5l clean and leaving non-Latin (e.g. Sinhala) characters intact.
+ * Examples:
+ *   "keeri samba rice 5kg" -> "Keeri Samba Rice 5kg"
+ *   "coca-cola 1.5l"       -> "Coca-Cola 1.5l"
+ *   "anchor milk 400g"     -> "Anchor Milk 400g"
+ */
+export const formatProductName = (raw?: string | null): string => {
+  const cleaned = String(raw || '').trim().replace(/\s+/g, ' ')
+  if (!cleaned) return ''
+  return cleaned
+    .split(' ')
+    .map((word) =>
+      word
+        .split('-')
+        .map((part) => {
+          if (!part) return part
+          // Leave numeric-leading tokens like 5kg, 400g, 1.5l, 250ml untouched
+          if (/^\d/.test(part)) return part
+          return part.charAt(0).toUpperCase() + part.slice(1)
+        })
+        .join('-')
+    )
+    .join(' ')
+}

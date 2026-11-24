@@ -70,6 +70,23 @@ function escHtml(value: unknown): string {
     .replace(/"/g, '&quot;')
 }
 
+function formatBillName(raw?: string | null): string {
+  const cleaned = String(raw || '').trim().replace(/\s+/g, ' ')
+  if (!cleaned) return ''
+  return cleaned
+    .split(' ')
+    .map((word) =>
+      word
+        .split('-')
+        .map((part) => {
+          if (!part || /^\d/.test(part)) return part
+          return part.charAt(0).toUpperCase() + part.slice(1)
+        })
+        .join('-')
+    )
+    .join(' ')
+}
+
 export interface ExpenseVoucherPrintData {
   shopName?: string
   branchName?: string
@@ -158,7 +175,7 @@ async function executeHtmlPrint(
     fs.writeFileSync(tmpFile, html, 'utf-8')
 
     printWin = new BrowserWindow({
-      width: 320,
+      width: 302,
       height: 600,
       show: false,
       paintWhenInitiallyHidden: true,
@@ -170,18 +187,22 @@ async function executeHtmlPrint(
 
     await printWin.loadFile(tmpFile)
 
-    // Ensure images, custom fonts, and a composite frame are ready before Chromium prints
-    await printWin.webContents
+    // Ensure images, custom fonts, and a composite frame are ready, then measure exact receipt height
+    const measuredHeightPx: number = await printWin.webContents
       .executeJavaScript(
         `(async () => {
           try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch {}
           const imgs = Array.from(document.images || []);
           await Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(r => { img.onload = r; img.onerror = r; })));
           await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-          await new Promise(r => setTimeout(r, 120));
+          await new Promise(r => setTimeout(r, 150));
+          return Math.ceil(Math.max(document.body?.scrollHeight || 0, document.documentElement?.scrollHeight || 0, 320));
         })()`
       )
-      .catch(() => {})
+      .catch(() => 600)
+
+    // Convert measured CSS pixels (96 DPI) to microns for exact 80mm thermal roll page height
+    const pageHeightMicrons = Math.max(80000, Math.ceil((measuredHeightPx / 96) * 25400) + 16000)
 
     const systemPrinters = await printWin.webContents.getPrintersAsync()
     if (!systemPrinters || systemPrinters.length === 0) {
@@ -190,10 +211,10 @@ async function executeHtmlPrint(
 
     const { deviceName, isVirtual } = resolveTargetPrinter(systemPrinters)
     console.log(
-      `[PrintService] [${label}] Target printer: "${deviceName || 'System Default'}" (virtual=${isVirtual}, interactive=${Boolean(options?.interactive)}, available=${systemPrinters.length})`
+      `[PrintService] [${label}] Target printer: "${deviceName || 'System Default'}" (virtual=${isVirtual}, interactive=${Boolean(options?.interactive)}, heightPx=${measuredHeightPx}, available=${systemPrinters.length})`
     )
 
-    const runPrint = (silentMode: boolean, targetDevice?: string) =>
+    const runPrint = (silentMode: boolean, targetDevice?: string, useExactPageSize: boolean = true) =>
       new Promise<{ success: boolean; failureReason?: string }>((resolve) => {
         if (!printWin || printWin.isDestroyed()) {
           resolve({ success: false, failureReason: 'Print window closed unexpectedly' })
@@ -204,7 +225,10 @@ async function executeHtmlPrint(
             silent: silentMode,
             printBackground: true,
             ...(targetDevice ? { deviceName: targetDevice } : {}),
-            margins: { marginType: 'none' }
+            margins: { marginType: 'none' },
+            ...(useExactPageSize && !isVirtual
+              ? { pageSize: { width: 80000, height: pageHeightMicrons } }
+              : {})
           },
           (success, failureReason) => {
             resolve({ success, failureReason })
@@ -213,7 +237,7 @@ async function executeHtmlPrint(
       })
 
     if (options?.interactive) {
-      const dialogRes = await runPrint(false, undefined)
+      const dialogRes = await runPrint(false, undefined, false)
       if (dialogRes.success) {
         return { success: true, printerUsed: 'System Print Dialog' }
       }
@@ -225,13 +249,22 @@ async function executeHtmlPrint(
     }
 
     // Virtual printers (Microsoft Print to PDF / XPS) fail in silent mode; show dialog so user isn't stuck
-    let result = await runPrint(!isVirtual, deviceName || undefined)
+    let result = await runPrint(!isVirtual, deviceName || undefined, true)
 
+    // Fallback 1: Some Windows thermal drivers reject custom pageSize -> retry silent with driver's default 80mm paper
+    if (!result.success && !isVirtual) {
+      console.warn(
+        `[PrintService] [${label}] Silent print with custom pageSize failed on "${deviceName}" (${result.failureReason || 'unknown'}), retrying with driver default paper...`
+      )
+      result = await runPrint(true, deviceName || undefined, false)
+    }
+
+    // Fallback 2: If silent print still fails, open interactive Windows print dialog
     if (!result.success && !isVirtual) {
       console.warn(
         `[PrintService] [${label}] Silent print failed on "${deviceName}" (${result.failureReason || 'unknown'}), retrying with interactive print dialog...`
       )
-      result = await runPrint(false, undefined)
+      result = await runPrint(false, undefined, false)
     }
 
     if (result.success) {
@@ -395,7 +428,7 @@ if (-not $ok) { exit 1 }
       // Layout mirrors the on-screen "Printed Receipt Preview" (ReceiptModal) exactly
       const itemsHtml = (data.items || []).map((item) => `
           <div class="item-block">
-            <div class="item-title">${escHtml(item.name)}</div>
+            <div class="item-title">${escHtml(formatBillName(item.name))}</div>
             <div class="row item-sub">
               <span>${escHtml(item.quantity)} &times; ${fmtRs(item.unitPrice)}</span>
               <span class="item-subtotal">${fmtRs(item.subtotal)}</span>
@@ -421,7 +454,7 @@ if (-not $ok) { exit 1 }
         `
 
       const customerHtml = data.customerName
-        ? `<div class="row customer"><span class="bold">Customer:</span><span>${escHtml(data.customerName)}${data.customerPhone ? ` (${escHtml(data.customerPhone)})` : ''}</span></div>`
+        ? `<div class="row customer"><span class="bold">Customer:</span><span>${escHtml(formatBillName(data.customerName))}${data.customerPhone ? ` (${escHtml(data.customerPhone)})` : ''}</span></div>`
         : ''
 
       const paymentHtml = data.isCredit
@@ -448,10 +481,10 @@ if (-not $ok) { exit 1 }
             * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
             html { margin: 0; padding: 0; background: #fff; }
             body {
-              margin: 0 auto;
+              margin: 0;
               padding: 4px 4mm 14px 4mm;
               width: 72mm;
-              max-width: 100%;
+              max-width: 72mm;
               font-family: 'Segoe UI', Arial, Helvetica, 'Noto Sans Sinhala', sans-serif;
               font-size: 11.5px;
               line-height: 1.55;
@@ -494,7 +527,7 @@ if (-not $ok) { exit 1 }
           <div class="meta">
             <div class="row"><span><strong>Order No:</strong></span><span>${escHtml(data.orderNo)}</span></div>
             <div class="row"><span><strong>Date &amp; Time:</strong></span><span>${escHtml(data.dateTime)}</span></div>
-            <div class="row"><span><strong>Cashier:</strong></span><span>${escHtml(data.cashierName || 'Cashier 1')}</span></div>
+            <div class="row"><span><strong>Cashier:</strong></span><span>${escHtml(formatBillName(data.cashierName || 'Cashier 1'))}</span></div>
             ${customerHtml}
           </div>
 

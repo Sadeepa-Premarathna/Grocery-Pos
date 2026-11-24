@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { X, Printer, Receipt, CheckCircle2, Loader2 } from 'lucide-react'
 import { message } from 'antd'
-import { formatCurrency, formatDateTime, formatQuantityWithUnit } from '../../lib/formatters'
+import { formatCurrency, formatDateTime, formatQuantityWithUnit, formatProductName } from '../../lib/formatters'
 import { getProductImageSrc } from '../../lib/imageHelper'
 import { useAppStore } from '../../store/appStore'
 
@@ -278,11 +278,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ isOpen, onClose, ord
             <div style={{ fontSize: 11.5, lineHeight: 1.8, color: '#334155' }}>
               <div className="receipt-row"><span><strong>Order No:</strong></span><span>{orderData.order_no}</span></div>
               <div className="receipt-row"><span><strong>Date & Time:</strong></span><span>{formatDateTime(orderData.created_at)}</span></div>
-              <div className="receipt-row"><span><strong>Cashier:</strong></span><span>{orderData.cashier_name || 'Cashier 1'}</span></div>
+              <div className="receipt-row"><span><strong>Cashier:</strong></span><span>{formatProductName(orderData.cashier_name || 'Cashier 1')}</span></div>
               {orderData.customer_name && (
                 <div className="receipt-row" style={{ color: '#dc2626', fontWeight: 700, marginTop: 2 }}>
                   <span><strong>Customer:</strong></span>
-                  <span>{orderData.customer_name} {orderData.customer_phone ? `(${orderData.customer_phone})` : ''}</span>
+                  <span>{formatProductName(orderData.customer_name)} {orderData.customer_phone ? `(${orderData.customer_phone})` : ''}</span>
                 </div>
               )}
             </div>
@@ -297,7 +297,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ isOpen, onClose, ord
               </div>
               {orderData.items?.map((item: any, idx: number) => (
                 <div key={idx} style={{ marginBottom: 6, borderBottom: '1px dotted #e2e8f0', paddingBottom: 4 }}>
-                  <div style={{ fontWeight: 700, color: '#0f172a', fontSize: 12.5 }}>{item.product_name}</div>
+                  <div style={{ fontWeight: 700, color: '#0f172a', fontSize: 12.5 }}>{formatProductName(item.product_name)}</div>
                   <div className="receipt-row" style={{ color: '#475569', fontSize: 11.5, marginTop: 2 }}>
                     <span>{formatQuantityWithUnit(item.quantity, item.unit)} &times; {formatCurrency(item.unit_price)}</span>
                     <span style={{ fontWeight: 800, color: '#0f172a' }}>{formatCurrency(item.subtotal)}</span>

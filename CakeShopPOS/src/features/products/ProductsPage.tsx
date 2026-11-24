@@ -18,7 +18,7 @@ import { Product, Category, normalizeProduct, normalizeCategory } from '../../ty
 import { productsApi } from '../../api/productsApi'
 import { categoriesApi } from '../../api/categoriesApi'
 import { useAppStore } from '../../store/appStore'
-import { formatCurrency } from '../../lib/formatters'
+import { formatCurrency, formatProductName } from '../../lib/formatters'
 import { PRODUCT_UNITS, isMeasurableUnit, isSmallSubUnit, getMeasureLabels } from '../../lib/units'
 import { generateCategoryItemCode } from '../../lib/skuGenerator'
 import { getAutoMatchedProductImage, getProductImageSrc } from '../../lib/imageHelper'
@@ -332,6 +332,7 @@ export const ProductsPage: React.FC = () => {
     if (!currentShop || isCashier) return
     try {
       const selCat = categories.find((c) => c.id === values.category_id)
+      const formattedName = formatProductName(values.name)
       const itemCode = values.barcode ? values.barcode.trim() : generateCategoryItemCode(selCat, products)
 
       const isWeight = isMeasurableUnit(values.unit)
@@ -369,7 +370,7 @@ export const ProductsPage: React.FC = () => {
           shopId: currentShop.id,
           shop_id: currentShop.id,
           categoryId: values.category_id || undefined,
-          name: values.name.trim(),
+          name: formattedName,
           description: values.description || '',
           price: Number(values.price) || 0,
           costPrice: Number(values.cost_price) || 0,
@@ -388,7 +389,7 @@ export const ProductsPage: React.FC = () => {
       } else {
         await productsApi.create({
           categoryId: values.category_id,
-          name: values.name.trim(),
+          name: formattedName,
           description: values.description || '',
           price: Number(values.price) || 0,
           costPrice: Number(values.cost_price) || 0,
