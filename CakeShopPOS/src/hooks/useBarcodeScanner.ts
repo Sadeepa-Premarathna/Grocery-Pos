@@ -150,6 +150,7 @@ export const useBarcodeScanner = (
         if (!isInput && scanned.length >= minLength) {
           e.preventDefault()
           e.stopPropagation()
+          e.stopImmediatePropagation()
           bufferRef.current = ''
           keyIntervalsRef.current = []
           dispatchScan(scanned)
@@ -159,6 +160,7 @@ export const useBarcodeScanner = (
         if (isInput && (isDedicatedBarcodeInput || (captureInInputs && isRapidHardwareBurst))) {
           e.preventDefault()
           e.stopPropagation()
+          e.stopImmediatePropagation()
 
           // If scanned into a non-barcode text input (like Product Name or Search),
           // strip the rapidly-typed barcode characters that were just inserted into that input

@@ -330,6 +330,9 @@ export const productRepo = {
         db.run('DELETE FROM inventory WHERE product_id = ?;', [id])
       } catch (_) {}
       try {
+        db.run('DELETE FROM stock_batches WHERE product_id = ?;', [id])
+      } catch (_) {}
+      try {
         db.run('DELETE FROM stock_movements WHERE product_id = ?;', [id])
       } catch (_) {}
       db.run('DELETE FROM products WHERE id = ?;', [id])

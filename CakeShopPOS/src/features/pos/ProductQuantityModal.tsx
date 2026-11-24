@@ -7,6 +7,8 @@ import { getProductImageSrc } from '../../lib/imageHelper'
 import { computeItemDiscount } from '../../store/cartStore'
 import { parseDiscountTiers, formatTierPill } from '../../lib/discountHelper'
 import { isMeasurableUnit, isSmallSubUnit, getMeasureLabels } from '../../lib/units'
+import { useBarcodeScanner, playScanBeep } from '../../hooks/useBarcodeScanner'
+import { barcodesMatch, sanitizeBarcode } from '../../lib/barcodeHelper'
 
 interface ProductQuantityModalProps {
   isOpen: boolean
@@ -14,6 +16,7 @@ interface ProductQuantityModalProps {
   currentCartQuantity?: number
   onClose: () => void
   onConfirm: (product: Product, quantity: number, customSubtotal?: number) => void
+  onScanDifferentBarcode?: (barcode: string) => void
 }
 
 export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
@@ -21,9 +24,15 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
   product,
   currentCartQuantity = 0,
   onClose,
-  onConfirm
+  onConfirm,
+  onScanDifferentBarcode
 }) => {
   if (!isOpen || !product) return null
+
+  const openedAtRef = useRef<number>(Date.now())
+  useEffect(() => {
+    openedAtRef.current = Date.now()
+  }, [isOpen, product.id])
 
   const isWeightBased = isMeasurableUnit(product.unit)
   const isBaseUnitGram = isSmallSubUnit(product.unit)
@@ -519,13 +528,61 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     }
   }
 
+  // Intercept hardware barcode scans while this Quantity Modal is open so barcode digits
+  // never get dumped into the quantity input box!
+  // - Scanning the SAME product increments quantity by +1 cleanly.
+  // - Scanning a DIFFERENT product confirms the current item and opens the newly scanned item.
+  useBarcodeScanner(
+    (rawCode) => {
+      const cleanCode = sanitizeBarcode(rawCode)
+      if (!cleanCode) return
+
+      const isSameProduct =
+        barcodesMatch(product.barcode, cleanCode) ||
+        barcodesMatch(product.item_code, cleanCode)
+
+      if (isSameProduct) {
+        playScanBeep('success')
+        if (!isWeightBased) {
+          handleStepCount(1)
+        }
+        return
+      }
+
+      // Different barcode scanned: confirm current product first, then hand off to POS scanner
+      if (!isExceedingStock && normalizedQty > 0) {
+        handleConfirm()
+      } else {
+        onClose()
+      }
+      if (onScanDifferentBarcode) {
+        setTimeout(() => {
+          onScanDifferentBarcode(cleanCode)
+        }, 40)
+      }
+    },
+    { captureInInputs: true, minLength: 4, enabled: isOpen }
+  )
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat || e.defaultPrevented) return
       if (e.key === 'Escape') {
         e.preventDefault()
+        e.stopPropagation()
+        e.stopImmediatePropagation()
         onClose()
       } else if (e.key === 'Enter') {
+        // Ignore stray Enter within 120ms of opening (e.g., trailing Enter from hardware barcode scanner)
+        if (Date.now() - openedAtRef.current < 120) {
+          e.preventDefault()
+          e.stopPropagation()
+          e.stopImmediatePropagation()
+          return
+        }
         e.preventDefault()
+        e.stopPropagation()
+        e.stopImmediatePropagation()
         if (!isExceedingStock && normalizedQty > 0) {
           handleConfirm()
         }
@@ -560,7 +617,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [totalGrams, countInput, priceInput, entryMode, product, normalizedQty, isWeightBased])
+  }, [totalGrams, countInput, priceInput, entryMode, product, normalizedQty, isWeightBased, isExceedingStock, selectedBatch, fifoSplitCalc, effectiveUnitPrice])
 
   const weightPresets = measureLabels.kind === 'volume'
     ? [

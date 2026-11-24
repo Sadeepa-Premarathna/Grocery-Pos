@@ -313,9 +313,9 @@ export const cakeOrderRepo = {
     // Enqueue for cloud sync
     try {
       db.run(
-        `INSERT INTO sync_queue (id, entity_type, entity_id, operation, payload, created_at)
-         VALUES (?, 'cake_order', ?, 'create', ?, ?)`,
-        [uuidv4(), order.id, JSON.stringify(order), now]
+        `INSERT INTO sync_queue (table_name, operation, record_id, payload, status, created_at)
+         VALUES ('cake_orders', 'INSERT', ?, ?, 'pending', ?)`,
+        [order.id, JSON.stringify(order), now]
       )
     } catch (_) {}
 
@@ -339,9 +339,9 @@ export const cakeOrderRepo = {
 
     try {
       db.run(
-        `INSERT INTO sync_queue (id, entity_type, entity_id, operation, payload, created_at)
-         VALUES (?, 'cake_order', ?, 'update_status', ?, ?)`,
-        [uuidv4(), id, JSON.stringify({ status, completedAt }), now]
+        `INSERT INTO sync_queue (table_name, operation, record_id, payload, status, created_at)
+         VALUES ('cake_orders', 'UPDATE', ?, ?, 'pending', ?)`,
+        [id, JSON.stringify({ status, completedAt }), now]
       )
     } catch (_) {}
 
@@ -369,9 +369,9 @@ export const cakeOrderRepo = {
 
     try {
       db.run(
-        `INSERT INTO sync_queue (id, entity_type, entity_id, operation, payload, created_at)
-         VALUES (?, 'cake_order', ?, 'collect_balance', ?, ?)`,
-        [uuidv4(), id, JSON.stringify({ balance_payment_method: paymentMethod, payment_status: 'fully_paid' }), now]
+        `INSERT INTO sync_queue (table_name, operation, record_id, payload, status, created_at)
+         VALUES ('cake_orders', 'UPDATE', ?, ?, 'pending', ?)`,
+        [id, JSON.stringify({ balance_payment_method: paymentMethod, payment_status: 'fully_paid' }), now]
       )
     } catch (_) {}
 
@@ -381,6 +381,14 @@ export const cakeOrderRepo = {
   delete: async (id: string): Promise<boolean> => {
     const db = await getDatabase()
     db.run(`DELETE FROM cake_orders WHERE id = ?`, [id])
+    try {
+      db.run(
+        `INSERT INTO sync_queue (table_name, operation, record_id, payload, status, created_at)
+         VALUES ('cake_orders', 'DELETE', ?, ?, 'pending', datetime('now'))`,
+        [id, JSON.stringify({ id })]
+      )
+    } catch (_) {}
+    db.save()
     return true
   }
 }

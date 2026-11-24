@@ -105,12 +105,17 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, onO
     if (!isOpen) return
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return
       if (e.key === 'Escape') {
         e.preventDefault()
+        e.stopPropagation()
+        e.stopImmediatePropagation()
         onClose()
       } else if (e.key === 'Enter' || e.key === 'F10' || (e.ctrlKey && e.key === 'Enter') || (e.altKey && (e.key === 's' || e.key === 'S'))) {
         e.preventDefault()
-        if (isValid && !isProcessing) {
+        e.stopPropagation()
+        e.stopImmediatePropagation()
+        if (isValid && !isProcessing && items.length > 0) {
           handleComplete()
         } else if (!isValid) {
           if (paymentMethod === 'CREDIT' && !selectedCustomerId) {
@@ -143,7 +148,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, onO
   }, [isOpen, isValid, isProcessing, numCashTendered, totalAmount, paymentMethod, selectedCustomerId])
 
   const handleComplete = async () => {
-    if (!currentShop || !isValid) return
+    if (!currentShop || !isValid || items.length === 0 || isProcessing) return
 
     // Stock validation
     const stockErrors = items.filter(

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { User, Shop } from '../types/shop'
 import { useStockAlertStore } from './stockAlertStore'
+import { useCartStore } from './cartStore'
 
 interface AppState {
   currentTenantId: string
@@ -52,6 +53,7 @@ export const useAppStore = create<AppState>((set) => ({
   setIsApiHealthy: (isApiHealthy) => set({ isApiHealthy }),
   logout: () => {
     useStockAlertStore.getState().resetSession()
+    useCartStore.getState().clearCart()
     set({ currentUser: null })
   }
 }))

@@ -93,13 +93,20 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ isOpen, onClose, ord
 
   // Keyboard shortcuts: Esc to close without print, Enter/P to print once and return
   useEffect(() => {
+    if (!isOpen) return
+    const openedAt = Date.now()
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isOpen) return
+      if (e.repeat) return
       if (e.key === 'Escape') {
         e.preventDefault()
+        e.stopPropagation()
+        e.stopImmediatePropagation()
         if (!isPrinting) onClose()
       } else if (e.key === 'Enter' || e.key === 'p' || e.key === 'P' || e.key === 'F10' || (e.ctrlKey && e.key === 'Enter')) {
         e.preventDefault()
+        e.stopPropagation()
+        e.stopImmediatePropagation()
+        if (Date.now() - openedAt < 200) return
         if (!isPrinting && !hasPrinted) {
           handlePrint()
         }

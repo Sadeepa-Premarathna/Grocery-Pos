@@ -140,27 +140,28 @@ export const orderRepo = {
       )
 
       db.run(
-        `UPDATE inventory SET quantity = quantity - ?, sync_status = 'pending', updated_at = datetime('now') WHERE product_id = ?`,
+        `UPDATE inventory SET quantity = MAX(0, quantity - ?), sync_status = 'pending', updated_at = datetime('now') WHERE product_id = ?`,
         [item.quantity, item.product_id]
       )
 
       db.run(
         `
         INSERT INTO stock_movements (
-          id, product_id, type, quantity, quantity_before,
+          id, shop_id, product_id, type, quantity, quantity_before,
           quantity_after, reference_id, note, cost_per_unit,
           created_at, sync_status
-        ) VALUES (?, ?, 'SALE', ?, ?, ?, ?, ?, ?, ?, 'pending')
+        ) VALUES (?, ?, ?, 'SALE', ?, ?, ?, ?, ?, ?, ?, 'pending')
       `,
         [
           uuidv4(),
+          shopId,
           item.product_id,
           item.quantity,
           qtyBefore,
           qtyAfter,
           orderId,
           `Sale #${orderNo}`,
-          item.cost_price || null,
+          effectiveCostPrice || item.cost_price || null,
           createdAt
         ]
       )

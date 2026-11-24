@@ -96,6 +96,11 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
   // Keyboard shortcut listener (F2 / '/' to search, Arrow keys to navigate, Enter to select, Alt+1..9 for categories)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Never hijack keyboard events when any modal (Quantity, Payment, Receipt, Discount, Shortcuts) is open
+      if (!scannerEnabled) {
+        return
+      }
+
       // Ignore if dedicated barcode input is active
       if (document.activeElement === barcodeInputRef.current) {
         return
@@ -178,7 +183,7 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [filteredProducts, focusedIndex, categories, onAddToCart, searchQuery, products])
+  }, [scannerEnabled, filteredProducts, focusedIndex, categories, onAddToCart, searchQuery, products])
 
   return (
     <div

@@ -1796,8 +1796,9 @@ export const syncService = {
               const recId = toValidUuid(item.record_id) || item.record_id
               if (item.table_name === 'products') {
                 try {
-                  // 1. Delete matching inventory in cloud
+                  // 1. Delete matching inventory & stock_batches in cloud
                   await deleteSupabase(`inventory?product_id=eq.${recId}`)
+                  await deleteSupabase(`stock_batches?product_id=eq.${recId}`)
                   // 2. Attempt hard delete of product
                   const delOk = await deleteSupabase(`products?id=eq.${recId}`)
                   if (!delOk) {
@@ -1813,6 +1814,10 @@ export const syncService = {
                 await deleteSupabase(`suppliers?id=eq.${recId}`)
               } else if (item.table_name === 'customers') {
                 await deleteSupabase(`customers?id=eq.${recId}`)
+              } else if (item.table_name === 'customer_payments') {
+                await deleteSupabase(`customer_payments?id=eq.${recId}`)
+              } else if (item.table_name === 'supplier_payments') {
+                await deleteSupabase(`supplier_payments?id=eq.${recId}`)
               } else if (item.table_name === 'categories') {
                 await deleteSupabase(`categories?id=eq.${recId}`)
               } else if (item.table_name === 'cake_orders') {

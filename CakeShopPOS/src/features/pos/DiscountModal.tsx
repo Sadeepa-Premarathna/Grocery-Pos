@@ -49,11 +49,16 @@ export const DiscountModal: React.FC<DiscountModalProps> = ({ isOpen, onClose })
     if (!isOpen) return
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return
       if (e.key === 'Escape') {
         e.preventDefault()
+        e.stopPropagation()
+        e.stopImmediatePropagation()
         onClose()
       } else if (e.key === 'Enter') {
         e.preventDefault()
+        e.stopPropagation()
+        e.stopImmediatePropagation()
         handleApply()
       }
     }

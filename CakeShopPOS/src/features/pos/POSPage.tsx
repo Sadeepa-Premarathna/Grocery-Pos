@@ -13,7 +13,7 @@ import { productsApi } from '../../api/productsApi'
 import { categoriesApi } from '../../api/categoriesApi'
 import { useCartStore, CartItem as CartItemType } from '../../store/cartStore'
 import { useAppStore } from '../../store/appStore'
-import { PRODUCT_UNITS } from '../../lib/units'
+import { PRODUCT_UNITS, isMeasurableUnit } from '../../lib/units'
 import { playScanBeep } from '../../hooks/useBarcodeScanner'
 import { getAutoMatchedProductImage } from '../../lib/imageHelper'
 import { formatCurrency } from '../../lib/formatters'
@@ -199,8 +199,9 @@ export const POSPage: React.FC = () => {
       return
     }
 
-    // Check stock availability
-    const existingInCart = cartItems.find((i) => i.product_id === matched.id)
+    // Check stock availability using live Zustand cart state (never stale closure)
+    const liveCartItems = useCartStore.getState().items
+    const existingInCart = liveCartItems.find((i) => i.product_id === matched.id)
     const currentCartQty = existingInCart ? existingInCart.quantity : 0
     const availableStock = matched.current_stock ?? 0
 
@@ -220,10 +221,19 @@ export const POSPage: React.FC = () => {
       return
     }
 
+    // For count items scanned a 2nd time, pre-increment quantity (+1) so scanning twice adds 2 pcs cleanly
+    let nextInitialQty = currentCartQty
+    if (!isMeasurableUnit(matched.unit) && currentCartQty > 0) {
+      nextInitialQty = currentCartQty + 1
+      if (matched.track_inventory && availableStock > 0 && nextInitialQty > availableStock) {
+        nextInitialQty = Math.floor(availableStock)
+      }
+    }
+
     // Open the Quantity / Weight selector window immediately for any scanned item
     playScanBeep('success')
     setSelectedProduct(matched)
-    setSelectedInitialQty(currentCartQty)
+    setSelectedInitialQty(nextInitialQty)
     setIsQtyModalOpen(true)
     setLastScannedInfo({
       barcode: cleanCode,
@@ -461,17 +471,21 @@ export const POSPage: React.FC = () => {
         onEditItem={handleEditCartItem}
       />
 
-      {/* Interactive Weight & Quantity Dialog */}
-      <ProductQuantityModal
-        isOpen={isQtyModalOpen}
-        product={selectedProduct}
-        currentCartQuantity={selectedInitialQty}
-        onClose={() => {
-          setIsQtyModalOpen(false)
-          setSelectedProduct(null)
-        }}
-        onConfirm={handleConfirmQuantity}
-      />
+      {/* Interactive Weight & Quantity Dialog (mounted only while open so hooks & state always reset cleanly) */}
+      {isQtyModalOpen && selectedProduct && (
+        <ProductQuantityModal
+          isOpen={isQtyModalOpen}
+          product={selectedProduct}
+          currentCartQuantity={selectedInitialQty}
+          onClose={() => {
+            setIsQtyModalOpen(false)
+            setSelectedProduct(null)
+            ;(document.activeElement as HTMLElement)?.blur?.()
+          }}
+          onConfirm={handleConfirmQuantity}
+          onScanDifferentBarcode={(code) => handleBarcodeScan(code)}
+        />
+      )}
 
       {/* Quick-Add Unknown Scanned Barcode Modal on POS Screen */}
       <Modal
@@ -707,7 +721,11 @@ export const POSPage: React.FC = () => {
       {/* Thermal Receipt Preview Modal */}
       <ReceiptModal
         isOpen={isReceiptOpen}
-        onClose={() => setIsReceiptOpen(false)}
+        onClose={() => {
+          setIsReceiptOpen(false)
+          setCompletedOrder(null)
+          ;(document.activeElement as HTMLElement)?.blur?.()
+        }}
         orderData={completedOrder}
       />
 
