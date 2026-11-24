@@ -15,6 +15,7 @@ export interface Category {
 }
 
 import { type ProductDiscountTier, parseDiscountTiers } from '../lib/discountHelper'
+import { formatProductName } from '../lib/formatters'
 
 export type { ProductDiscountTier }
 export type ProductDiscountType = 'NONE' | 'PERCENT' | 'FLAT' | 'QTY_PERCENT' | 'QTY_FLAT' | 'QTY_TIERS'
@@ -90,7 +91,7 @@ export function normalizeProduct(raw: any, shopId: string = 'default'): Product 
     categoryColor: raw.categoryColor || raw.category_color || '#6366f1',
     item_code: raw.item_code || raw.itemCode || '',
     itemCode: raw.itemCode || raw.item_code || '',
-    name: raw.name || '',
+    name: formatProductName(raw.name || ''),
     description: raw.description || '',
     price: Number(raw.price) || 0,
     cost_price: raw.cost_price !== undefined ? Number(raw.cost_price) : (raw.costPrice !== undefined ? Number(raw.costPrice) : undefined),
@@ -129,7 +130,7 @@ export function normalizeCategory(raw: any, shopId: string = 'default'): Categor
   return {
     id: raw.id || '',
     shop_id: raw.shop_id || raw.shopId || shopId,
-    name: raw.name || '',
+    name: formatProductName(raw.name || ''),
     code_prefix: raw.code_prefix || raw.codePrefix || '',
     codePrefix: raw.codePrefix || raw.code_prefix || '',
     color: raw.color || '#6366f1',

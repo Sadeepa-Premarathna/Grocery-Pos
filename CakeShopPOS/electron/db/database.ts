@@ -875,6 +875,49 @@ export const getDatabase = async (): Promise<POSDatabase> => {
       console.warn('[Migration-24] Cashier PIN update error:', e)
     }
 
+    // Migration 25: Professionally capitalize (Title Case) all existing product names
+    try {
+      const formatTitleCase = (raw?: string | null): string => {
+        const cleaned = String(raw || '').trim().replace(/\s+/g, ' ')
+        if (!cleaned) return ''
+        return cleaned
+          .split(' ')
+          .map((word) =>
+            word
+              .split('-')
+              .map((part) => {
+                if (!part || /^\d/.test(part)) return part
+                return part.charAt(0).toUpperCase() + part.slice(1)
+              })
+              .join('-')
+          )
+          .join(' ')
+      }
+
+      const stmt = db.prepare(`SELECT id, name FROM products WHERE name IS NOT NULL AND TRIM(name) != '';`)
+      const updates: Array<[string, string]> = []
+      while (stmt.step()) {
+        const row = stmt.getAsObject() as { id: string; name: string }
+        const formatted = formatTitleCase(row.name)
+        if (formatted && formatted !== row.name) {
+          updates.push([formatted, row.id])
+        }
+      }
+      stmt.free()
+
+      if (updates.length > 0) {
+        for (const [formattedName, id] of updates) {
+          db.run(
+            `UPDATE products SET name = ?, sync_status = 'pending', updated_at = datetime('now') WHERE id = ?;`,
+            [formattedName, id]
+          )
+        }
+        console.log(`[Migration-25] Formatted ${updates.length} existing product names to professional Title Case.`)
+      }
+    } catch (e) {
+      console.warn('[Migration-25] Product name capitalization notice:', e)
+    }
+
     console.log(`[Migration] All migrations applied. DB version set to ${MASTER_DB_VERSION}.`)
   }
 

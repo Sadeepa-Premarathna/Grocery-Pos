@@ -290,6 +290,19 @@ function normalizeCloudRow(table: string, cloudRow: any): any {
       row.shop_id = row.shop_id || defaultShopId
       row.barcode = row.barcode ? String(row.barcode).trim() : null
       row.item_code = row.item_code || row.barcode || `ITM-${String(row.id).slice(0, 8)}`
+      if (row.name) {
+        row.name = String(row.name)
+          .trim()
+          .replace(/\s+/g, ' ')
+          .split(' ')
+          .map((w) =>
+            w
+              .split('-')
+              .map((part) => (!part || /^\d/.test(part) ? part : part.charAt(0).toUpperCase() + part.slice(1)))
+              .join('-')
+          )
+          .join(' ')
+      }
       break
     case 'inventory':
       row.id = row.id || `inv-${row.product_id}`
