@@ -44,6 +44,8 @@ import dayjs from 'dayjs'
 
 export const SuppliersPage: React.FC = () => {
   const currentShop = useAppStore((s) => s.currentShop)
+  const currentUser = useAppStore((s) => s.currentUser)
+  const isCashier = (currentUser?.role || 'cashier') === 'cashier'
 
   // Data states
   const [suppliers, setSuppliers] = useState<SupplierDto[]>([])
@@ -256,6 +258,10 @@ export const SuppliersPage: React.FC = () => {
 
   // ── Delete Supplier Handler ─────────────────────────────────────────────────
   const handleDeleteSupplier = async (id: string, name: string) => {
+    if (isCashier) {
+      message.warning('Only Owner or Manager can delete suppliers.')
+      return
+    }
     try {
       await suppliersApi.delete(id)
       message.success(`Supplier "${name}" deleted`)
@@ -482,35 +488,38 @@ export const SuppliersPage: React.FC = () => {
               </Button>
             </Tooltip>
 
-            {/* Edit Supplier */}
-            <Tooltip title="Edit Supplier Details">
-              <Button
-                size="middle"
-                icon={<Edit2 size={14} />}
-                onClick={() => {
-                  setEditingSupplier(sup)
-                  setIsAddSupplierModalOpen(true)
-                }}
-                style={{ borderRadius: 8, color: '#475569' }}
-              />
-            </Tooltip>
+            {/* Edit & Delete Supplier (Owner / Manager / Admin only) */}
+            {!isCashier && (
+              <>
+                <Tooltip title="Edit Supplier Details">
+                  <Button
+                    size="middle"
+                    icon={<Edit2 size={14} />}
+                    onClick={() => {
+                      setEditingSupplier(sup)
+                      setIsAddSupplierModalOpen(true)
+                    }}
+                    style={{ borderRadius: 8, color: '#475569' }}
+                  />
+                </Tooltip>
 
-            {/* Delete Supplier */}
-            <Popconfirm
-              title="Delete Supplier?"
-              description={`Are you sure you want to remove "${sup.name}"? Past bills will be retained.`}
-              onConfirm={() => handleDeleteSupplier(sup.id, sup.name)}
-              okText="Delete"
-              okButtonProps={{ danger: true }}
-              cancelText="Cancel"
-            >
-              <Button
-                size="middle"
-                danger
-                icon={<Trash2 size={14} />}
-                style={{ borderRadius: 8 }}
-              />
-            </Popconfirm>
+                <Popconfirm
+                  title="Delete Supplier?"
+                  description={`Are you sure you want to remove "${sup.name}"? Past bills will be retained.`}
+                  onConfirm={() => handleDeleteSupplier(sup.id, sup.name)}
+                  okText="Delete"
+                  okButtonProps={{ danger: true }}
+                  cancelText="Cancel"
+                >
+                  <Button
+                    size="middle"
+                    danger
+                    icon={<Trash2 size={14} />}
+                    style={{ borderRadius: 8 }}
+                  />
+                </Popconfirm>
+              </>
+            )}
           </Space>
         )
       }
@@ -674,42 +683,45 @@ export const SuppliersPage: React.FC = () => {
             Record Payment
           </Button>
 
-          {/* Add Supplier */}
-          <Button
-            icon={<Plus size={16} />}
-            onClick={() => {
-              setEditingSupplier(null)
-              setIsAddSupplierModalOpen(true)
-            }}
-            style={{
-              borderRadius: 10,
-              height: 40,
-              fontWeight: 700,
-              background: '#ffffff',
-              borderColor: '#64748b',
-              color: '#334155'
-            }}
-          >
-            New Supplier
-          </Button>
+          {/* Add Supplier & Inward Bill (GRN) — Owner / Manager / Admin only */}
+          {!isCashier && (
+            <>
+              <Button
+                icon={<Plus size={16} />}
+                onClick={() => {
+                  setEditingSupplier(null)
+                  setIsAddSupplierModalOpen(true)
+                }}
+                style={{
+                  borderRadius: 10,
+                  height: 40,
+                  fontWeight: 700,
+                  background: '#ffffff',
+                  borderColor: '#64748b',
+                  color: '#334155'
+                }}
+              >
+                New Supplier
+              </Button>
 
-          {/* Inward Bill (GRN) Button */}
-          <Button
-            type="primary"
-            icon={<Receipt size={16} />}
-            onClick={() => setIsGRNModalOpen(true)}
-            style={{
-              borderRadius: 10,
-              height: 40,
-              padding: '0 20px',
-              fontWeight: 700,
-              background: '#16a34a',
-              borderColor: '#16a34a',
-              boxShadow: '0 4px 12px rgba(22, 163, 74, 0.25)'
-            }}
-          >
-            + Receive Bill (GRN)
-          </Button>
+              <Button
+                type="primary"
+                icon={<Receipt size={16} />}
+                onClick={() => setIsGRNModalOpen(true)}
+                style={{
+                  borderRadius: 10,
+                  height: 40,
+                  padding: '0 20px',
+                  fontWeight: 700,
+                  background: '#16a34a',
+                  borderColor: '#16a34a',
+                  boxShadow: '0 4px 12px rgba(22, 163, 74, 0.25)'
+                }}
+              >
+                + Receive Bill (GRN)
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -1404,7 +1416,7 @@ export const SuppliersPage: React.FC = () => {
       {/* ───── Modals ───── */}
       {/* 1. Add / Edit Supplier Modal */}
       <AddSupplierModal
-        open={isAddSupplierModalOpen}
+        open={!isCashier && isAddSupplierModalOpen}
         onClose={() => {
           setIsAddSupplierModalOpen(false)
           setEditingSupplier(null)
@@ -1432,7 +1444,7 @@ export const SuppliersPage: React.FC = () => {
 
       {/* 3. Receive Supplier Delivery Bill (GRN) Modal */}
       <SupplierGRNModal
-        open={isGRNModalOpen}
+        open={!isCashier && isGRNModalOpen}
         onClose={() => setIsGRNModalOpen(false)}
         onSuccess={() => {
           fetchData()
