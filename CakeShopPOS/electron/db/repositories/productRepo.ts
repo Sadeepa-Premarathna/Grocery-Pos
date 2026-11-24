@@ -1,6 +1,6 @@
 import { getDatabase } from '../database'
 import { v4 as uuidv4 } from 'uuid'
-import { getActiveBatchesMap, type StockBatchRow } from './stockBatchHelper'
+import { getActiveBatchesMap, ensureInitialBatchIfNeeded, type StockBatchRow } from './stockBatchHelper'
 
 const KATUGASTOTA_ID = 'b0000000-0000-0000-0000-000000000001'
 
@@ -260,19 +260,27 @@ export const productRepo = {
     )
 
     // Ensure inventory record exists if initialStock or current_stock is provided
-    const initialQty = Number(product.initialStock ?? product.current_stock ?? product.currentStock ?? 0)
+    const initialQty = Number(product.initialStock ?? product.initial_stock ?? product.current_stock ?? product.currentStock ?? 0)
     if (initialQty > 0 || product.track_inventory) {
       db.run(
         `
-        INSERT INTO inventory (id, product_id, shop_id, quantity, min_quantity, updated_at)
-        VALUES (?, ?, ?, ?, ?, datetime('now'))
+        INSERT INTO inventory (id, product_id, shop_id, quantity, min_quantity, sync_status, updated_at)
+        VALUES (?, ?, ?, ?, ?, 'pending', datetime('now'))
         ON CONFLICT(product_id) DO UPDATE SET
           quantity = CASE WHEN excluded.quantity > 0 AND inventory.quantity = 0 THEN excluded.quantity ELSE inventory.quantity END,
+          min_quantity = excluded.min_quantity,
           shop_id = excluded.shop_id,
+          sync_status = 'pending',
           updated_at = datetime('now');
       `,
         ['inv-' + targetId, targetId, shopId, initialQty, Number(product.min_quantity || 5)]
       )
+
+      if (initialQty > 0) {
+        const sellPrice = Number(product.price) || 0
+        const costPriceVal = Number(product.cost_price ?? product.costPrice ?? 0) || 0
+        ensureInitialBatchIfNeeded(db, targetId, shopId, initialQty, sellPrice, costPriceVal)
+      }
     }
 
     // Enqueue in sync_queue for automatic cloud sync

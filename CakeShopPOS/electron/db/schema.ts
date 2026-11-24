@@ -74,9 +74,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_products_shop_item_code ON products(shop_i
 CREATE TABLE IF NOT EXISTS inventory (
     id            TEXT PRIMARY KEY,
     product_id    TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    shop_id       TEXT DEFAULT 'b0000000-0000-0000-0000-000000000001',
     quantity      REAL NOT NULL DEFAULT 0,
     min_quantity  REAL DEFAULT 5,
     updated_at    TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    sync_status   TEXT DEFAULT 'pending',
     UNIQUE(product_id)
 );
 

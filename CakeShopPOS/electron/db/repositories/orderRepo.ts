@@ -140,7 +140,7 @@ export const orderRepo = {
       )
 
       db.run(
-        `UPDATE inventory SET quantity = quantity - ?, updated_at = datetime('now') WHERE product_id = ?`,
+        `UPDATE inventory SET quantity = quantity - ?, sync_status = 'pending', updated_at = datetime('now') WHERE product_id = ?`,
         [item.quantity, item.product_id]
       )
 

@@ -91,11 +91,12 @@ export const inventoryRepo = {
     // 1. Update Inventory Table
     db.run(
       `
-      INSERT INTO inventory (id, product_id, shop_id, quantity, updated_at)
-      VALUES (?, ?, ?, ?, datetime('now'))
+      INSERT INTO inventory (id, product_id, shop_id, quantity, sync_status, updated_at)
+      VALUES (?, ?, ?, ?, 'pending', datetime('now'))
       ON CONFLICT(product_id) DO UPDATE SET
         quantity = excluded.quantity,
         shop_id = excluded.shop_id,
+        sync_status = 'pending',
         updated_at = datetime('now')
     `,
       [uuidv4(), movement.productId, shopId, qtyAfter]

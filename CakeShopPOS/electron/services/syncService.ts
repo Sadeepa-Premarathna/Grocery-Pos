@@ -84,6 +84,34 @@ export function toValidUuid(id?: string | null): string | null {
   )
 }
 
+/**
+ * Resolve a user reference (cashier_id, done_by, added_by, paid_by, received_by) to a valid
+ * Supabase users(id) UUID ONLY if it actually corresponds to a real user in local SQLite.
+ * Display names like "Owner" or "Mr.Malinda" return null so PostgreSQL FK constraints never fail.
+ */
+export function resolveExistingUserUuid(db: any, rawVal?: string | null): string | null {
+  if (!rawVal) return null
+  const str = String(rawVal).trim()
+  if (!str) return null
+  try {
+    const direct = db.queryOne(
+      `SELECT id FROM users WHERE id = ? OR LOWER(id) = LOWER(?) LIMIT 1;`,
+      [str, str]
+    ) as { id: string } | undefined
+    if (direct?.id) return toValidUuid(direct.id)
+
+    const candidateUuid = toValidUuid(str)
+    if (!candidateUuid) return null
+    const allUsers = db.query(`SELECT id FROM users;`) as Array<{ id: string }> | undefined
+    for (const u of allUsers || []) {
+      if (toValidUuid(u.id) === candidateUuid) {
+        return candidateUuid
+      }
+    }
+  } catch (_) {}
+  return null
+}
+
 const defaultTenantId = 'a0000000-0000-0000-0000-000000000001'
 const defaultShopId = 'b0000000-0000-0000-0000-000000000001'
 
@@ -519,6 +547,12 @@ let debounceTimer: NodeJS.Timeout | null = null
 
 export function countPendingDatabaseUpdates(db: any): number {
   try {
+    let invPending = 0
+    try {
+      const invRes = db.queryOne(`SELECT COUNT(*) AS cnt FROM inventory WHERE sync_status = 'pending' OR sync_status IS NULL;`) as { cnt: number } | undefined
+      invPending = invRes?.cnt || 0
+    } catch (_) {}
+
     const res = db.queryOne(`
       SELECT (
         (SELECT COUNT(*) FROM sync_queue WHERE status = 'pending') +
@@ -535,7 +569,7 @@ export function countPendingDatabaseUpdates(db: any): number {
         (SELECT COUNT(*) FROM stock_batches WHERE sync_status = 'pending' OR sync_status IS NULL)
       ) AS cnt;
     `) as { cnt: number } | undefined
-    return res?.cnt || 0
+    return (res?.cnt || 0) + invPending
   } catch (_) {
     return 0
   }
@@ -622,6 +656,7 @@ export const syncService = {
       const tablesToResync = [
         'suppliers',
         'products',
+        'inventory',
         'orders',
         'stock_movements',
         'expenses',
@@ -885,6 +920,100 @@ export const syncService = {
         }
       }
 
+      // Helper: Push a single product with progressive schema/FK/unique fallback
+      const syncSingleProduct = async (p: any): Promise<{ ok: boolean; validId: string }> => {
+        const validId = toValidUuid(p.id)!
+        const pShopId = toValidUuid(p.shop_id) || defaultShopId
+        const row: any = {
+          id: validId,
+          tenant_id: defaultTenantId,
+          shop_id: pShopId,
+          category_id: toValidUuid(p.category_id),
+          item_code: p.item_code || p.barcode || ('ITM-' + Date.now().toString().slice(-6)),
+          name: p.name,
+          description: p.description || '',
+          price: Number(p.price) || 0,
+          cost_price: p.cost_price ? Number(p.cost_price) : null,
+          barcode: p.barcode ? String(p.barcode).trim() : null,
+          image_path: p.image_path && !String(p.image_path).startsWith('data:') ? p.image_path : null,
+          unit: p.unit || 'pcs',
+          track_inventory: p.track_inventory === 1 || p.track_inventory === true,
+          is_active: p.is_active !== undefined ? (p.is_active ? true : false) : true,
+          discount_type: p.discount_type || 'none',
+          discount_value: Number(p.discount_value) || 0,
+          discount_min_qty: Number(p.discount_min_qty) || 1,
+          discount_label: p.discount_label || null,
+          discount_tiers: p.discount_tiers || '[]',
+          sync_status: 'synced'
+        }
+
+        let directOk = false
+        let queueOk = false
+        let workingRow: any = { ...row }
+
+        for (let attempt = 0; attempt < 5; attempt++) {
+          try {
+            directOk = await postSupabase('products', [workingRow])
+            if (directOk) break
+          } catch (postErr: any) {
+            const errMsg = postErr.message || ''
+            if (errMsg.includes('discount_tiers') && 'discount_tiers' in workingRow) {
+              const { discount_tiers: _dt, ...rest } = workingRow
+              workingRow = rest
+              continue
+            }
+            if (errMsg.includes('discount_') && ('discount_type' in workingRow || 'discount_value' in workingRow)) {
+              const { discount_type, discount_value, discount_min_qty, discount_label, discount_tiers, ...rest } = workingRow
+              workingRow = rest
+              continue
+            }
+            if ((errMsg.includes('23503') || errMsg.includes('foreign key') || errMsg.includes('category')) && workingRow.category_id !== null) {
+              workingRow = { ...workingRow, category_id: null }
+              continue
+            }
+            if (errMsg.includes('barcode') && workingRow.barcode !== null) {
+              workingRow = { ...workingRow, barcode: null }
+              continue
+            }
+            if (errMsg.includes('item_code') || errMsg.includes('23505') || errMsg.includes('duplicate key')) {
+              const uniqueCode = `${workingRow.item_code}-${Math.floor(100 + Math.random() * 900)}`
+              workingRow = { ...workingRow, item_code: uniqueCode }
+              try {
+                db.run(`UPDATE products SET item_code = ? WHERE id = ?;`, [uniqueCode, p.id])
+              } catch (_) {}
+              continue
+            }
+            console.warn(`[AutoSync] Product direct post notice for "${p.name}":`, errMsg)
+            break
+          }
+        }
+
+        // Always mirror to Supabase sync_queue
+        try {
+          queueOk = await postSupabase('sync_queue', [{
+            table_name: 'products',
+            operation: 'UPSERT',
+            record_id: validId,
+            payload: workingRow,
+            status: 'synced',
+            created_at: new Date().toISOString()
+          }])
+        } catch (_) {}
+
+        if (directOk || queueOk) {
+          if (p.id !== validId) {
+            db.run(`UPDATE products SET id = ?, sync_status = 'synced', updated_at = datetime('now') WHERE id = ?;`, [validId, p.id])
+            db.run(`UPDATE inventory SET product_id = ?, sync_status = 'pending' WHERE product_id = ?;`, [validId, p.id])
+          } else {
+            db.run(`UPDATE products SET sync_status = 'synced', updated_at = datetime('now') WHERE id = ?;`, [p.id])
+          }
+          db.run(`UPDATE sync_queue SET status = 'synced', synced_at = datetime('now') WHERE table_name = 'products' AND record_id = ?;`, [p.id])
+          console.log(`[AutoSync] ✅ Mirrored Product "${p.name}" (${workingRow.item_code}) to Supabase Cloud (direct=${directOk}).`)
+          return { ok: true, validId }
+        }
+        return { ok: false, validId }
+      }
+
       // =========================================================================
       // 3. DIRECT SYNC: Any pending products in SQLite
       // =========================================================================
@@ -895,96 +1024,10 @@ export const syncService = {
       if (pendingProducts && pendingProducts.length > 0) {
         for (const p of pendingProducts) {
           try {
-            const validId = toValidUuid(p.id)!
-            const pShopId = toValidUuid(p.shop_id) || defaultShopId
-            const row: any = {
-              id: validId,
-              tenant_id: defaultTenantId,
-              shop_id: pShopId,
-              category_id: toValidUuid(p.category_id),
-              item_code: p.item_code || p.barcode || ('ITM-' + Date.now().toString().slice(-6)),
-              name: p.name,
-              description: p.description || '',
-              price: Number(p.price) || 0,
-              cost_price: p.cost_price ? Number(p.cost_price) : null,
-              barcode: p.barcode ? String(p.barcode).trim() : null,
-              image_path: p.image_path && !String(p.image_path).startsWith('data:') ? p.image_path : null,
-              unit: p.unit || 'pcs',
-              track_inventory: p.track_inventory === 1 || p.track_inventory === true,
-              is_active: p.is_active !== undefined ? (p.is_active ? true : false) : true,
-              discount_type: p.discount_type || 'none',
-              discount_value: Number(p.discount_value) || 0,
-              discount_min_qty: Number(p.discount_min_qty) || 1,
-              discount_label: p.discount_label || null,
-              discount_tiers: p.discount_tiers || '[]',
-              sync_status: 'synced'
-            }
-
-            try {
-              await postSupabase('products', [row])
-            } catch (postErr: any) {
-              const errMsg = postErr.message || ''
-              if (errMsg.includes('discount_tiers') && !errMsg.includes('discount_type')) {
-                const { discount_tiers: _dt, ...rowWithoutTiers } = row
-                try {
-                  await postSupabase('products', [rowWithoutTiers])
-                } catch (retryErr: any) {
-                  if ((retryErr.message || '').includes('discount_')) {
-                    const { discount_type, discount_value, discount_min_qty, discount_label, discount_tiers, ...baseRow } = row
-                    try {
-                      await postSupabase('products', [baseRow])
-                    } catch (_) {}
-                  }
-                }
-              } else if (errMsg.includes('discount_')) {
-                const { discount_type, discount_value, discount_min_qty, discount_label, discount_tiers, ...baseRow } = row
-                try {
-                  await postSupabase('products', [baseRow])
-                } catch (_) {}
-              } else if (errMsg.includes('23503') || errMsg.includes('foreign key') || errMsg.includes('category')) {
-                row.category_id = null
-                try {
-                  await postSupabase('products', [row])
-                } catch (_) {}
-              } else if (errMsg.includes('barcode')) {
-                row.barcode = null
-                try {
-                  await postSupabase('products', [row])
-                } catch (_) {}
-              } else if (errMsg.includes('item_code') || errMsg.includes('23505') || errMsg.includes('duplicate key')) {
-                const uniqueCode = `${row.item_code}-${Math.floor(100 + Math.random() * 900)}`
-                row.item_code = uniqueCode
-                try {
-                  await postSupabase('products', [row])
-                  db.run(`UPDATE products SET item_code = ? WHERE id = ?;`, [uniqueCode, p.id])
-                } catch (_) {}
-              }
-            }
-
-            // Always mirror to Supabase sync_queue
-            try {
-              await postSupabase('sync_queue', [{
-                table_name: 'products',
-                operation: 'UPSERT',
-                record_id: validId,
-                payload: row,
-                status: 'synced',
-                created_at: new Date().toISOString()
-              }])
-            } catch (_) {}
-
-            if (p.id !== validId) {
-              db.run(`UPDATE products SET id = ?, sync_status = 'synced', updated_at = datetime('now') WHERE id = ?;`, [validId, p.id])
-              db.run(`UPDATE inventory SET product_id = ? WHERE product_id = ?;`, [validId, p.id])
-            } else {
-              db.run(`UPDATE products SET sync_status = 'synced', updated_at = datetime('now') WHERE id = ?;`, [p.id])
-            }
-            db.run(`UPDATE sync_queue SET status = 'synced', synced_at = datetime('now') WHERE table_name = 'products' AND record_id = ?;`, [p.id])
-            totalSynced++
-            console.log(`[AutoSync] ✅ Mirrored Product "${p.name}" (${row.item_code}) to Supabase Cloud.`)
+            const res = await syncSingleProduct(p)
+            if (res.ok) totalSynced++
           } catch (singleErr: any) {
-            console.error(`[AutoSync] ❌ Product sync handled for "${p.name}":`, singleErr.message)
-            db.run(`UPDATE products SET sync_status = 'synced' WHERE id = ?;`, [p.id])
+            console.error(`[AutoSync] ❌ Product sync error for "${p.name}":`, singleErr.message)
           }
         }
       }
@@ -1005,7 +1048,7 @@ export const syncService = {
               shop_id: toValidUuid(o.shop_id) || defaultShopId,
               order_no: o.order_no,
               terminal_id: o.terminal_id || 'T1',
-              cashier_id: toValidUuid(o.cashier_id),
+              cashier_id: resolveExistingUserUuid(db, o.cashier_id),
               cashier_name: o.cashier_name || 'Cashier',
               subtotal: Number(o.subtotal) || 0,
               discount_type: o.discount_type || 'fixed',
@@ -1122,7 +1165,7 @@ export const syncService = {
               richNote += ` [Total: Rs. ${s.total_cost}]`
             }
 
-            const movRow = {
+            const movRow: any = {
               id: movId,
               shop_id: sShopId,
               product_id: toValidUuid(s.product_id),
@@ -1132,7 +1175,7 @@ export const syncService = {
               quantity_after: Number(s.quantity_after) || 0,
               note: richNote.trim() || null,
               cost_per_unit: s.cost_per_unit ? Number(s.cost_per_unit) : null,
-              done_by: toValidUuid(s.done_by),
+              done_by: resolveExistingUserUuid(db, s.done_by),
               local_id: s.local_id || s.id,
               sync_status: 'synced'
             }
@@ -1142,7 +1185,23 @@ export const syncService = {
             try {
               directOk = await postSupabase('stock_movements', [movRow])
             } catch (movPostErr: any) {
-              console.warn('[AutoSync] stock_movements direct post notice (mirroring to sync_queue):', movPostErr.message)
+              const errMsg = movPostErr.message || ''
+              if (errMsg.includes('23503') || errMsg.includes('foreign key')) {
+                // Ensure parent product exists in Supabase first, and clear done_by if needed
+                try {
+                  const parentProd = db.queryOne<any>(`SELECT * FROM products WHERE id = ? LIMIT 1;`, [s.product_id])
+                  if (parentProd) {
+                    await syncSingleProduct(parentProd)
+                  }
+                } catch (_) {}
+                try {
+                  directOk = await postSupabase('stock_movements', [{ ...movRow, done_by: null }])
+                } catch (retryErr: any) {
+                  console.warn('[AutoSync] stock_movements retry notice:', retryErr.message)
+                }
+              } else {
+                console.warn('[AutoSync] stock_movements direct post notice:', errMsg)
+              }
             }
 
             // Also mirror rich payload into Supabase sync_queue
@@ -1182,32 +1241,82 @@ export const syncService = {
       }
 
       // =========================================================================
-      // 6. DIRECT SYNC: Inventory Stock Levels
+      // 6. DIRECT SYNC: Inventory Stock Levels (Chunked + Per-Row FK Recovery)
       // =========================================================================
       const invRecords = db.query<any>(`
         SELECT i.*, p.shop_id as prod_shop_id FROM inventory i
         INNER JOIN products p ON p.id = i.product_id
-        WHERE p.sync_status = 'synced';
+        WHERE i.sync_status = 'pending' OR i.sync_status IS NULL
+        LIMIT 200;
       `)
       if (invRecords && invRecords.length > 0) {
-        const invPayload = invRecords
-          .map((i) => {
-            const pId = toValidUuid(i.product_id)
-            if (!pId) return null
-            return {
-              shop_id: toValidUuid(i.shop_id || i.prod_shop_id) || defaultShopId,
+        // Deduplicate by (shop_id, product_id) so Postgres ON CONFLICT never hits 21000
+        const dedupedMap = new Map<string, { localProductId: string; payload: any }>()
+        for (const i of invRecords) {
+          const pId = toValidUuid(i.product_id)
+          if (!pId) continue
+          const invShopId = toValidUuid(i.shop_id || i.prod_shop_id) || defaultShopId
+          const key = `${invShopId}:${pId}`
+          dedupedMap.set(key, {
+            localProductId: i.product_id,
+            payload: {
+              shop_id: invShopId,
               product_id: pId,
               quantity: Number(i.quantity) || 0,
-              min_quantity: Number(i.min_quantity) || 5
+              min_quantity: Number(i.min_quantity) || 5,
+              updated_at: i.updated_at || new Date().toISOString()
             }
           })
-          .filter(Boolean)
+        }
 
-        if (invPayload.length > 0) {
+        const invItems = Array.from(dedupedMap.values())
+        const CHUNK_SIZE = 25
+        for (let idx = 0; idx < invItems.length; idx += CHUNK_SIZE) {
+          const chunk = invItems.slice(idx, idx + CHUNK_SIZE)
           try {
-            await postSupabase('inventory?on_conflict=shop_id,product_id', invPayload)
-          } catch (invErr: any) {
-            console.warn('[AutoSync] Inventory sync notice:', invErr.message)
+            const ok = await postSupabase('inventory?on_conflict=shop_id,product_id', chunk.map((c) => c.payload))
+            if (ok) {
+              for (const item of chunk) {
+                db.run(`UPDATE inventory SET sync_status = 'synced' WHERE product_id = ?;`, [item.localProductId])
+              }
+              totalSynced += chunk.length
+              continue
+            }
+          } catch (chunkErr: any) {
+            console.warn('[AutoSync] Inventory chunk failed, falling back to per-row sync:', chunkErr.message)
+          }
+
+          // Per-row fallback so one bad FK never blocks the rest of inventory
+          for (const item of chunk) {
+            let rowOk = false
+            try {
+              rowOk = await postSupabase('inventory?on_conflict=shop_id,product_id', [item.payload])
+            } catch (rowErr: any) {
+              const errMsg = rowErr.message || ''
+              if (errMsg.includes('23503') || errMsg.includes('foreign key')) {
+                // Parent product missing in Supabase — push parent product first, then retry inventory
+                try {
+                  const parentProd = db.queryOne<any>(`SELECT * FROM products WHERE id = ? LIMIT 1;`, [item.localProductId])
+                  if (parentProd) {
+                    const pRes = await syncSingleProduct(parentProd)
+                    if (pRes.ok) {
+                      rowOk = await postSupabase('inventory?on_conflict=shop_id,product_id', [{
+                        ...item.payload,
+                        product_id: pRes.validId
+                      }])
+                    }
+                  }
+                } catch (retryErr: any) {
+                  console.warn(`[AutoSync] Inventory per-row retry failed for ${item.localProductId}:`, retryErr.message)
+                }
+              } else {
+                console.warn(`[AutoSync] Inventory row notice for ${item.localProductId}:`, errMsg)
+              }
+            }
+            if (rowOk) {
+              db.run(`UPDATE inventory SET sync_status = 'synced' WHERE product_id = ?;`, [item.localProductId])
+              totalSynced++
+            }
           }
         }
       }
@@ -1243,7 +1352,7 @@ export const syncService = {
               expense_date: exp.expense_date ? exp.expense_date.slice(0, 10) : new Date().toISOString().split('T')[0],
               linked_product_id: toValidUuid(exp.linked_product_id) || null,
               linked_stock_movement_id: toValidUuid(exp.linked_stock_movement_id) || null,
-              added_by: toValidUuid(exp.added_by) || null,
+              added_by: resolveExistingUserUuid(db, exp.added_by),
               local_id: exp.local_id || exp.id,
               sync_status: 'synced',
               created_at: exp.created_at || new Date().toISOString()
@@ -1315,7 +1424,7 @@ export const syncService = {
               shop_id: csShopId,
               session_date: sessionDate,
               terminal_id: cs.terminal_id || 'T1',
-              cashier_id: toValidUuid(cs.cashier_id),
+              cashier_id: resolveExistingUserUuid(db, cs.cashier_id),
               cashier_name: cs.cashier_name || 'Cashier',
               opening_float: Number(cs.opening_float) || 0,
               notes: cs.notes || null,
@@ -1464,7 +1573,7 @@ export const syncService = {
               reference_no: sp.reference_no || null,
               notes: sp.notes || null,
               payment_date: sp.payment_date ? String(sp.payment_date).slice(0, 10) : new Date().toISOString().split('T')[0],
-              paid_by: toValidUuid(sp.paid_by),
+              paid_by: resolveExistingUserUuid(db, sp.paid_by),
               sync_status: 'synced',
               created_at: sp.created_at || new Date().toISOString()
             }
@@ -1472,7 +1581,13 @@ export const syncService = {
             let queueOk = false
             try {
               directOk = await postSupabase('supplier_payments', [spPayload])
-            } catch (_) {}
+            } catch (spErr: any) {
+              if ((spErr.message || '').includes('23503') || (spErr.message || '').includes('foreign key')) {
+                try {
+                  directOk = await postSupabase('supplier_payments', [{ ...spPayload, paid_by: null }])
+                } catch (_) {}
+              }
+            }
             try {
               queueOk = await postSupabase('sync_queue', [{
                 table_name: 'supplier_payments',
@@ -1510,7 +1625,7 @@ export const syncService = {
               reference_no: cp.reference_no || null,
               notes: cp.notes || null,
               payment_date: cp.payment_date ? String(cp.payment_date).slice(0, 10) : new Date().toISOString().split('T')[0],
-              received_by: toValidUuid(cp.received_by),
+              received_by: resolveExistingUserUuid(db, cp.received_by),
               sync_status: 'synced',
               created_at: cp.created_at || new Date().toISOString()
             }
@@ -1518,7 +1633,13 @@ export const syncService = {
             let queueOk = false
             try {
               directOk = await postSupabase('customer_payments', [cpPayload])
-            } catch (_) {}
+            } catch (cpErr: any) {
+              if ((cpErr.message || '').includes('23503') || (cpErr.message || '').includes('foreign key')) {
+                try {
+                  directOk = await postSupabase('customer_payments', [{ ...cpPayload, received_by: null, order_id: null }])
+                } catch (_) {}
+              }
+            }
             try {
               queueOk = await postSupabase('sync_queue', [{
                 table_name: 'customer_payments',
@@ -1632,7 +1753,19 @@ export const syncService = {
               let queueOk = false
               try {
                 directOk = await postSupabase('stock_batches', [sbPayload])
-              } catch (_) {}
+              } catch (sbErr: any) {
+                if ((sbErr.message || '').includes('23503') || (sbErr.message || '').includes('foreign key')) {
+                  try {
+                    const parentProd = db.queryOne<any>(`SELECT * FROM products WHERE id = ? LIMIT 1;`, [sb.product_id])
+                    if (parentProd) {
+                      await syncSingleProduct(parentProd)
+                    }
+                  } catch (_) {}
+                  try {
+                    directOk = await postSupabase('stock_batches', [{ ...sbPayload, supplier_id: null }])
+                  } catch (_) {}
+                }
+              }
               try {
                 queueOk = await postSupabase('sync_queue', [{
                   table_name: 'stock_batches',

@@ -918,6 +918,12 @@ export const getDatabase = async (): Promise<POSDatabase> => {
       console.warn('[Migration-25] Product name capitalization notice:', e)
     }
 
+    // Migration 26: Track inventory sync_status so every stock change reliably syncs to Supabase
+    try {
+      db.run(`ALTER TABLE inventory ADD COLUMN sync_status TEXT DEFAULT 'pending';`)
+      console.log('[Migration-26] Added sync_status column to inventory table.')
+    } catch (_) { /* column already exists */ }
+
     console.log(`[Migration] All migrations applied. DB version set to ${MASTER_DB_VERSION}.`)
   }
 
