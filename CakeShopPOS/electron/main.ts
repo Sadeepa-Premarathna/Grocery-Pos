@@ -504,6 +504,7 @@ function setupIpcHandlers() {
   ipcMain.handle('printer:test-print', (_, printerName?: string) => printService.testPrint(printerName))
   ipcMain.handle('printer:print-expense-voucher', (_, { data, printerName }: any) => printService.printExpenseVoucher(data, printerName))
   ipcMain.handle('printer:print-cake-order-slip', (_, { data, printerName }: any) => printService.printCakeOrderReceipt(data, printerName))
+  ipcMain.handle('printer:open-cash-drawer', () => printService.openCashDrawer(mainWindow || undefined))
 
   ipcMain.handle('image:select-dialog', () => imageService.selectImageDialog())
   ipcMain.handle('image:save', (_, sourcePath) => imageService.saveProductImage(sourcePath))

@@ -580,6 +580,42 @@ export const SettingsPage: React.FC = () => {
             <Printer size={16} />
             {isTestingPrint ? 'Sending Command to Printer...' : `Print Test Receipt (${selectedPrinter || 'Select Printer'})`}
           </button>
+
+          <button
+            type="button"
+            disabled={!selectedPrinter}
+            onClick={async () => {
+              const api = (window as any).electronAPI
+              if (!api?.openCashDrawer) {
+                message.warning('Cash drawer control requires the Desktop POS app.')
+                return
+              }
+              const res = await api.openCashDrawer()
+              if (res?.success) {
+                message.success(`Cash drawer opened via ${res.printerUsed || 'Default Printer'}`)
+              } else {
+                message.warning(res?.message || 'Could not open cash drawer')
+              }
+            }}
+            style={{
+              width: '100%',
+              height: 38,
+              marginTop: 8,
+              borderRadius: 10,
+              background: '#ffffff',
+              color: selectedPrinter ? '#0f172a' : '#94a3b8',
+              border: '1.5px solid #cbd5e1',
+              fontSize: 12.5,
+              fontWeight: 700,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              cursor: selectedPrinter ? 'pointer' : 'not-allowed'
+            }}
+          >
+            <span>Test Cash Drawer Open (RJ11 / RJ25)</span>
+          </button>
         </SettingCard>
 
         {/* Cloud Sync */}

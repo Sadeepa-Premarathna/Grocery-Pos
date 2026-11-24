@@ -76,6 +76,7 @@ export interface ElectronAPI {
   getPrinters: () => Promise<any[]>
   printReceipt: (receiptData: any, printerName?: string, options?: { interactive?: boolean }) => Promise<{ success: boolean; message?: string; printerUsed?: string }>
   testPrint: (printerName?: string) => Promise<{ success: boolean; message?: string; printerUsed?: string }>
+  openCashDrawer: () => Promise<{ success: boolean; message?: string; printerUsed?: string }>
   
   // Image Storage (AppData)
   saveProductImage: (sourceFilePath: string) => Promise<{ success: boolean; relativePath?: string; error?: string }>
@@ -164,6 +165,7 @@ const electronAPI: ElectronAPI = {
   getPrinters: () => ipcRenderer.invoke('printer:get-printers'),
   printReceipt: (receiptData, printerName, options) => ipcRenderer.invoke('printer:print-receipt', { data: receiptData, printerName, options }),
   testPrint: (printerName) => ipcRenderer.invoke('printer:test-print', printerName),
+  openCashDrawer: () => ipcRenderer.invoke('printer:open-cash-drawer'),
   saveProductImage: (sourceFilePath) => ipcRenderer.invoke('image:save', sourceFilePath),
   saveBase64Image: (base64Data, prefix) => ipcRenderer.invoke('image:save-base64', { base64Data, prefix }),
   selectImageDialog: () => ipcRenderer.invoke('image:select-dialog'),

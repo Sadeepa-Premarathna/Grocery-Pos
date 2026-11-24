@@ -1,4 +1,5 @@
 import { app, BrowserWindow } from 'electron'
+import { execFile } from 'child_process'
 import fs from 'fs'
 import path from 'path'
 
@@ -260,6 +261,114 @@ async function executeHtmlPrint(
 }
 
 export const printService = {
+  /**
+   * Sends universal ESC/POS RJ11/RJ12/RJ25 cash drawer kick pulse (Pin 2 + Pin 5)
+   * directly to the machine's Windows Default receipt printer via winspool.drv RAW job.
+   */
+  openCashDrawer: async (win?: BrowserWindow): Promise<{ success: boolean; message?: string; printerUsed?: string }> => {
+    if (process.platform !== 'win32') {
+      return { success: false, message: 'Cash drawer kick is only supported on Windows.' }
+    }
+    try {
+      const systemPrinters = await printService.getPrinters(win)
+      if (!systemPrinters || systemPrinters.length === 0) {
+        return { success: false, message: 'No printers installed in Windows.' }
+      }
+      const { deviceName, isVirtual } = resolveTargetPrinter(systemPrinters)
+      if (!deviceName) {
+        return { success: false, message: 'No Windows default printer found.' }
+      }
+      if (isVirtual) {
+        console.log(`[PrintService] Skipping cash drawer kick on virtual printer "${deviceName}".`)
+        return { success: false, message: `Default printer "${deviceName}" is a virtual printer.`, printerUsed: deviceName }
+      }
+
+      const safePrinterName = deviceName.replace(/'/g, "''")
+      // Standard ESC/POS DK pulse for both Pin 2 (0x00) and Pin 5 (0x01): ESC p m t1 t2
+      const psScript = `
+$ErrorActionPreference = 'Stop'
+$code = @'
+using System;
+using System.Runtime.InteropServices;
+public class NexztRawDrawer {
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  public struct DOCINFO {
+    [MarshalAs(UnmanagedType.LPWStr)] public string pDocName;
+    [MarshalAs(UnmanagedType.LPWStr)] public string pOutputFile;
+    [MarshalAs(UnmanagedType.LPWStr)] public string pDataType;
+  }
+  [DllImport("winspool.Drv", EntryPoint = "OpenPrinterW", SetLastError = true, CharSet = CharSet.Unicode)]
+  public static extern bool OpenPrinter(string szPrinter, out IntPtr hPrinter, IntPtr pd);
+  [DllImport("winspool.Drv", EntryPoint = "ClosePrinter", SetLastError = true)]
+  public static extern bool ClosePrinter(IntPtr hPrinter);
+  [DllImport("winspool.Drv", EntryPoint = "StartDocPrinterW", SetLastError = true, CharSet = CharSet.Unicode)]
+  public static extern bool StartDocPrinter(IntPtr hPrinter, Int32 level, [In] ref DOCINFO di);
+  [DllImport("winspool.Drv", EntryPoint = "EndDocPrinter", SetLastError = true)]
+  public static extern bool EndDocPrinter(IntPtr hPrinter);
+  [DllImport("winspool.Drv", EntryPoint = "StartPagePrinter", SetLastError = true)]
+  public static extern bool StartPagePrinter(IntPtr hPrinter);
+  [DllImport("winspool.Drv", EntryPoint = "EndPagePrinter", SetLastError = true)]
+  public static extern bool EndPagePrinter(IntPtr hPrinter);
+  [DllImport("winspool.Drv", EntryPoint = "WritePrinter", SetLastError = true)]
+  public static extern bool WritePrinter(IntPtr hPrinter, IntPtr pBytes, Int32 dwCount, out Int32 dwWritten);
+
+  public static bool Kick(string printerName) {
+    IntPtr hPrinter;
+    if (!OpenPrinter(printerName, out hPrinter, IntPtr.Zero)) return false;
+    try {
+      DOCINFO di = new DOCINFO();
+      di.pDocName = "Nexzt Cash Drawer";
+      di.pDataType = "RAW";
+      if (!StartDocPrinter(hPrinter, 1, ref di)) return false;
+      try {
+        if (!StartPagePrinter(hPrinter)) return false;
+        byte[] bytes = new byte[] { 0x1B, 0x70, 0x00, 0x19, 0xFA, 0x1B, 0x70, 0x01, 0x19, 0xFA };
+        IntPtr unmanaged = Marshal.AllocCoTaskMem(bytes.Length);
+        try {
+          Marshal.Copy(bytes, 0, unmanaged, bytes.Length);
+          int written = 0;
+          bool ok = WritePrinter(hPrinter, unmanaged, bytes.Length, out written);
+          EndPagePrinter(hPrinter);
+          return ok && written == bytes.Length;
+        } finally {
+          Marshal.FreeCoTaskMem(unmanaged);
+        }
+      } finally {
+        EndDocPrinter(hPrinter);
+      }
+    } finally {
+      ClosePrinter(hPrinter);
+    }
+  }
+}
+'@
+if (-not ('NexztRawDrawer' -as [type])) { Add-Type -TypeDefinition $code }
+$ok = [NexztRawDrawer]::Kick('${safePrinterName}')
+if (-not $ok) { exit 1 }
+`
+
+      return await new Promise((resolve) => {
+        execFile(
+          'powershell.exe',
+          ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', psScript],
+          { windowsHide: true, timeout: 6000 },
+          (err) => {
+            if (err) {
+              console.warn(`[PrintService] Cash drawer kick failed on "${deviceName}":`, err.message)
+              resolve({ success: false, message: `Could not open cash drawer via "${deviceName}"`, printerUsed: deviceName })
+            } else {
+              console.log(`[PrintService] Cash drawer kick pulse sent via "${deviceName}"`)
+              resolve({ success: true, printerUsed: deviceName })
+            }
+          }
+        )
+      })
+    } catch (err: any) {
+      console.warn('[PrintService] Cash drawer error:', err?.message || err)
+      return { success: false, message: err?.message || 'Cash drawer error' }
+    }
+  },
+
   getPrinters: async (win?: BrowserWindow): Promise<any[]> => {
     try {
       if (win && !win.isDestroyed()) {

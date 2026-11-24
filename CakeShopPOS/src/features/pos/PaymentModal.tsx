@@ -242,6 +242,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, onO
           if (res && res.orderNo) {
             orderPayload.order_no = res.orderNo
           }
+          // Automatically kick open the RJ11/RJ12/RJ25 cash drawer connected to the receipt printer
+          window.electronAPI.openCashDrawer?.().catch(() => {})
           window.electronAPI.triggerSync?.()
         } catch (dbErr) {
           console.warn('Local electron db save error:', dbErr)
