@@ -101,6 +101,16 @@ export const inventoryRepo = {
       [uuidv4(), movement.productId, shopId, qtyAfter]
     )
 
+    // If stock is explicitly received or adjusted for a product whose track_inventory was OFF, enable tracking automatically
+    if (mType === 'IN' || mType === 'ADJUST') {
+      try {
+        db.run(
+          `UPDATE products SET track_inventory = 1, sync_status = 'pending', updated_at = datetime('now') WHERE id = ? AND COALESCE(track_inventory, 0) = 0;`,
+          [movement.productId]
+        )
+      } catch (_) {}
+    }
+
     // Calculate final total cost
     const effectiveCostPerUnit = movement.costPerUnit !== undefined && movement.costPerUnit !== null
       ? Number(movement.costPerUnit)

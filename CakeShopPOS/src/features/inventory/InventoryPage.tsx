@@ -216,20 +216,25 @@ export const InventoryPage: React.FC = () => {
     setIsModalOpen(true)
   }
 
-  const handleProductSelectInMovementModal = (productId: string) => {
-    const selectedProd = products.find((p) => p.id === productId)
+  const handleProductSelectInMovementModal = (productId: string, directProd?: Product) => {
+    const selectedProd = directProd || products.find((p) => p.id === productId)
     if (selectedProd) {
+      const isWeight = isMeasurableUnit(selectedProd.unit)
       const isBaseGram = isSmallSubUnit(selectedProd.unit)
       setMovementWeightMode(isBaseGram ? 'g' : 'kg')
+      const defKg = isBaseGram ? 0 : 1
+      const defG = isBaseGram ? 500 : 0
+      const initialQty = isWeight ? (isBaseGram ? 500 : 1) : 1
       form.setFieldsValue({
+        product_id: selectedProd.id,
         price: selectedProd.price,
-        cost_price: selectedProd.cost_price || 0
+        cost_price: selectedProd.cost_price || 0,
+        ...(isWeight ? { weight_kg: defKg, weight_g: defG, quantity: initialQty } : { quantity: initialQty })
       })
       setStockDiscountConfig(productToDiscountConfig(selectedProd))
       setQuickTierQty(2)
       setQuickTierTotal(null)
 
-      const isWeight = isMeasurableUnit(selectedProd.unit)
       const curVal = Number(form.getFieldValue('stock_value')) || 0
       const effectivePrice = (priceBasis === 'cost' && selectedProd.cost_price) ? selectedProd.cost_price : (selectedProd.price || 0)
 
@@ -247,10 +252,7 @@ export const InventoryPage: React.FC = () => {
           form.setFieldsValue({ quantity: Math.round((curVal / effectivePrice) * 100) / 100 })
         }
       } else {
-        const curKg = Number(form.getFieldValue('weight_kg')) || 0
-        const curG = Number(form.getFieldValue('weight_g')) || 0
-        const curQty = isWeight ? (isBaseGram ? curKg * 1000 + curG : curKg + curG / 1000) : (Number(form.getFieldValue('quantity')) || 1)
-        const calcVal = Math.round(curQty * effectivePrice * 100) / 100
+        const calcVal = Math.round(initialQty * effectivePrice * 100) / 100
         form.setFieldsValue({ stock_value: calcVal > 0 ? calcVal : undefined })
       }
     }
@@ -325,7 +327,9 @@ export const InventoryPage: React.FC = () => {
         try {
           const dbMatch = await productsApi.getByBarcode(scannedCode, currentShop.id)
           if (dbMatch && dbMatch.id) {
-            matched = normalizeProduct(dbMatch, currentShop.id)
+            const normMatched = normalizeProduct(dbMatch, currentShop.id)
+            matched = normMatched
+            setProducts((prev) => (prev.some((p) => p.id === normMatched.id) ? prev : [normMatched, ...prev]))
           }
         } catch {}
       }
@@ -335,9 +339,9 @@ export const InventoryPage: React.FC = () => {
         if (entryMode === 'NEW') {
           await autoFillNewProductFromBarcode(scannedCode)
         } else if (matched) {
-          form.setFieldsValue({ product_id: matched.id })
-          handleProductSelectInMovementModal(matched.id)
-          message.success(`✓ Selected "${matched.name}" (${scannedCode})`)
+          setModalStep(0)
+          handleProductSelectInMovementModal(matched.id, matched)
+          message.success(`✓ Selected "${matched.name}" (${scannedCode}) — Rs. ${matched.price}`)
         } else {
           hasScannedNewBarcodeRef.current = true
           setIsScannedBarcodeLocked(true)
@@ -382,7 +386,7 @@ export const InventoryPage: React.FC = () => {
   const handleMoneyAmountChange = (val: number | null, overrideBasis?: 'selling' | 'cost') => {
     const amount = Number(val) || 0
     const pId = form.getFieldValue('product_id')
-    const selectedProd = tracked.find((p) => p.id === pId)
+    const selectedProd = products.find((p) => p.id === pId)
     if (!selectedProd) return
 
     const isWeight = isMeasurableUnit(selectedProd.unit)
@@ -424,7 +428,7 @@ export const InventoryPage: React.FC = () => {
 
   const updateStockValueFromWeights = (kg: number, g: number) => {
     const pId = form.getFieldValue('product_id')
-    const selectedProd = tracked.find((p) => p.id === pId)
+    const selectedProd = products.find((p) => p.id === pId)
     if (!selectedProd) return
     const isBaseGram = selectedProd.unit?.toLowerCase() === 'g'
     const curSellingPrice = Number(form.getFieldValue('price')) || selectedProd.price || 0
@@ -437,7 +441,7 @@ export const InventoryPage: React.FC = () => {
 
   const updateStockValueFromQty = (qty: number) => {
     const pId = form.getFieldValue('product_id')
-    const selectedProd = tracked.find((p) => p.id === pId)
+    const selectedProd = products.find((p) => p.id === pId)
     if (!selectedProd) return
     const curSellingPrice = Number(form.getFieldValue('price')) || selectedProd.price || 0
     const curCostPrice = Number(form.getFieldValue('cost_price')) || selectedProd.cost_price || 0
@@ -510,7 +514,7 @@ export const InventoryPage: React.FC = () => {
       if (entryMode === 'EXISTING') {
         await form.validateFields(['product_id', 'type', 'price'])
         const values = form.getFieldsValue()
-        const selectedProd = tracked.find((p) => p.id === values.product_id)
+        const selectedProd = products.find((p) => p.id === values.product_id)
         if (!selectedProd) {
           message.error('Please select a valid product')
           return
@@ -606,7 +610,7 @@ export const InventoryPage: React.FC = () => {
           return
         }
 
-        const selectedProd = tracked.find((p) => p.id === values.product_id)
+        const selectedProd = products.find((p) => p.id === values.product_id)
         if (!selectedProd) {
           message.error('Product not found in inventory')
           return
@@ -2232,7 +2236,7 @@ export const InventoryPage: React.FC = () => {
             >
               {({ getFieldValue }) => {
                 const pId = getFieldValue('product_id')
-                const selectedProd = tracked.find((p) => p.id === pId)
+                const selectedProd = products.find((p) => p.id === pId)
                 const isWeight = isMeasurableUnit(selectedProd?.unit)
                 const isBaseGram = isSmallSubUnit(selectedProd?.unit)
                 const mLabels = getMeasureLabels(selectedProd?.unit)
@@ -2305,14 +2309,14 @@ export const InventoryPage: React.FC = () => {
                             showSearch
                             size="large"
                             style={{ borderRadius: 8, width: '100%' }}
-                            onChange={handleProductSelectInMovementModal}
+                            onChange={(val) => handleProductSelectInMovementModal(val)}
                             optionFilterProp="children"
                             filterOption={(input, option) =>
                               (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
                             }
-                            options={tracked.map((p) => ({
+                            options={products.map((p) => ({
                               value: p.id,
-                              label: `${p.name} (Code: ${p.barcode || '—'} · Current: ${formatStockQty(p.current_stock, p.unit)})`
+                              label: `${p.name} (Code: ${p.barcode || p.item_code || '—'} · Current: ${formatStockQty(p.current_stock, p.unit)})`
                             }))}
                           />
                         </Form.Item>
@@ -3585,7 +3589,7 @@ export const InventoryPage: React.FC = () => {
 
                 if (entryMode === 'EXISTING') {
                   const pId = getFieldValue('product_id')
-                  const selProd = tracked.find((p) => p.id === pId)
+                  const selProd = products.find((p) => p.id === pId)
                   targetName = selProd?.name || 'Selected Item'
                   targetUnit = selProd?.unit || 'pcs'
                   const isWeight = targetUnit.toLowerCase() === 'kg' || targetUnit.toLowerCase() === 'g'
