@@ -41,6 +41,8 @@ import dayjs from 'dayjs'
 
 export const CreditCustomersPage: React.FC = () => {
   const currentShop = useAppStore((s) => s.currentShop)
+  const currentUser = useAppStore((s) => s.currentUser)
+  const isCashier = (currentUser?.role || 'cashier') === 'cashier'
 
   // Data states
   const [customers, setCustomers] = useState<CustomerDto[]>([])
@@ -203,6 +205,7 @@ export const CreditCustomersPage: React.FC = () => {
 
   // ── Delete Customer Handler ─────────────────────────────────────────────────
   const handleDeleteCustomer = async (id: string, name: string) => {
+    if (isCashier) return
     try {
       await customersApi.delete(id)
       message.success(`Customer "${name}" deleted`)
@@ -217,6 +220,7 @@ export const CreditCustomersPage: React.FC = () => {
 
   // ── Delete Payment Handler ──────────────────────────────────────────────────
   const handleDeletePayment = async (payId: string, amount: number) => {
+    if (isCashier) return
     try {
       await customersApi.deletePayment(payId)
       message.success(`Payment voucher of ${formatCurrency(amount)} deleted`)
@@ -422,35 +426,38 @@ export const CreditCustomersPage: React.FC = () => {
               </Button>
             </Tooltip>
 
-            {/* Edit Customer */}
-            <Tooltip title="Edit Customer Details">
-              <Button
-                size="middle"
-                icon={<Edit2 size={14} />}
-                onClick={() => {
-                  setEditingCustomer(cust)
-                  setIsAddCustomerModalOpen(true)
-                }}
-                style={{ borderRadius: 8, color: '#475569' }}
-              />
-            </Tooltip>
+            {/* Edit & Delete Customer — Owner / Manager only */}
+            {!isCashier && (
+              <>
+                <Tooltip title="Edit Customer Details">
+                  <Button
+                    size="middle"
+                    icon={<Edit2 size={14} />}
+                    onClick={() => {
+                      setEditingCustomer(cust)
+                      setIsAddCustomerModalOpen(true)
+                    }}
+                    style={{ borderRadius: 8, color: '#475569' }}
+                  />
+                </Tooltip>
 
-            {/* Delete Customer */}
-            <Popconfirm
-              title="Delete Customer?"
-              description={`Are you sure you want to delete "${cust.name}"? Past credit orders will be retained.`}
-              onConfirm={() => handleDeleteCustomer(cust.id, cust.name)}
-              okText="Delete"
-              okButtonProps={{ danger: true }}
-              cancelText="Cancel"
-            >
-              <Button
-                size="middle"
-                danger
-                icon={<Trash2 size={14} />}
-                style={{ borderRadius: 8 }}
-              />
-            </Popconfirm>
+                <Popconfirm
+                  title="Delete Customer?"
+                  description={`Are you sure you want to delete "${cust.name}"? Past credit orders will be retained.`}
+                  onConfirm={() => handleDeleteCustomer(cust.id, cust.name)}
+                  okText="Delete"
+                  okButtonProps={{ danger: true }}
+                  cancelText="Cancel"
+                >
+                  <Button
+                    size="middle"
+                    danger
+                    icon={<Trash2 size={14} />}
+                    style={{ borderRadius: 8 }}
+                  />
+                </Popconfirm>
+              </>
+            )}
           </Space>
         )
       }
@@ -1226,16 +1233,18 @@ export const CreditCustomersPage: React.FC = () => {
                                   </div>
                                 </div>
 
-                                <Popconfirm
-                                  title="Delete this payment record?"
-                                  description="This will restore the customer's balance due."
-                                  onConfirm={() => handleDeletePayment(pay.id, pay.amount)}
-                                  okText="Delete"
-                                  okButtonProps={{ danger: true }}
-                                  cancelText="Cancel"
-                                >
-                                  <Button size="small" danger icon={<Trash2 size={13} />} />
-                                </Popconfirm>
+                                {!isCashier && (
+                                  <Popconfirm
+                                    title="Delete this payment record?"
+                                    description="This will restore the customer's balance due."
+                                    onConfirm={() => handleDeletePayment(pay.id, pay.amount)}
+                                    okText="Delete"
+                                    okButtonProps={{ danger: true }}
+                                    cancelText="Cancel"
+                                  >
+                                    <Button size="small" danger icon={<Trash2 size={13} />} />
+                                  </Popconfirm>
+                                )}
                               </div>
                             </Card>
                           ))}
@@ -1311,7 +1320,7 @@ export const CreditCustomersPage: React.FC = () => {
         onSuccess={() => {
           fetchData()
         }}
-        customer={editingCustomer}
+        customer={isCashier ? null : editingCustomer}
       />
 
       {/* 2. Collect Customer Payment Modal */}
