@@ -110,18 +110,44 @@ export const getDatabase = async (): Promise<POSDatabase> => {
   if (isPackaged && !fs.existsSync(dbPath)) {
     try {
       const appData = app.getPath('appData')
-      const legacyCandidates = ['cake-shop-pos', 'Wasana Cake POS', 'wasana-cake-pos']
+      const legacyCandidates = [
+        'nexzt-pos',
+        'Nexzt POS',
+        'cake-shop-pos',
+        'Wasana Cake POS',
+        'wasana-cake-pos'
+      ]
         .map((dir) => path.join(appData, dir, 'database', 'cakeshop_local.db'))
         .filter((p) => path.resolve(p) !== path.resolve(dbPath) && fs.existsSync(p))
 
-      let best: { p: string; count: number } | null = null
+      // Count orders in a DB buffer (the most reliable sign of the shop's live data)
+      const getOrderCount = (buf: Buffer): number => {
+        try {
+          const tmpDb = new SQL.Database(buf)
+          const res = tmpDb.exec('SELECT COUNT(*) FROM orders')
+          const count = (res?.[0]?.values?.[0]?.[0] as number) || 0
+          tmpDb.close()
+          return count
+        } catch { return 0 }
+      }
+
+      // Pick the copy with the most sales history; tie-break on most recently modified
+      let best: { p: string; products: number; orders: number; mtime: number } | null = null
       for (const p of legacyCandidates) {
-        const count = getProductCount(fs.readFileSync(p))
-        if (count > 0 && (!best || count > best.count)) best = { p, count }
+        const buf = fs.readFileSync(p)
+        const products = getProductCount(buf)
+        if (products <= 0) continue
+        const orders = getOrderCount(buf)
+        const mtime = fs.statSync(p).mtimeMs
+        if (!best || orders > best.orders || (orders === best.orders && mtime > best.mtime)) {
+          best = { p, products, orders, mtime }
+        }
       }
       if (best) {
         fs.copyFileSync(best.p, dbPath)
-        console.log(`[Database] Migrated existing DB from legacy folder: ${best.p} (${best.count} products)`)
+        console.log(
+          `[Database] Migrated existing DB from legacy folder: ${best.p} (${best.products} products, ${best.orders} orders)`
+        )
       }
     } catch (legacyErr) {
       console.warn('[Database] Legacy DB migration notice:', legacyErr)
