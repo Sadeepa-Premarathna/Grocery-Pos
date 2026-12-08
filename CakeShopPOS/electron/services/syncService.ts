@@ -944,6 +944,7 @@ export const syncService = {
           discount_min_qty: Number(p.discount_min_qty) || 1,
           discount_label: p.discount_label || null,
           discount_tiers: p.discount_tiers || '[]',
+          price_variants: p.price_variants || '[]',
           sync_status: 'synced'
         }
 
@@ -957,6 +958,11 @@ export const syncService = {
             if (directOk) break
           } catch (postErr: any) {
             const errMsg = postErr.message || ''
+            if (errMsg.includes('price_variants') && 'price_variants' in workingRow) {
+              const { price_variants: _pv, ...rest } = workingRow
+              workingRow = rest
+              continue
+            }
             if (errMsg.includes('discount_tiers') && 'discount_tiers' in workingRow) {
               const { discount_tiers: _dt, ...rest } = workingRow
               workingRow = rest

@@ -33,6 +33,8 @@ import { sanitizeBarcode, findProductByBarcode } from '../../lib/barcodeHelper'
 import { AddSupplierModal } from './AddSupplierModal'
 import { ItemDiscountModal } from './ItemDiscountModal'
 import { type ProductDiscountTier, parseDiscountTiers, tiersEqual, formatDiscountSummaryText } from '../../lib/discountHelper'
+import { type ProductPriceVariant, parsePriceVariants } from '../../lib/priceVariantsHelper'
+import { MultiPriceEditor } from '../../components/MultiPriceEditor'
 
 export interface GRNItem {
   id: string // temporary unique row id
@@ -58,6 +60,8 @@ export interface GRNItem {
   originalDiscountMinQty?: number
   originalDiscountLabel?: string
   originalDiscountTiers?: ProductDiscountTier[]
+  priceVariants?: ProductPriceVariant[]
+  originalPriceVariants?: ProductPriceVariant[]
 }
 
 interface SupplierGRNModalProps {
@@ -129,6 +133,8 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
   const [searchSelectVal, setSearchSelectVal] = useState<string | undefined>(undefined)
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false)
   const [selectedDiscountItem, setSelectedDiscountItem] = useState<GRNItem | null>(null)
+  const [selectedMultiPriceItem, setSelectedMultiPriceItem] = useState<GRNItem | null>(null)
+  const [modalExtraPrices, setModalExtraPrices] = useState<ProductPriceVariant[]>([])
 
   // ── Modals / Sub-flows ─────────────────────────────────────────────────────
   const [isAddSupplierOpen, setIsAddSupplierOpen] = useState<boolean>(false)
@@ -139,6 +145,7 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
   const [newItemUnit, setNewItemUnit] = useState<string>('pcs')
   const [newItemCostPrice, setNewItemCostPrice] = useState<number>(0)
   const [newItemSellingPrice, setNewItemSellingPrice] = useState<number>(0)
+  const [newItemPriceVariants, setNewItemPriceVariants] = useState<ProductPriceVariant[]>([])
   const [newItemQty, setNewItemQty] = useState<number>(10)
   const [isCreatingNewProduct, setIsCreatingNewProduct] = useState<boolean>(false)
 
@@ -189,6 +196,7 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
       const discMin = Number(product.discount_min_qty ?? (product as any).discountMinQty ?? 1)
       const discLbl = String(product.discount_label || (product as any).discountLabel || '')
       const discTiers = parseDiscountTiers(product.discount_tiers ?? (product as any).discountTiers)
+      const pVariants = parsePriceVariants(product.price_variants ?? (product as any).priceVariants)
 
       const newItem: GRNItem = {
         id: 'grn-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
@@ -213,7 +221,9 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
         originalDiscountValue: discVal,
         originalDiscountMinQty: discMin,
         originalDiscountLabel: discLbl,
-        originalDiscountTiers: discTiers
+        originalDiscountTiers: discTiers,
+        priceVariants: pVariants,
+        originalPriceVariants: pVariants
       }
       return [newItem, ...prev]
     })
@@ -233,6 +243,7 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
       setNewItemUnit(matched.unit || 'pcs')
       setNewItemCostPrice(Number(matched.cost_price || (matched as any).costPrice || 0))
       setNewItemSellingPrice(Number(matched.price || 0))
+      setNewItemPriceVariants(parsePriceVariants(matched.price_variants ?? (matched as any).priceVariants))
       message.success(`✓ Existing product "${matched.name}" details auto-filled!`)
     } else {
       setNewItemName((prev) =>
@@ -279,6 +290,7 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
         setNewItemUnit('pcs')
         setNewItemCostPrice(0)
         setNewItemSellingPrice(0)
+        setNewItemPriceVariants([])
         setNewItemQty(10)
         setIsQuickNewItemOpen(true)
         message.info(`Barcode "${cleanCode}" not in catalog. Register new item.`)
@@ -372,7 +384,8 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
           barcode: cleanBarcode || existingMatch.barcode,
           unit: newItemUnit || existingMatch.unit || 'pcs',
           trackInventory: true,
-          isActive: true
+          isActive: true,
+          priceVariants: parsePriceVariants(newItemPriceVariants)
         })
 
         playScanBeep('success')
@@ -386,7 +399,8 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
             price: newItemSellingPrice,
             cost_price: newItemCostPrice || 0,
             barcode: cleanBarcode || existingMatch.barcode,
-            unit: newItemUnit || existingMatch.unit || 'pcs'
+            unit: newItemUnit || existingMatch.unit || 'pcs',
+            price_variants: parsePriceVariants(newItemPriceVariants)
           },
           newItemQty || 10
         )
@@ -404,7 +418,8 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
         barcode: cleanBarcode || undefined,
         unit: newItemUnit || 'pcs',
         trackInventory: true,
-        initialStock: 0 // Stock will be added through this GRN bill
+        initialStock: 0, // Stock will be added through this GRN bill
+        priceVariants: parsePriceVariants(newItemPriceVariants)
       })
 
       playScanBeep('success')
@@ -482,7 +497,10 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
           item.discountLabel !== item.originalDiscountLabel ||
           !tiersEqual(item.discountTiers, item.originalDiscountTiers)
 
-        if ((!hasExistingStock && (costChanged || priceChanged)) || discountChanged) {
+        const cleanItemVariants = parsePriceVariants(item.priceVariants)
+        const variantsChanged = JSON.stringify(cleanItemVariants) !== JSON.stringify(parsePriceVariants(item.originalPriceVariants))
+
+        if ((!hasExistingStock && (costChanged || priceChanged)) || discountChanged || variantsChanged) {
           try {
             await productsApi.update(item.productId, {
               shopId,
@@ -498,7 +516,8 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
               discountValue: item.discountValue,
               discountMinQty: item.discountMinQty,
               discountLabel: item.discountLabel,
-              discountTiers: item.discountTiers || []
+              discountTiers: item.discountTiers || [],
+              priceVariants: cleanItemVariants
             })
           } catch (updateErr) {
             console.warn(`Catalog update note skipped for ${item.productName}:`, updateErr)
@@ -882,6 +901,7 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
                 setNewItemUnit('pcs')
                 setNewItemCostPrice(0)
                 setNewItemSellingPrice(0)
+                setNewItemPriceVariants([])
                 setNewItemQty(10)
                 setIsQuickNewItemOpen(true)
               }}
@@ -1093,13 +1113,37 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
 
                           {/* Selling Price */}
                           <td style={{ padding: '14px 10px 20px', verticalAlign: 'middle', textAlign: 'right' }}>
-                            <InputNumber
-                              min={0.01}
-                              step={10}
-                              value={item.sellingPrice}
-                              onChange={(val) => handleUpdateItem(item.id, 'sellingPrice', Number(val) || 0)}
-                              style={{ width: 104, height: 36, borderRadius: 8, fontWeight: 700 }}
-                            />
+                            <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-end', gap: 3 }}>
+                              <InputNumber
+                                min={0.01}
+                                step={10}
+                                value={item.sellingPrice}
+                                onChange={(val) => handleUpdateItem(item.id, 'sellingPrice', Number(val) || 0)}
+                                style={{ width: 104, height: 36, borderRadius: 8, fontWeight: 700 }}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setModalExtraPrices(parsePriceVariants(item.priceVariants))
+                                  setSelectedMultiPriceItem(item)
+                                }}
+                                style={{
+                                  fontSize: 10.5,
+                                  fontWeight: 700,
+                                  color: (item.priceVariants && item.priceVariants.length > 0) ? '#15803d' : '#2563eb',
+                                  background: (item.priceVariants && item.priceVariants.length > 0) ? '#dcfce7' : '#eff6ff',
+                                  border: `1px solid ${(item.priceVariants && item.priceVariants.length > 0) ? '#86efac' : '#bfdbfe'}`,
+                                  borderRadius: 5,
+                                  padding: '1px 6px',
+                                  cursor: 'pointer',
+                                  whiteSpace: 'nowrap'
+                                }}
+                              >
+                                {item.priceVariants && item.priceVariants.length > 0
+                                  ? `+${item.priceVariants.length} Extra Prices`
+                                  : '+ Multi-Price'}
+                              </button>
+                            </div>
                           </td>
 
                           {/* Discount / Promo */}
@@ -1374,6 +1418,13 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
             </div>
           </div>
 
+          <MultiPriceEditor
+            variants={newItemPriceVariants}
+            onChange={setNewItemPriceVariants}
+            compact
+            baseSellingPrice={newItemSellingPrice}
+          />
+
           {/* Initial Received Qty on this bill */}
           <div>
             <div style={{ fontSize: 12, fontWeight: 600, color: '#15803d', marginBottom: 4 }}>
@@ -1388,6 +1439,35 @@ export const SupplierGRNModal: React.FC<SupplierGRNModalProps> = ({
           </div>
         </div>
       </Modal>
+
+      {/* Multi-Price Modal per GRN Item */}
+      {selectedMultiPriceItem && (
+        <Modal
+          open={!!selectedMultiPriceItem}
+          onCancel={() => setSelectedMultiPriceItem(null)}
+          onOk={() => {
+            handleUpdateItem(selectedMultiPriceItem.id, 'priceVariants', parsePriceVariants(modalExtraPrices))
+            message.success(`Multi-prices updated for "${selectedMultiPriceItem.productName}"`)
+            setSelectedMultiPriceItem(null)
+          }}
+          zIndex={1160}
+          title={`Multiple Prices — ${selectedMultiPriceItem.productName}`}
+          okText="Save Prices"
+          width={560}
+          centered
+        >
+          <div style={{ paddingTop: 8 }}>
+            <div style={{ fontSize: 12.5, color: '#475569', marginBottom: 8 }}>
+              Primary Price: <strong>{formatCurrency(selectedMultiPriceItem.sellingPrice)}</strong>
+            </div>
+            <MultiPriceEditor
+              variants={modalExtraPrices}
+              onChange={setModalExtraPrices}
+              baseSellingPrice={selectedMultiPriceItem.sellingPrice}
+            />
+          </div>
+        </Modal>
+      )}
 
       {/* Dedicated Tabbed Item Discount Modal */}
       {selectedDiscountItem && (

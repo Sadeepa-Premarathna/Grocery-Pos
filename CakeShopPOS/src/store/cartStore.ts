@@ -7,6 +7,10 @@ export interface CartItem extends OrderItem {
   barcode?: string
   image_path?: string
   batch_id?: string
+  /** Identifies this cart line; differs from product_id when the item is billed at an extra price */
+  line_key?: string
+  /** Name of the selected price (e.g. "Wholesale") when the item has multiple prices */
+  price_label?: string
   unit: string
   current_stock?: number
   track_inventory?: boolean
@@ -17,6 +21,15 @@ export interface CartItem extends OrderItem {
   discount_tiers?: ProductDiscountTier[]
   promo_label?: string
 }
+
+export const getLineKey = (item: Pick<CartItem, 'line_key' | 'product_id'>): string =>
+  item.line_key || item.product_id
+
+/** Quantity of the same product already held by other cart lines (billed at other prices). */
+const qtyInOtherLines = (items: CartItem[], productId: string, lineKey: string): number =>
+  items
+    .filter((i) => i.product_id === productId && getLineKey(i) !== lineKey)
+    .reduce((sum, i) => sum + (Number(i.quantity) || 0), 0)
 
 export interface ComputedDiscountResult {
   discount: number
@@ -131,10 +144,10 @@ interface CartState {
 
   // Actions
   addItem: (product: Product, quantity?: number, replaceQty?: boolean, customSubtotal?: number) => void
-  removeItem: (productId: string) => void
-  updateQuantity: (productId: string, quantity: number) => void
-  setItemQuantity: (productId: string, quantity: number) => void
-  setItemDiscount: (productId: string, discountAmount: number) => void
+  removeItem: (lineKey: string) => void
+  updateQuantity: (lineKey: string, quantity: number) => void
+  setItemQuantity: (lineKey: string, quantity: number) => void
+  setItemDiscount: (lineKey: string, discountAmount: number) => void
   setOrderDiscount: (type: DiscountType, value: number) => void
   setCustomerNote: (note: string) => void
   setPaymentMethod: (method: PaymentMethod) => void
@@ -164,28 +177,34 @@ export const useCartStore = create<CartState>((set, get) => ({
     let qty = Math.round(quantity * 1000) / 1000
     if (qty <= 0) return
 
-    // If stock is tracked, enforce max available stock
-    if (product.track_inventory && product.current_stock !== undefined) {
-      if (product.current_stock <= 0) {
+    const lineKey: string = (product as any).cart_line_key || product.id
+    const priceLabel: string | undefined = (product as any).price_option_label
+
+    // If stock is tracked, enforce max available stock (shared across all price lines of this product)
+    const maxForLine =
+      product.track_inventory && product.current_stock !== undefined
+        ? Math.max(0, Math.round((product.current_stock - qtyInOtherLines(get().items, product.id, lineKey)) * 1000) / 1000)
+        : undefined
+    if (maxForLine !== undefined) {
+      if (maxForLine <= 0) {
         return // out of stock, cannot add
       }
-      if (qty > product.current_stock) {
-        qty = product.current_stock
+      if (qty > maxForLine) {
+        qty = maxForLine
       }
     }
 
     set((state) => {
-      const existingIndex = state.items.findIndex((i) => i.product_id === product.id)
+      const existingIndex = state.items.findIndex((i) => getLineKey(i) === lineKey)
       if (existingIndex > -1) {
         const updated = [...state.items]
-        const existing = updated[existingIndex]
+        const existing = { ...updated[existingIndex] }
+        updated[existingIndex] = existing
         let newQty = replaceQty ? qty : Math.round((existing.quantity + qty) * 1000) / 1000
 
         // If stock is tracked, clamp to max available stock
-        if (product.track_inventory && product.current_stock !== undefined) {
-          if (newQty > product.current_stock) {
-            newQty = product.current_stock
-          }
+        if (maxForLine !== undefined && newQty > maxForLine) {
+          newQty = maxForLine
         }
 
         const prodTiers = parseDiscountTiers(product.discount_tiers ?? (product as any).discountTiers)
@@ -222,6 +241,10 @@ export const useCartStore = create<CartState>((set, get) => ({
         if ((product as any).selected_batch_id !== undefined) {
           existing.batch_id = (product as any).selected_batch_id
         }
+        existing.line_key = lineKey
+        if (priceLabel !== undefined) {
+          existing.price_label = priceLabel
+        }
         existing.discount_type = discType
         existing.discount_value = discVal
         existing.discount_min_qty = discMin
@@ -256,6 +279,8 @@ export const useCartStore = create<CartState>((set, get) => ({
           unit_price: product.price,
           cost_price: product.cost_price,
           batch_id: (product as any).selected_batch_id,
+          line_key: lineKey,
+          price_label: priceLabel,
           quantity: qty,
           discount: disc.discount,
           promo_label: disc.promoLabel,
@@ -276,23 +301,24 @@ export const useCartStore = create<CartState>((set, get) => ({
     })
   },
 
-  removeItem: (productId) => {
+  removeItem: (lineKey) => {
     set((state) => ({
-      items: state.items.filter((i) => i.product_id !== productId)
+      items: state.items.filter((i) => getLineKey(i) !== lineKey)
     }))
   },
 
-  setItemQuantity: (productId, quantity) => {
+  setItemQuantity: (lineKey, quantity) => {
     let qty = Math.round(quantity * 1000) / 1000
     if (qty <= 0) {
-      get().removeItem(productId)
+      get().removeItem(lineKey)
       return
     }
     set((state) => ({
       items: state.items.map((item) => {
-        if (item.product_id === productId) {
-          if (item.track_inventory && item.current_stock !== undefined && qty > item.current_stock) {
-            qty = item.current_stock
+        if (getLineKey(item) === lineKey) {
+          if (item.track_inventory && item.current_stock !== undefined) {
+            const maxForLine = Math.max(0, item.current_stock - qtyInOtherLines(state.items, item.product_id, lineKey))
+            if (qty > maxForLine) qty = maxForLine
           }
           const disc = computeItemDiscount(
             item.discount_type,
@@ -316,17 +342,18 @@ export const useCartStore = create<CartState>((set, get) => ({
     }))
   },
 
-  updateQuantity: (productId, quantity) => {
+  updateQuantity: (lineKey, quantity) => {
     let qty = Math.round(quantity * 1000) / 1000
     if (qty <= 0) {
-      get().removeItem(productId)
+      get().removeItem(lineKey)
       return
     }
     set((state) => ({
       items: state.items.map((item) => {
-        if (item.product_id === productId) {
-          if (item.track_inventory && item.current_stock !== undefined && qty > item.current_stock) {
-            qty = item.current_stock
+        if (getLineKey(item) === lineKey) {
+          if (item.track_inventory && item.current_stock !== undefined) {
+            const maxForLine = Math.max(0, item.current_stock - qtyInOtherLines(state.items, item.product_id, lineKey))
+            if (qty > maxForLine) qty = maxForLine
           }
           const disc = computeItemDiscount(
             item.discount_type,
@@ -350,10 +377,10 @@ export const useCartStore = create<CartState>((set, get) => ({
     }))
   },
 
-  setItemDiscount: (productId, discountAmount) => {
+  setItemDiscount: (lineKey, discountAmount) => {
     set((state) => ({
       items: state.items.map((item) =>
-        item.product_id === productId
+        getLineKey(item) === lineKey
           ? {
               ...item,
               discount: Math.max(0, discountAmount),
@@ -385,7 +412,10 @@ export const useCartStore = create<CartState>((set, get) => ({
         const distinctPrices = new Set(batches.map((b) => Number(b.selling_price) || 0).filter((p) => p > 0))
         // If item uses a specific batch from a multi-price split, keep that batch's price if still active
         let nextUnitPrice = latest.price
-        if (distinctPrices.size > 1 && item.batch_id) {
+        if (getLineKey(item) !== item.product_id) {
+          // Billed at a separately chosen price (extra price / fixed option) — keep the cashier's choice
+          nextUnitPrice = item.unit_price
+        } else if (distinctPrices.size > 1 && item.batch_id) {
           const matchedBatch = batches.find((b) => b.id === item.batch_id)
           if (matchedBatch && Number(matchedBatch.selling_price) > 0) {
             nextUnitPrice = Number(matchedBatch.selling_price)
@@ -410,7 +440,7 @@ export const useCartStore = create<CartState>((set, get) => ({
             ...item,
             product_name: latest.name,
             unit_price: nextUnitPrice,
-            cost_price: latest.cost_price ?? item.cost_price,
+            cost_price: getLineKey(item) !== item.product_id ? item.cost_price : (latest.cost_price ?? item.cost_price),
             discount_type: discType,
             discount_value: discVal,
             discount_min_qty: discMin,

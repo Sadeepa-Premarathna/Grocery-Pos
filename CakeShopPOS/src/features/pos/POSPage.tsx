@@ -7,17 +7,26 @@ import { PaymentModal } from './PaymentModal'
 import { ReceiptModal } from './ReceiptModal'
 import { DiscountModal } from './DiscountModal'
 import { ProductQuantityModal } from './ProductQuantityModal'
+import { PricePickerModal } from './PricePickerModal'
 import { KeyboardShortcutsModal } from './KeyboardShortcutsModal'
 import { Product, Category, normalizeProduct, normalizeCategory } from '../../types/product'
 import { productsApi } from '../../api/productsApi'
 import { categoriesApi } from '../../api/categoriesApi'
-import { useCartStore, CartItem as CartItemType } from '../../store/cartStore'
+import { useCartStore, CartItem as CartItemType, getLineKey } from '../../store/cartStore'
 import { useAppStore } from '../../store/appStore'
 import { PRODUCT_UNITS, isMeasurableUnit } from '../../lib/units'
 import { playScanBeep } from '../../hooks/useBarcodeScanner'
 import { getAutoMatchedProductImage } from '../../lib/imageHelper'
 import { formatCurrency } from '../../lib/formatters'
 import { sanitizeBarcode, findProductByBarcode, barcodesMatch } from '../../lib/barcodeHelper'
+import {
+  type ProductPriceVariant,
+  type SelectablePriceOption,
+  parsePriceVariants,
+  getSelectablePricesForProduct,
+  applyPriceOptionToProduct
+} from '../../lib/priceVariantsHelper'
+import { MultiPriceEditor } from '../../components/MultiPriceEditor'
 
 export const POSPage: React.FC = () => {
   const currentShop = useAppStore((state) => state.currentShop)
@@ -39,9 +48,20 @@ export const POSPage: React.FC = () => {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
   const [selectedInitialQty, setSelectedInitialQty] = useState<number>(0)
 
+  // Price picker: shown first when an item has more than one selling price
+  const [pricePicker, setPricePicker] = useState<{
+    product: Product
+    options: SelectablePriceOption[]
+    incrementIfInCart: boolean
+    initialKey?: string
+  } | null>(null)
+  // Remembers the last price picked per product so the picker highlights it next time
+  const lastPickedPriceRef = useRef<Map<string, string>>(new Map())
+
   // Quick-Add Product Modal when an unknown barcode is scanned during billing
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false)
   const [quickAddSaving, setQuickAddSaving] = useState(false)
+  const [quickAddPriceVariants, setQuickAddPriceVariants] = useState<ProductPriceVariant[]>([])
   const [quickAddForm] = Form.useForm()
   const quickNameInputRef = useRef<any>(null)
 
@@ -111,10 +131,65 @@ export const POSPage: React.FC = () => {
       message.error(`"${product.name}" is out of stock in store!`)
       return
     }
-    const existingInCart = cartItems.find((i) => i.product_id === product.id)
-    setSelectedProduct(product)
-    setSelectedInitialQty(existingInCart ? existingInCart.quantity : 0)
+    startBillingItem(product, false)
+  }
+
+  // Opens the quantity window for a product already prepared at a specific price (cart line)
+  const openQtyModalForLine = (product: Product, incrementIfInCart: boolean) => {
+    const lineKey = getLineKey(product as any)
+    const liveItems = useCartStore.getState().items
+    const existingLine = liveItems.find((i) => getLineKey(i) === lineKey)
+    const otherLinesQty = liveItems
+      .filter((i) => i.product_id === product.id && getLineKey(i) !== lineKey)
+      .reduce((sum, i) => sum + i.quantity, 0)
+
+    // Stock still available for this line (other price lines of the same item already reserve some)
+    const lineProduct: Product =
+      product.track_inventory && otherLinesQty > 0
+        ? { ...product, current_stock: Math.max(0, Math.round(((product.current_stock ?? 0) - otherLinesQty) * 1000) / 1000) }
+        : product
+    const available = lineProduct.current_stock ?? 0
+    if (lineProduct.track_inventory && available <= 0) {
+      playScanBeep('error')
+      message.error(`No more stock left for "${product.name}" (already in the bill at another price).`)
+      return
+    }
+
+    let initialQty = existingLine ? existingLine.quantity : 0
+    if (incrementIfInCart && !isMeasurableUnit(product.unit) && initialQty > 0) {
+      initialQty = initialQty + 1
+      if (lineProduct.track_inventory && available > 0 && initialQty > available) {
+        initialQty = Math.floor(available)
+      }
+    }
+
+    setSelectedProduct(lineProduct)
+    setSelectedInitialQty(initialQty)
     setIsQtyModalOpen(true)
+  }
+
+  // Entry point for billing an item: ask for the price first when the item has several prices
+  const startBillingItem = (product: Product, incrementIfInCart: boolean) => {
+    const options = getSelectablePricesForProduct(product)
+    if (options.length > 1) {
+      const lastKey = lastPickedPriceRef.current.get(product.id)
+      setPricePicker({
+        product,
+        options,
+        incrementIfInCart,
+        initialKey: options.some((o) => o.key === lastKey) ? lastKey : undefined
+      })
+      return
+    }
+    openQtyModalForLine(product, incrementIfInCart)
+  }
+
+  const handlePricePicked = (option: SelectablePriceOption) => {
+    if (!pricePicker) return
+    const { product, incrementIfInCart } = pricePicker
+    lastPickedPriceRef.current.set(product.id, option.key)
+    setPricePicker(null)
+    openQtyModalForLine(applyPriceOptionToProduct(product, option), incrementIfInCart)
   }
 
   // Handle Barcode Scan in POS Billing (Quantity modal on match, live SQLite fallback before Quick-Add)
@@ -186,6 +261,7 @@ export const POSPage: React.FC = () => {
 
       // Open Quick Add Product Modal with scanned barcode pre-filled
       quickAddForm.resetFields()
+      setQuickAddPriceVariants([])
       quickAddForm.setFieldsValue({
         barcode: cleanCode,
         category_id: categories[0]?.id || undefined,
@@ -201,10 +277,6 @@ export const POSPage: React.FC = () => {
       return
     }
 
-    // Check stock availability using live Zustand cart state (never stale closure)
-    const liveCartItems = useCartStore.getState().items
-    const existingInCart = liveCartItems.find((i) => i.product_id === matched.id)
-    const currentCartQty = existingInCart ? existingInCart.quantity : 0
     const availableStock = matched.current_stock ?? 0
 
     if (matched.track_inventory && availableStock <= 0) {
@@ -223,20 +295,10 @@ export const POSPage: React.FC = () => {
       return
     }
 
-    // For count items scanned a 2nd time, pre-increment quantity (+1) so scanning twice adds 2 pcs cleanly
-    let nextInitialQty = currentCartQty
-    if (!isMeasurableUnit(matched.unit) && currentCartQty > 0) {
-      nextInitialQty = currentCartQty + 1
-      if (matched.track_inventory && availableStock > 0 && nextInitialQty > availableStock) {
-        nextInitialQty = Math.floor(availableStock)
-      }
-    }
-
-    // Open the Quantity / Weight selector window immediately for any scanned item
+    // Ask for the price first if the item has several prices, then open the Quantity / Weight window.
+    // Count items scanned a 2nd time are pre-incremented (+1) so scanning twice adds 2 pcs cleanly.
     playScanBeep('success')
-    setSelectedProduct(matched)
-    setSelectedInitialQty(nextInitialQty)
-    setIsQtyModalOpen(true)
+    startBillingItem(matched, true)
     setLastScannedInfo({
       barcode: cleanCode,
       name: `${matched.name} (${formatCurrency(matched.price)}/${matched.unit || 'pcs'})`,
@@ -274,7 +336,8 @@ export const POSPage: React.FC = () => {
         imagePath: autoImg,
         minStockAlert: 5,
         shopId: currentShop.id,
-        shop_id: currentShop.id
+        shop_id: currentShop.id,
+        priceVariants: parsePriceVariants(quickAddPriceVariants)
       })
 
       const updatedProds = await loadMenuData()
@@ -295,7 +358,8 @@ export const POSPage: React.FC = () => {
             category_id: values.category_id,
             category_name: selCat?.name,
             category_color: selCat?.color,
-            image_path: autoImg
+            image_path: autoImg,
+            price_variants: parsePriceVariants(quickAddPriceVariants)
           },
           currentShop.id
         )
@@ -332,7 +396,30 @@ export const POSPage: React.FC = () => {
 
   // Open quantity/weight selection when user clicks a cart item to edit
   const handleEditCartItem = (item: CartItemType) => {
-    const matchedProduct = products.find((p) => p.id === item.product_id) || {
+    const catalogProduct = products.find((p) => p.id === item.product_id)
+    const lineKey = getLineKey(item)
+    if (catalogProduct && (lineKey !== item.product_id || item.price_label)) {
+      // Keep the price this line was billed at
+      const isOwnLine = lineKey !== item.product_id
+      const lineProduct: Product = isOwnLine
+        ? ({
+            ...catalogProduct,
+            price: item.unit_price,
+            cost_price: item.cost_price,
+            fixed_price_option: true,
+            cart_line_key: lineKey,
+            price_option_label: item.price_label
+          } as any)
+        : ({
+            ...catalogProduct,
+            cart_line_key: lineKey,
+            price_option_label: item.price_label,
+            preferred_batch_id: item.batch_id
+          } as any)
+      openQtyModalForLine(lineProduct, false)
+      return
+    }
+    const matchedProduct = catalogProduct || {
       id: item.product_id,
       shop_id: item.shop_id,
       name: item.product_name,
@@ -352,8 +439,14 @@ export const POSPage: React.FC = () => {
 
   // On quantity/weight/price confirmed from modal
   const handleConfirmQuantity = (product: Product, quantity: number, customSubtotal?: number) => {
+    // The modal may have seen stock reduced by other price lines; the cart store needs the real store stock
+    const catalogProduct = productsRef.current.find((p) => p.id === product.id)
+    const productForCart: Product =
+      catalogProduct && product.track_inventory
+        ? { ...product, current_stock: catalogProduct.current_stock }
+        : product
     // Replace quantity in cart with the confirmed value and optional exact subtotal
-    addItem(product, quantity, true, customSubtotal)
+    addItem(productForCart, quantity, true, customSubtotal)
     setLastScannedInfo({
       barcode: product.barcode || product.item_code || String(product.id),
       name: `${product.name} (Qty: ${quantity} ${product.unit || 'pcs'} × ${formatCurrency(product.price)})`,
@@ -368,6 +461,7 @@ export const POSPage: React.FC = () => {
       // Don't trigger global actions if sub-modals are open
       if (
         isQtyModalOpen ||
+        pricePicker ||
         isPaymentOpen ||
         isDiscountOpen ||
         isReceiptOpen ||
@@ -444,6 +538,7 @@ export const POSPage: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [
     isQtyModalOpen,
+    pricePicker,
     isPaymentOpen,
     isDiscountOpen,
     isReceiptOpen,
@@ -463,7 +558,7 @@ export const POSPage: React.FC = () => {
         onBarcodeScan={handleBarcodeScan}
         lastScannedInfo={lastScannedInfo}
         isLoading={isLoading}
-        scannerEnabled={!isQtyModalOpen && !isPaymentOpen && !isDiscountOpen && !isReceiptOpen && !isShortcutsOpen}
+        scannerEnabled={!isQtyModalOpen && !pricePicker && !isPaymentOpen && !isDiscountOpen && !isReceiptOpen && !isShortcutsOpen}
       />
 
       {/* Right Active Bill Cart Panel */}
@@ -486,6 +581,30 @@ export const POSPage: React.FC = () => {
           }}
           onConfirm={handleConfirmQuantity}
           onScanDifferentBarcode={(code) => handleBarcodeScan(code)}
+          onChangePrice={
+            (selectedProduct as any).price_option_label
+              ? () => {
+                  const base = productsRef.current.find((p) => p.id === selectedProduct.id)
+                  setIsQtyModalOpen(false)
+                  setSelectedProduct(null)
+                  if (base) startBillingItem(base, false)
+                }
+              : undefined
+          }
+        />
+      )}
+
+      {/* Multi-price items: choose the exact price before entering quantity */}
+      {pricePicker && (
+        <PricePickerModal
+          product={pricePicker.product}
+          options={pricePicker.options}
+          initialKey={pricePicker.initialKey}
+          onSelect={handlePricePicked}
+          onClose={() => {
+            setPricePicker(null)
+            ;(document.activeElement as HTMLElement)?.blur?.()
+          }}
         />
       )}
 
@@ -616,6 +735,13 @@ export const POSPage: React.FC = () => {
               />
             </Form.Item>
           </div>
+
+          <MultiPriceEditor
+            variants={quickAddPriceVariants}
+            onChange={setQuickAddPriceVariants}
+            compact
+            baseSellingPrice={Number(quickAddForm.getFieldValue('price')) || 0}
+          />
 
           <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: 12, marginBottom: 12 }}>
             <Form.Item

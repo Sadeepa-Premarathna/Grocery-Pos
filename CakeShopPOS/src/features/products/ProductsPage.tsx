@@ -35,6 +35,12 @@ import {
   formatTierPill,
   formatDiscountSummaryText
 } from '../../lib/discountHelper'
+import {
+  type ProductPriceVariant,
+  parsePriceVariants,
+  getSelectablePricesForProduct
+} from '../../lib/priceVariantsHelper'
+import { MultiPriceEditor } from '../../components/MultiPriceEditor'
 
 export const ProductsPage: React.FC = () => {
   const currentShop = useAppStore((state) => state.currentShop)
@@ -60,6 +66,7 @@ export const ProductsPage: React.FC = () => {
   const [modalCostPrice, setModalCostPrice] = useState<number>(0)
   const [modalDiscountType, setModalDiscountType] = useState<string>('NONE')
   const [modalDiscountTiers, setModalDiscountTiers] = useState<ProductDiscountTier[]>([])
+  const [modalPriceVariants, setModalPriceVariants] = useState<ProductPriceVariant[]>([])
   const [isModalTierBuilderOpen, setIsModalTierBuilderOpen] = useState<boolean>(false)
   const [quickDiscountProduct, setQuickDiscountProduct] = useState<Product | null>(null)
   const [barcodeScannedHighlight, setBarcodeScannedHighlight] = useState<boolean>(false)
@@ -121,6 +128,7 @@ export const ProductsPage: React.FC = () => {
       const pDiscTiers = parseDiscountTiers(product.discount_tiers ?? (product as any).discountTiers)
       setModalDiscountType(pDiscType === 'NONE' && pDiscTiers.length > 0 ? 'QTY_TIERS' : pDiscType)
       setModalDiscountTiers(pDiscTiers)
+      setModalPriceVariants(parsePriceVariants(product.price_variants ?? (product as any).priceVariants))
       setProdStockWeightMode(product.unit?.toLowerCase() === 'g' ? 'g' : 'kg')
 
       form.setFieldsValue({
@@ -144,6 +152,7 @@ export const ProductsPage: React.FC = () => {
       setModalCostPrice(0)
       setModalDiscountType('NONE')
       setModalDiscountTiers([])
+      setModalPriceVariants([])
       setProdStockWeightMode('kg')
       form.resetFields()
 
@@ -201,6 +210,7 @@ export const ProductsPage: React.FC = () => {
       const pDiscTiers = parseDiscountTiers(existing.discount_tiers ?? (existing as any).discountTiers)
       setModalDiscountType(pDiscType === 'NONE' && pDiscTiers.length > 0 ? 'QTY_TIERS' : pDiscType)
       setModalDiscountTiers(pDiscTiers)
+      setModalPriceVariants(parsePriceVariants(existing.price_variants ?? (existing as any).priceVariants))
       setProdStockWeightMode(existing.unit?.toLowerCase() === 'g' ? 'g' : 'kg')
 
       form.setFieldsValue({
@@ -365,6 +375,8 @@ export const ProductsPage: React.FC = () => {
           : (Number(values.discount_min_qty) || 1)
       const discountLabel = values.discount_label ? values.discount_label.trim() : ''
 
+      const cleanPriceVariants = parsePriceVariants(modalPriceVariants)
+
       if (editingProduct) {
         await productsApi.update(editingProduct.id, {
           shopId: currentShop.id,
@@ -383,7 +395,8 @@ export const ProductsPage: React.FC = () => {
           discountValue,
           discountMinQty,
           discountLabel,
-          discountTiers
+          discountTiers,
+          priceVariants: cleanPriceVariants
         })
         message.success('Product details updated successfully via Backend API!')
       } else {
@@ -405,7 +418,8 @@ export const ProductsPage: React.FC = () => {
           discountValue,
           discountMinQty,
           discountLabel,
-          discountTiers
+          discountTiers,
+          priceVariants: cleanPriceVariants
         })
         message.success(`Product "${values.name}" (Code: ${itemCode}) created via Backend API!`)
       }
@@ -1069,6 +1083,37 @@ export const ProductsPage: React.FC = () => {
                           <div style={{ fontWeight: 800, color: '#0f172a', fontSize: 14 }}>
                             {formatCurrency(product.price)}
                           </div>
+                          {(() => {
+                            const extraOpts = getSelectablePricesForProduct(product).filter(
+                              (opt) => Math.abs(opt.price - product.price) >= 0.01
+                            )
+                            if (extraOpts.length === 0) return null
+                            return (
+                              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 3 }}>
+                                {extraOpts.slice(0, 3).map((opt) => (
+                                  <span
+                                    key={opt.key}
+                                    style={{
+                                      fontSize: 10,
+                                      fontWeight: 700,
+                                      color: '#1d4ed8',
+                                      background: '#eff6ff',
+                                      border: '1px solid #bfdbfe',
+                                      padding: '1px 6px',
+                                      borderRadius: 4
+                                    }}
+                                  >
+                                    {formatCurrency(opt.price)}
+                                  </span>
+                                ))}
+                                {extraOpts.length > 3 && (
+                                  <span style={{ fontSize: 10, color: '#64748b', fontWeight: 700 }}>
+                                    +{extraOpts.length - 3} more
+                                  </span>
+                                )}
+                              </div>
+                            )
+                          })()}
                           {product.discount_type && product.discount_type !== 'NONE' ? (
                             <div style={{ marginTop: 3 }}>
                               <button
@@ -1583,6 +1628,12 @@ export const ProductsPage: React.FC = () => {
               />
             </Form.Item>
           </div>
+
+          <MultiPriceEditor
+            variants={modalPriceVariants}
+            onChange={setModalPriceVariants}
+            baseSellingPrice={modalSellingPrice}
+          />
 
           {/* Barcode & Auto Code */}
           <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginBottom: 14 }}>

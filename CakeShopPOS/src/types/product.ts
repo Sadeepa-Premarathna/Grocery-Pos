@@ -15,9 +15,10 @@ export interface Category {
 }
 
 import { type ProductDiscountTier, parseDiscountTiers } from '../lib/discountHelper'
+import { type ProductPriceVariant, parsePriceVariants } from '../lib/priceVariantsHelper'
 import { formatProductName } from '../lib/formatters'
 
-export type { ProductDiscountTier }
+export type { ProductDiscountTier, ProductPriceVariant }
 export type ProductDiscountType = 'NONE' | 'PERCENT' | 'FLAT' | 'QTY_PERCENT' | 'QTY_FLAT' | 'QTY_TIERS'
 
 export interface StockBatch {
@@ -72,6 +73,8 @@ export interface Product {
   discountLabel?: string
   discount_tiers?: ProductDiscountTier[]
   discountTiers?: ProductDiscountTier[]
+  price_variants?: ProductPriceVariant[]
+  priceVariants?: ProductPriceVariant[]
   stock_batches?: StockBatch[]
   created_at?: string
   createdAt?: string
@@ -118,6 +121,8 @@ export function normalizeProduct(raw: any, shopId: string = 'default'): Product 
     discountLabel: raw.discountLabel || raw.discount_label || '',
     discount_tiers: parseDiscountTiers(raw.discount_tiers ?? raw.discountTiers),
     discountTiers: parseDiscountTiers(raw.discountTiers ?? raw.discount_tiers),
+    price_variants: parsePriceVariants(raw.price_variants ?? raw.priceVariants),
+    priceVariants: parsePriceVariants(raw.priceVariants ?? raw.price_variants),
     stock_batches: Array.isArray(raw.stock_batches) ? raw.stock_batches : [],
     created_at: raw.created_at || raw.createdAt,
     createdAt: raw.createdAt || raw.created_at,

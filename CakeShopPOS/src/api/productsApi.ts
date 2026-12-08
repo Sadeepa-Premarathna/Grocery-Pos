@@ -1,5 +1,6 @@
 import { apiClient } from './apiClient'
 import { type ProductDiscountTier, parseDiscountTiers, serializeDiscountTiers } from '../lib/discountHelper'
+import { type ProductPriceVariant, parsePriceVariants, serializePriceVariants } from '../lib/priceVariantsHelper'
 
 export interface ProductDto {
   id: string
@@ -38,6 +39,8 @@ export interface ProductDto {
   discount_label?: string
   discountTiers?: ProductDiscountTier[]
   discount_tiers?: ProductDiscountTier[] | string
+  priceVariants?: ProductPriceVariant[]
+  price_variants?: ProductPriceVariant[] | string
 }
 
 export interface CreateProductRequest {
@@ -69,6 +72,8 @@ export interface CreateProductRequest {
   discount_label?: string
   discountTiers?: ProductDiscountTier[]
   discount_tiers?: ProductDiscountTier[] | string
+  priceVariants?: ProductPriceVariant[]
+  price_variants?: ProductPriceVariant[] | string
 }
 
 export interface UpdateProductRequest {
@@ -97,6 +102,8 @@ export interface UpdateProductRequest {
   discount_label?: string
   discountTiers?: ProductDiscountTier[]
   discount_tiers?: ProductDiscountTier[] | string
+  priceVariants?: ProductPriceVariant[]
+  price_variants?: ProductPriceVariant[] | string
 }
 
 export const productsApi = {
@@ -152,7 +159,9 @@ export const productsApi = {
             discount_label: p.discount_label || p.discountLabel || '',
             discountLabel: p.discount_label || p.discountLabel || '',
             discount_tiers: parseDiscountTiers(p.discount_tiers ?? p.discountTiers),
-            discountTiers: parseDiscountTiers(p.discountTiers ?? p.discount_tiers)
+            discountTiers: parseDiscountTiers(p.discountTiers ?? p.discount_tiers),
+            price_variants: parsePriceVariants(p.price_variants ?? p.priceVariants),
+            priceVariants: parsePriceVariants(p.priceVariants ?? p.price_variants)
           }))
         }
       }
@@ -176,10 +185,10 @@ export const productsApi = {
       if (api) {
         if (api.getProductByBarcode) {
           const p = await api.getProductByBarcode({ shopId, barcode })
-          if (p) return { ...p, imagePath: p.image_path || p.imagePath || '', image_path: p.image_path || p.imagePath || '', discount_tiers: parseDiscountTiers(p.discount_tiers ?? p.discountTiers), discountTiers: parseDiscountTiers(p.discountTiers ?? p.discount_tiers) }
+          if (p) return { ...p, imagePath: p.image_path || p.imagePath || '', image_path: p.image_path || p.imagePath || '', discount_tiers: parseDiscountTiers(p.discount_tiers ?? p.discountTiers), discountTiers: parseDiscountTiers(p.discountTiers ?? p.discount_tiers), price_variants: parsePriceVariants(p.price_variants ?? p.priceVariants), priceVariants: parsePriceVariants(p.priceVariants ?? p.price_variants) }
         } else if (api.dbQuery) {
           const p = await api.dbQuery('db:get-product-by-barcode', { shopId, barcode })
-          if (p) return { ...p, imagePath: p.image_path || p.imagePath || '', image_path: p.image_path || p.imagePath || '', discount_tiers: parseDiscountTiers(p.discount_tiers ?? p.discountTiers), discountTiers: parseDiscountTiers(p.discountTiers ?? p.discount_tiers) }
+          if (p) return { ...p, imagePath: p.image_path || p.imagePath || '', image_path: p.image_path || p.imagePath || '', discount_tiers: parseDiscountTiers(p.discount_tiers ?? p.discountTiers), discountTiers: parseDiscountTiers(p.discountTiers ?? p.discount_tiers), price_variants: parsePriceVariants(p.price_variants ?? p.priceVariants), priceVariants: parsePriceVariants(p.priceVariants ?? p.price_variants) }
         }
       }
       throw err
@@ -237,7 +246,9 @@ export const productsApi = {
         discount_label: data.discountLabel || data.discount_label || '',
         discountLabel: data.discountLabel || data.discount_label || '',
         discount_tiers: serializeDiscountTiers(data.discountTiers ?? data.discount_tiers),
-        discountTiers: parseDiscountTiers(data.discountTiers ?? data.discount_tiers)
+        discountTiers: parseDiscountTiers(data.discountTiers ?? data.discount_tiers),
+        price_variants: serializePriceVariants(data.priceVariants ?? data.price_variants),
+        priceVariants: parsePriceVariants(data.priceVariants ?? data.price_variants)
       }
       if (api.upsertProduct) {
         await api.upsertProduct(newProduct)
@@ -307,6 +318,12 @@ export const productsApi = {
         discountLabel: data.discountLabel || data.discount_label || '',
         discount_tiers: serializeDiscountTiers(data.discountTiers ?? data.discount_tiers),
         discountTiers: parseDiscountTiers(data.discountTiers ?? data.discount_tiers),
+        ...(data.priceVariants !== undefined || data.price_variants !== undefined
+          ? {
+              price_variants: serializePriceVariants(data.priceVariants ?? data.price_variants),
+              priceVariants: parsePriceVariants(data.priceVariants ?? data.price_variants)
+            }
+          : {}),
         ...(shopId ? { shop_id: shopId, shopId: shopId } : {})
       }
       if (api.upsertProduct) {

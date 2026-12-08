@@ -178,16 +178,23 @@ export const productRepo = {
     const discountTiers = Array.isArray(rawTiers)
       ? JSON.stringify(rawTiers)
       : (typeof rawTiers === 'string' && rawTiers.trim() ? rawTiers.trim() : '[]')
+    const rawVariants = product.price_variants ?? product.priceVariants
+    const hasExplicitVariants = rawVariants !== undefined
 
     // If an existing product has this id OR this item_code OR this barcode in this shop, reuse existing id to update it safely
     const existing = db.queryOne<any>(
-      `SELECT id, price, cost_price FROM products 
+      `SELECT id, price, cost_price, price_variants FROM products 
        WHERE id = ? 
           OR (LOWER(TRIM(COALESCE(item_code, ''))) = LOWER(?) AND item_code != '' AND (shop_id = ? OR shop_id IS NULL))
           OR (? IS NOT NULL AND ? != '' AND LOWER(TRIM(COALESCE(barcode, ''))) = LOWER(?) AND (shop_id = ? OR shop_id IS NULL))
        LIMIT 1;`,
       [productId, itemCode, shopId, cleanBarcode, cleanBarcode, cleanBarcode, shopId]
     )
+    const priceVariants = hasExplicitVariants
+      ? (Array.isArray(rawVariants)
+          ? JSON.stringify(rawVariants)
+          : (typeof rawVariants === 'string' && rawVariants.trim() ? rawVariants.trim() : '[]'))
+      : (existing?.price_variants || '[]')
     const targetId = existing?.id || productId
     const previousPrice = Number(existing?.price) || 0
     const previousCostPrice = existing?.cost_price !== undefined && existing?.cost_price !== null ? Number(existing.cost_price) : null
@@ -217,9 +224,9 @@ export const productRepo = {
       INSERT INTO products (
         id, category_id, item_code, name, description, price, cost_price,
         barcode, image_path, unit, track_inventory, is_active, shop_id,
-        discount_type, discount_value, discount_min_qty, discount_label, discount_tiers,
+        discount_type, discount_value, discount_min_qty, discount_label, discount_tiers, price_variants,
         updated_at, sync_status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), 'pending')
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), 'pending')
       ON CONFLICT(id) DO UPDATE SET
         category_id = excluded.category_id,
         item_code = excluded.item_code,
@@ -241,6 +248,7 @@ export const productRepo = {
         discount_min_qty = excluded.discount_min_qty,
         discount_label = excluded.discount_label,
         discount_tiers = excluded.discount_tiers,
+        price_variants = excluded.price_variants,
         sync_status = 'pending',
         updated_at = datetime('now')
     `,
@@ -262,7 +270,8 @@ export const productRepo = {
         discountValue,
         discountMinQty,
         discountLabel,
-        discountTiers
+        discountTiers,
+        priceVariants
       ]
     )
 
@@ -305,7 +314,7 @@ export const productRepo = {
       INSERT INTO sync_queue (table_name, operation, record_id, payload, status, created_at)
       VALUES ('products', 'UPSERT', ?, ?, 'pending', datetime('now'))
     `,
-      [targetId, JSON.stringify({ ...product, id: targetId, category_id: categoryId, item_code: itemCode, barcode: cleanBarcode, shop_id: shopId, discount_type: discountType, discount_value: discountValue, discount_min_qty: discountMinQty, discount_label: discountLabel, discount_tiers: discountTiers })]
+      [targetId, JSON.stringify({ ...product, id: targetId, category_id: categoryId, item_code: itemCode, barcode: cleanBarcode, shop_id: shopId, discount_type: discountType, discount_value: discountValue, discount_min_qty: discountMinQty, discount_label: discountLabel, discount_tiers: discountTiers, price_variants: priceVariants })]
     )
 
     db.save()

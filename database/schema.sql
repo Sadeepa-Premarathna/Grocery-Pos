@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS products (
     discount_min_qty DECIMAL(10,2) DEFAULT 1,
     discount_label  VARCHAR(50),
     discount_tiers  TEXT           DEFAULT '[]',
+    price_variants  TEXT           DEFAULT '[]',
     sync_status     VARCHAR(20)    DEFAULT 'synced' CHECK (sync_status IN ('pending', 'synced', 'conflict')),
     created_at      TIMESTAMPTZ    DEFAULT now(),
     updated_at      TIMESTAMPTZ    DEFAULT now(),

@@ -1,6 +1,6 @@
 import React from 'react'
 import { Trash2, CreditCard, ShoppingCart, Percent, Tag, ArrowRight, AlertTriangle } from 'lucide-react'
-import { useCartStore } from '../../store/cartStore'
+import { useCartStore, getLineKey } from '../../store/cartStore'
 import { CartItem } from './CartItem'
 import { formatCurrency } from '../../lib/formatters'
 
@@ -75,7 +75,7 @@ export const Cart: React.FC<CartProps> = ({ onOpenPaymentModal, onOpenDiscountMo
         <div className="cart-items">
           {items.map((item) => (
             <CartItem
-              key={item.product_id}
+              key={getLineKey(item)}
               item={item}
               onUpdateQuantity={updateQuantity}
               onRemoveItem={removeItem}

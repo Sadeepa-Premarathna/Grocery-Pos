@@ -1,14 +1,14 @@
 import React from 'react'
 import { Plus, Minus, Trash2, ShoppingBag, Tag, Sparkles } from 'lucide-react'
-import { CartItem as CartItemType } from '../../store/cartStore'
+import { CartItem as CartItemType, getLineKey } from '../../store/cartStore'
 import { formatCurrency } from '../../lib/formatters'
 
 import { getProductImageSrc } from '../../lib/imageHelper'
 
 interface CartItemProps {
   item: CartItemType
-  onUpdateQuantity: (productId: string, quantity: number) => void
-  onRemoveItem: (productId: string) => void
+  onUpdateQuantity: (lineKey: string, quantity: number) => void
+  onRemoveItem: (lineKey: string) => void
   onEditItem?: (item: CartItemType) => void
 }
 
@@ -110,6 +110,23 @@ export const CartItem: React.FC<CartItemProps> = ({ item, onUpdateQuantity, onRe
             >
               {item.product_name}
             </span>
+            {item.price_label && (
+              <span
+                style={{
+                  fontSize: 10,
+                  fontWeight: 800,
+                  color: '#1d4ed8',
+                  background: '#eff6ff',
+                  border: '1px solid #bfdbfe',
+                  borderRadius: 4,
+                  padding: '1px 6px',
+                  width: 'fit-content'
+                }}
+                title="Selected price for this item"
+              >
+                {item.price_label} · {formatCurrency(item.unit_price)}
+              </span>
+            )}
             {isTracked && (
               <span
                 style={{
@@ -171,7 +188,7 @@ export const CartItem: React.FC<CartItemProps> = ({ item, onUpdateQuantity, onRe
             title="Remove item"
             onClick={(e) => {
               e.stopPropagation()
-              onRemoveItem(item.product_id)
+              onRemoveItem(getLineKey(item))
             }}
           >
             <Trash2 size={14} />
@@ -199,7 +216,7 @@ export const CartItem: React.FC<CartItemProps> = ({ item, onUpdateQuantity, onRe
                 onClick={(e) => {
                   e.stopPropagation()
                   const nextQty = Math.max(0, Math.round((item.quantity - stepDelta) * 1000) / 1000)
-                  onUpdateQuantity(item.product_id, nextQty)
+                  onUpdateQuantity(getLineKey(item), nextQty)
                 }}
               >
                 <Minus size={12} />
@@ -237,7 +254,7 @@ export const CartItem: React.FC<CartItemProps> = ({ item, onUpdateQuantity, onRe
                     availableStock,
                     Math.round((item.quantity + stepDelta) * 1000) / 1000
                   )
-                  onUpdateQuantity(item.product_id, nextQty)
+                  onUpdateQuantity(getLineKey(item), nextQty)
                 }}
               >
                 <Plus size={12} />

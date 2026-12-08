@@ -1,8 +1,9 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { ShoppingBag, Plus } from 'lucide-react'
 import { Product } from '../../types/product'
 import { formatCurrency } from '../../lib/formatters'
 import { getProductImageSrc } from '../../lib/imageHelper'
+import { getProductPriceCountInfo } from '../../lib/priceVariantsHelper'
 
 interface ProductCardProps {
   product: Product
@@ -16,6 +17,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart, 
 
   const isOutOfStock = product.track_inventory && (product.current_stock ?? 0) <= 0
   const isLow = product.track_inventory && !isOutOfStock && (product.current_stock ?? 0) <= 5
+
+  const priceInfo = useMemo(
+    () => getProductPriceCountInfo(product),
+    [product.price, product.price_variants, product.stock_batches]
+  )
 
   const activeImagePath = product.image_path || (product as any).imagePath
   const imgSrc = getProductImageSrc(activeImagePath, product.name, product.category_name)
@@ -121,6 +127,25 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart, 
             <span style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', marginLeft: 3 }}>
               /{product.unit || 'pcs'}
             </span>
+            {priceInfo.hasMultiple && (
+              <div
+                style={{
+                  fontSize: 10,
+                  fontWeight: 800,
+                  color: '#1d4ed8',
+                  background: '#eff6ff',
+                  border: '1px solid #bfdbfe',
+                  borderRadius: 4,
+                  padding: '1px 6px',
+                  marginTop: 2,
+                  width: 'fit-content',
+                  whiteSpace: 'nowrap'
+                }}
+                title={`${priceInfo.count} prices: ${formatCurrency(priceInfo.minPrice)} – ${formatCurrency(priceInfo.maxPrice)}`}
+              >
+                {priceInfo.count} prices
+              </div>
+            )}
           </div>
           <button
             type="button"

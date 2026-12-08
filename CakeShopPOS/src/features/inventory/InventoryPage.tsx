@@ -43,6 +43,8 @@ import { getAutoMatchedProductImage, getProductImageSrc } from '../../lib/imageH
 import { ProductImagePicker } from '../products/ProductImagePicker'
 import { useBarcodeScanner, playScanBeep } from '../../hooks/useBarcodeScanner'
 import { sanitizeBarcode, findProductByBarcode } from '../../lib/barcodeHelper'
+import { type ProductPriceVariant, parsePriceVariants } from '../../lib/priceVariantsHelper'
+import { MultiPriceEditor } from '../../components/MultiPriceEditor'
 
 export const InventoryPage: React.FC = () => {
   const currentShop = useAppStore((state) => state.currentShop)
@@ -95,6 +97,7 @@ export const InventoryPage: React.FC = () => {
   }
 
   const [stockDiscountConfig, setStockDiscountConfig] = useState<ItemDiscountConfig>(EMPTY_DISCOUNT_CONFIG)
+  const [stockPriceVariants, setStockPriceVariants] = useState<ProductPriceVariant[]>([])
   const [quickTierQty, setQuickTierQty] = useState<number>(2)
   const [quickTierTotal, setQuickTierTotal] = useState<number | null>(null)
   const [isDiscountModalOpen, setIsDiscountModalOpen] = useState(false)
@@ -184,6 +187,7 @@ export const InventoryPage: React.FC = () => {
         cost_price: product.cost_price || 0
       })
       setStockDiscountConfig(productToDiscountConfig(product))
+      setStockPriceVariants(parsePriceVariants(product.price_variants ?? (product as any).priceVariants))
     } else {
       setEntryMode('EXISTING')
       const firstTracked = products.find(p => p.track_inventory)
@@ -208,6 +212,7 @@ export const InventoryPage: React.FC = () => {
         cost_price: firstTracked?.cost_price || 0
       })
       setStockDiscountConfig(productToDiscountConfig(firstTracked))
+      setStockPriceVariants(parsePriceVariants(firstTracked?.price_variants ?? (firstTracked as any)?.priceVariants))
     }
     hasScannedNewBarcodeRef.current = false
     setIsScannedBarcodeLocked(false)
@@ -232,6 +237,7 @@ export const InventoryPage: React.FC = () => {
         ...(isWeight ? { weight_kg: defKg, weight_g: defG, quantity: initialQty } : { quantity: initialQty })
       })
       setStockDiscountConfig(productToDiscountConfig(selectedProd))
+      setStockPriceVariants(parsePriceVariants(selectedProd.price_variants ?? (selectedProd as any).priceVariants))
       setQuickTierQty(2)
       setQuickTierTotal(null)
 
@@ -296,6 +302,7 @@ export const InventoryPage: React.FC = () => {
         cost_price: matched.cost_price || 0
       })
       setStockDiscountConfig(productToDiscountConfig(matched))
+      setStockPriceVariants(parsePriceVariants(matched.price_variants ?? (matched as any).priceVariants))
       message.success(`✓ Existing product "${matched.name}" (${scannedCode}) — details auto-filled!`)
       return
     }
@@ -306,6 +313,7 @@ export const InventoryPage: React.FC = () => {
       : curName
 
     setStockDiscountConfig(EMPTY_DISCOUNT_CONFIG)
+    setStockPriceVariants([])
     form.setFieldsValue({
       new_barcode: scannedCode,
       ...(cleanedName !== curName ? { new_name: cleanedName } : {})
@@ -676,7 +684,11 @@ export const InventoryPage: React.FC = () => {
           String(stockDiscountConfig.discountLabel || '') !== String(origDisc.discountLabel || '') ||
           !tiersEqual(stockDiscountConfig.discountTiers, origDisc.discountTiers)
 
-        if ((!isInWithExistingStock && (priceChanged || costChanged)) || discountChanged) {
+        const cleanVariants = parsePriceVariants(stockPriceVariants)
+        const origVariants = parsePriceVariants(selectedProd.price_variants ?? (selectedProd as any).priceVariants)
+        const variantsChanged = JSON.stringify(cleanVariants) !== JSON.stringify(origVariants)
+
+        if ((!isInWithExistingStock && (priceChanged || costChanged)) || discountChanged || variantsChanged) {
           await productsApi.update(selectedProd.id, {
             shopId: currentShop?.id,
             shop_id: currentShop?.id,
@@ -693,7 +705,8 @@ export const InventoryPage: React.FC = () => {
             discountValue: stockDiscountConfig.discountValue,
             discountMinQty: stockDiscountConfig.discountMinQty,
             discountLabel: stockDiscountConfig.discountLabel,
-            discountTiers: stockDiscountConfig.discountTiers || []
+            discountTiers: stockDiscountConfig.discountTiers || [],
+            priceVariants: cleanVariants
           })
           message.success(`Stock recorded & catalog updated for "${selectedProd.name}"!`)
         } else {
@@ -748,7 +761,8 @@ export const InventoryPage: React.FC = () => {
             discountValue: stockDiscountConfig.discountValue,
             discountMinQty: stockDiscountConfig.discountMinQty,
             discountLabel: stockDiscountConfig.discountLabel,
-            discountTiers: stockDiscountConfig.discountTiers || []
+            discountTiers: stockDiscountConfig.discountTiers || [],
+            priceVariants: parsePriceVariants(stockPriceVariants)
           })
         } else {
           const createdProd = await productsApi.create({
@@ -769,7 +783,8 @@ export const InventoryPage: React.FC = () => {
             discountValue: stockDiscountConfig.discountValue,
             discountMinQty: stockDiscountConfig.discountMinQty,
             discountLabel: stockDiscountConfig.discountLabel,
-            discountTiers: stockDiscountConfig.discountTiers || []
+            discountTiers: stockDiscountConfig.discountTiers || [],
+            priceVariants: parsePriceVariants(stockPriceVariants)
           })
           targetProdId = createdProd?.id
         }
@@ -2531,6 +2546,13 @@ export const InventoryPage: React.FC = () => {
                           </div>
                         )}
 
+                        <MultiPriceEditor
+                          variants={stockPriceVariants}
+                          onChange={setStockPriceVariants}
+                          compact
+                          baseSellingPrice={sellP}
+                        />
+
                         {renderStockDiscountCard('EXISTING')}
 
                         <Form.Item
@@ -3254,6 +3276,13 @@ export const InventoryPage: React.FC = () => {
                     </Form.Item>
                   </div>
                 </div>
+
+                <MultiPriceEditor
+                  variants={stockPriceVariants}
+                  onChange={setStockPriceVariants}
+                  compact
+                  baseSellingPrice={Number(form.getFieldValue('new_price')) || 0}
+                />
 
                 {renderStockDiscountCard('NEW')}
 

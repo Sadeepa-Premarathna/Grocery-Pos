@@ -17,6 +17,8 @@ interface ProductQuantityModalProps {
   onClose: () => void
   onConfirm: (product: Product, quantity: number, customSubtotal?: number) => void
   onScanDifferentBarcode?: (barcode: string) => void
+  /** Shown when the item has several prices: lets the cashier go back and pick another price */
+  onChangePrice?: () => void
 }
 
 export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
@@ -25,7 +27,8 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
   currentCartQuantity = 0,
   onClose,
   onConfirm,
-  onScanDifferentBarcode
+  onScanDifferentBarcode,
+  onChangePrice
 }) => {
   if (!isOpen || !product) return null
 
@@ -47,12 +50,17 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     const prices = new Set(activeBatches.map((b) => Number(b.selling_price) || 0).filter((p) => p > 0))
     return prices.size
   }, [activeBatches])
-  const hasMultiplePriceBatches = distinctBatchPrices > 1
-  const [selectedBatchId, setSelectedBatchId] = useState<string | undefined>(activeBatches[0]?.id)
+  // A price chosen in the price picker (main / extra price) is locked: batch prices must not override it
+  const isFixedPriceOption = Boolean((product as any).fixed_price_option)
+  const selectedPriceLabel: string | undefined = (product as any).price_option_label
+  const hasMultiplePriceBatches = !isFixedPriceOption && distinctBatchPrices > 1
+  const preferredBatchId: string | undefined = (product as any).preferred_batch_id
+  const initialBatchId = activeBatches.some((b) => b.id === preferredBatchId) ? preferredBatchId : activeBatches[0]?.id
+  const [selectedBatchId, setSelectedBatchId] = useState<string | undefined>(initialBatchId)
 
   useEffect(() => {
-    setSelectedBatchId(activeBatches[0]?.id)
-  }, [product.id, isOpen, activeBatches.length])
+    setSelectedBatchId(initialBatchId)
+  }, [product.id, isOpen, activeBatches.length, initialBatchId])
 
   const selectedBatch = useMemo(
     () => activeBatches.find((b) => b.id === selectedBatchId) || activeBatches[0],
@@ -516,7 +524,9 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
         ? Math.round((parseFloat(priceInput) || 0) * 100) / 100
         : (fifoSplitCalc ? fifoSplitCalc.total : undefined)
 
-      const productWithBatch: Product = selectedBatch
+      const productWithBatch: Product = isFixedPriceOption
+        ? product // locked price; stock is deducted FIFO from the oldest batches
+        : selectedBatch
         ? {
             ...product,
             price: effectiveUnitPrice,
@@ -722,6 +732,43 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
                 >
                   {formatCurrency(effectiveUnitPrice)} / {product.unit || 'pcs'}
                 </div>
+                {selectedPriceLabel && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 800,
+                        color: '#1d4ed8',
+                        background: '#eff6ff',
+                        border: '1px solid #bfdbfe',
+                        padding: '2px 8px',
+                        borderRadius: 99
+                      }}
+                    >
+                      {selectedPriceLabel}
+                    </span>
+                    {onChangePrice && (
+                      <button
+                        type="button"
+                        onClick={onChangePrice}
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 800,
+                          color: '#475569',
+                          background: '#ffffff',
+                          border: '1px solid #cbd5e1',
+                          padding: '2px 8px',
+                          borderRadius: 99,
+                          cursor: 'pointer',
+                          fontFamily: 'inherit'
+                        }}
+                        title="Pick a different price for this item"
+                      >
+                        Change price
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 

@@ -957,6 +957,12 @@ export const getDatabase = async (): Promise<POSDatabase> => {
       console.warn('[Migration-27] Stock batch price sync notice:', e)
     }
 
+    // Migration 28: Support multiple selling prices per product via price_variants JSON column
+    try {
+      db.run(`ALTER TABLE products ADD COLUMN price_variants TEXT DEFAULT '[]';`)
+      console.log('[Migration-28] Added price_variants column to products table.')
+    } catch (_) { /* column already exists */ }
+
     console.log(`[Migration] All migrations applied. DB version set to ${MASTER_DB_VERSION}.`)
   }
 
