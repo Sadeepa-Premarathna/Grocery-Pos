@@ -82,7 +82,7 @@ export const OrdersPage: React.FC = () => {
           const res = await window.electronAPI.dbQuery('db:get-orders', {
             shopId: branchId !== 'all' ? branchId : undefined,
             dateStr: dateKey,
-            limit: 500
+            limit: -1 // SQLite: no limit — load every order for the day
           })
           if (Array.isArray(res)) {
             fetchedOrders = res
@@ -98,7 +98,7 @@ export const OrdersPage: React.FC = () => {
           fetchedOrders = await ordersApi.getByDateRange(fromStr, toStr)
         } catch {
           // Fallback: fetch latest orders and filter client-side
-          const all = await ordersApi.getAll(500)
+          const all = await ordersApi.getAll(5000)
           fetchedOrders = all.filter((o) => {
             if (!o.createdAt) return false
             return dayjs(o.createdAt).format('YYYY-MM-DD') === dateKey
@@ -1083,12 +1083,18 @@ export const OrdersPage: React.FC = () => {
           columns={columns}
           dataSource={filteredOrders}
           loading={loading}
-          pagination={{
-            pageSize: 15,
-            showSizeChanger: true,
-            pageSizeOptions: ['15', '30', '50', '100'],
-            showTotal: (total, range) => `${range[0]}-${range[1]} of ${total} orders`
-          }}
+          pagination={false}
+          sticky
+          scroll={{ y: 'max(320px, calc(100vh - 430px))' }}
+          footer={
+            filteredOrders.length > 0
+              ? () => (
+                  <div style={{ fontSize: 12.5, fontWeight: 600, color: '#64748b', textAlign: 'right' }}>
+                    Showing all <strong>{filteredOrders.length}</strong> orders · scroll to see more
+                  </div>
+                )
+              : undefined
+          }
           locale={{
             emptyText: (
               <Empty
