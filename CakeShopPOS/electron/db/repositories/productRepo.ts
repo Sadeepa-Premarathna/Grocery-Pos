@@ -1,6 +1,6 @@
 import { getDatabase } from '../database'
 import { v4 as uuidv4 } from 'uuid'
-import { getActiveBatchesMap, ensureInitialBatchIfNeeded, type StockBatchRow } from './stockBatchHelper'
+import { getActiveBatchesMap, ensureInitialBatchIfNeeded, syncActiveBatchesOnProductEdit, type StockBatchRow } from './stockBatchHelper'
 
 const KATUGASTOTA_ID = 'b0000000-0000-0000-0000-000000000001'
 
@@ -109,47 +109,52 @@ export const productRepo = {
         ? '0' + clean
         : clean
 
-    if (!shopId) {
-      return db.queryOne<DBProduct>(
-        `
-        SELECT 
-          p.*,
-          c.name as category_name,
-          c.color as category_color,
-          COALESCE(i.quantity, 0) as current_stock
-        FROM products p
-        LEFT JOIN categories c ON p.category_id = c.id
-        LEFT JOIN inventory i ON p.id = i.product_id
-        WHERE (p.is_active = 1 OR p.is_active IS NULL)
-          AND (
-            LOWER(TRIM(COALESCE(p.barcode, ''))) IN (LOWER(?), LOWER(?))
-            OR LOWER(TRIM(COALESCE(p.item_code, ''))) IN (LOWER(?), LOWER(?))
-          )
-        LIMIT 1
-      `,
-        [clean, altVariant, clean, altVariant]
-      )
-    }
-    return db.queryOne<DBProduct>(
-      `
-      SELECT 
-        p.*,
-        c.name as category_name,
-        c.color as category_color,
-        COALESCE(i.quantity, 0) as current_stock
-      FROM products p
-      LEFT JOIN categories c ON p.category_id = c.id
-      LEFT JOIN inventory i ON p.id = i.product_id AND (i.shop_id = ? OR i.shop_id IS NULL)
-      WHERE (p.is_active = 1 OR p.is_active IS NULL)
-        AND (p.shop_id = ? OR p.shop_id IS NULL)
-        AND (
-          LOWER(TRIM(COALESCE(p.barcode, ''))) IN (LOWER(?), LOWER(?))
-          OR LOWER(TRIM(COALESCE(p.item_code, ''))) IN (LOWER(?), LOWER(?))
+    const prod = !shopId
+      ? db.queryOne<DBProduct>(
+          `
+          SELECT 
+            p.*,
+            c.name as category_name,
+            c.color as category_color,
+            COALESCE(i.quantity, 0) as current_stock
+          FROM products p
+          LEFT JOIN categories c ON p.category_id = c.id
+          LEFT JOIN inventory i ON p.id = i.product_id
+          WHERE (p.is_active = 1 OR p.is_active IS NULL)
+            AND (
+              LOWER(TRIM(COALESCE(p.barcode, ''))) IN (LOWER(?), LOWER(?))
+              OR LOWER(TRIM(COALESCE(p.item_code, ''))) IN (LOWER(?), LOWER(?))
+            )
+          LIMIT 1
+        `,
+          [clean, altVariant, clean, altVariant]
         )
-      LIMIT 1
-    `,
-      [shopId, shopId, clean, altVariant, clean, altVariant]
-    )
+      : db.queryOne<DBProduct>(
+          `
+          SELECT 
+            p.*,
+            c.name as category_name,
+            c.color as category_color,
+            COALESCE(i.quantity, 0) as current_stock
+          FROM products p
+          LEFT JOIN categories c ON p.category_id = c.id
+          LEFT JOIN inventory i ON p.id = i.product_id AND (i.shop_id = ? OR i.shop_id IS NULL)
+          WHERE (p.is_active = 1 OR p.is_active IS NULL)
+            AND (p.shop_id = ? OR p.shop_id IS NULL)
+            AND (
+              LOWER(TRIM(COALESCE(p.barcode, ''))) IN (LOWER(?), LOWER(?))
+              OR LOWER(TRIM(COALESCE(p.item_code, ''))) IN (LOWER(?), LOWER(?))
+            )
+          LIMIT 1
+        `,
+          [shopId, shopId, clean, altVariant, clean, altVariant]
+        )
+
+    if (prod) {
+      const batchesMap = getActiveBatchesMap(db, [prod.id])
+      prod.stock_batches = batchesMap.get(prod.id) || []
+    }
+    return prod
   },
 
   /**
@@ -176,7 +181,7 @@ export const productRepo = {
 
     // If an existing product has this id OR this item_code OR this barcode in this shop, reuse existing id to update it safely
     const existing = db.queryOne<any>(
-      `SELECT id FROM products 
+      `SELECT id, price, cost_price FROM products 
        WHERE id = ? 
           OR (LOWER(TRIM(COALESCE(item_code, ''))) = LOWER(?) AND item_code != '' AND (shop_id = ? OR shop_id IS NULL))
           OR (? IS NOT NULL AND ? != '' AND LOWER(TRIM(COALESCE(barcode, ''))) = LOWER(?) AND (shop_id = ? OR shop_id IS NULL))
@@ -184,6 +189,8 @@ export const productRepo = {
       [productId, itemCode, shopId, cleanBarcode, cleanBarcode, cleanBarcode, shopId]
     )
     const targetId = existing?.id || productId
+    const previousPrice = Number(existing?.price) || 0
+    const previousCostPrice = existing?.cost_price !== undefined && existing?.cost_price !== null ? Number(existing.cost_price) : null
 
     // ── BARCODE CONFLICT GUARD ────────────────────────────────────────────────
     // If another (different) product in the same shop already has this barcode,
@@ -258,6 +265,15 @@ export const productRepo = {
         discountTiers
       ]
     )
+
+    // Synchronize active stock batches when an existing product's price/cost is edited
+    const nextSellPrice = Number(product.price) || 0
+    const nextCostPrice = product.cost_price !== undefined && product.cost_price !== null
+      ? Number(product.cost_price)
+      : (product.costPrice !== undefined && product.costPrice !== null ? Number(product.costPrice) : null)
+    if (existing && nextSellPrice > 0) {
+      syncActiveBatchesOnProductEdit(db, targetId, previousPrice, nextSellPrice, previousCostPrice, nextCostPrice)
+    }
 
     // Ensure inventory record exists if initialStock or current_stock is provided
     const initialQty = Number(product.initialStock ?? product.initial_stock ?? product.current_stock ?? product.currentStock ?? 0)

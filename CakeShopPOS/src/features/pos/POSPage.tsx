@@ -24,6 +24,7 @@ export const POSPage: React.FC = () => {
   const currentUser = useAppStore((state) => state.currentUser)
   const isCashier = (currentUser?.role || 'cashier') === 'cashier'
   const addItem = useCartStore((state) => state.addItem)
+  const syncCartProductPrices = useCartStore((state) => state.syncCartProductPrices)
   const clearCart = useCartStore((state) => state.clearCart)
   const cartItems = useCartStore((state) => state.items)
 
@@ -83,6 +84,7 @@ export const POSPage: React.FC = () => {
 
       setProducts(prods)
       productsRef.current = prods
+      syncCartProductPrices(prods)
       setCategories(cats)
       return prods
     } catch (err) {

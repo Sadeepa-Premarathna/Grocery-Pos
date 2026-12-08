@@ -268,6 +268,77 @@ export function syncProductPriceFromActiveBatch(db: BatchDbLike, productId: stri
 }
 
 /**
+ * Synchronizes active stock_batches when a product's price or cost_price is edited directly
+ * in the product catalog. Prevents stale FIFO batch prices from overriding updated catalog prices.
+ */
+export function syncActiveBatchesOnProductEdit(
+  db: BatchDbLike,
+  productId: string,
+  oldPrice: number,
+  newPrice: number,
+  oldCostPrice?: number | null,
+  newCostPrice?: number | null
+): void {
+  if (!(newPrice > 0)) return
+  try {
+    const activeBatches = db.query<StockBatchRow>(
+      `SELECT id, selling_price, cost_price FROM stock_batches WHERE product_id = ? AND remaining_qty > ? ORDER BY received_at ASC, rowid ASC;`,
+      [productId, EPS]
+    )
+    if (!activeBatches || activeBatches.length === 0) return
+
+    const distinctPrices = new Set(activeBatches.map((b) => Math.round((Number(b.selling_price) || 0) * 100) / 100))
+    const priceChanged = Math.abs((Number(oldPrice) || 0) - newPrice) > 0.001
+    const hasNewCost = newCostPrice !== undefined && newCostPrice !== null && Number(newCostPrice) >= 0
+    const costChanged = hasNewCost && Math.abs((Number(oldCostPrice) || 0) - Number(newCostPrice)) > 0.001
+
+    // If all active batches share one price and it differs from newPrice, update all active batches
+    if (distinctPrices.size <= 1) {
+      const onlyBatchPrice = Number(activeBatches[0].selling_price) || 0
+      const onlyBatchCost = Number(activeBatches[0].cost_price) || 0
+      const batchPriceDiffers = Math.abs(onlyBatchPrice - newPrice) > 0.001
+      const batchCostDiffers = hasNewCost && Math.abs(onlyBatchCost - Number(newCostPrice)) > 0.001
+
+      if (batchPriceDiffers || batchCostDiffers) {
+        if (hasNewCost && (costChanged || batchCostDiffers)) {
+          db.run(
+            `UPDATE stock_batches SET selling_price = ?, cost_price = ?, sync_status = 'pending' WHERE product_id = ? AND remaining_qty > ?;`,
+            [newPrice, Number(newCostPrice), productId, EPS]
+          )
+        } else {
+          db.run(
+            `UPDATE stock_batches SET selling_price = ?, sync_status = 'pending' WHERE product_id = ? AND remaining_qty > ?;`,
+            [newPrice, productId, EPS]
+          )
+        }
+      }
+      return
+    }
+
+    // Multiple distinct price batches exist: only update if user explicitly changed the catalog price/cost
+    if (!priceChanged && !costChanged) return
+
+    const matchingOld = activeBatches.filter((b) => Math.abs((Number(b.selling_price) || 0) - oldPrice) < 0.01)
+    const targets = matchingOld.length > 0 ? matchingOld : [activeBatches[0]]
+    for (const target of targets) {
+      if (hasNewCost && costChanged) {
+        db.run(
+          `UPDATE stock_batches SET selling_price = ?, cost_price = ?, sync_status = 'pending' WHERE id = ?;`,
+          [newPrice, Number(newCostPrice), target.id]
+        )
+      } else {
+        db.run(
+          `UPDATE stock_batches SET selling_price = ?, sync_status = 'pending' WHERE id = ?;`,
+          [newPrice, target.id]
+        )
+      }
+    }
+  } catch (err) {
+    console.warn('[StockBatch] syncActiveBatchesOnProductEdit notice:', err)
+  }
+}
+
+/**
  * Fetches all active batches (remaining_qty > 0) for a list of product IDs in a single batched query.
  */
 export function getActiveBatchesMap(db: BatchDbLike, productIds: string[]): Map<string, StockBatchRow[]> {

@@ -58,9 +58,11 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     () => activeBatches.find((b) => b.id === selectedBatchId) || activeBatches[0],
     [activeBatches, selectedBatchId]
   )
-  const effectiveUnitPrice = selectedBatch && Number(selectedBatch.selling_price) > 0
-    ? Number(selectedBatch.selling_price)
-    : product.price
+  // Use batch price only when distinct multi-price FIFO batches exist; otherwise always trust product.price
+  const effectiveUnitPrice =
+    hasMultiplePriceBatches && selectedBatch && Number(selectedBatch.selling_price) > 0
+      ? Number(selectedBatch.selling_price)
+      : product.price
   const [hasModalImgError, setHasModalImgError] = useState(false)
   const activeModalImagePath = product.image_path || (product as any).imagePath
   const modalImgSrc = getProductImageSrc(activeModalImagePath, product.name, product.category_name)
@@ -122,7 +124,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
 
         // Precompute initial price
         const initialQty = isBaseGram ? initialGrams : initialGrams / 1000
-        const initPrice = Math.round(initialQty * product.price * 100) / 100
+        const initPrice = Math.round(initialQty * effectiveUnitPrice * 100) / 100
         setPriceInput(initPrice > 0 ? (Number.isInteger(initPrice) ? String(initPrice) : initPrice.toFixed(2)) : '')
 
         setTimeout(() => {
@@ -180,11 +182,11 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     if (isWeightBased) {
       if (entryMode === 'price') {
         const p = parseFloat(priceInput) || 0
-        if (!product || product.price <= 0 || p <= 0) return 0
+        if (!product || effectiveUnitPrice <= 0 || p <= 0) return 0
         if (isBaseUnitGram) {
-          return Math.max(1, Math.round(p / product.price))
+          return Math.max(1, Math.round(p / effectiveUnitPrice))
         } else {
-          return Math.max(0.001, Math.round((p / product.price) * 1000) / 1000)
+          return Math.max(0.001, Math.round((p / effectiveUnitPrice) * 1000) / 1000)
         }
       }
       // Weight mode
@@ -197,7 +199,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     }
     const raw = parseFloat(countInput) || 0
     return Math.max(1, Math.round(raw))
-  }, [isWeightBased, entryMode, priceInput, isBaseUnitGram, totalGrams, countInput, product])
+  }, [isWeightBased, entryMode, priceInput, isBaseUnitGram, totalGrams, countInput, product, effectiveUnitPrice])
 
   // FIFO split calculation when requested qty exceeds selected batch and multiple price batches exist
   const fifoSplitCalc = useMemo(() => {
@@ -259,16 +261,16 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
       product.discount_min_qty ?? (product as any).discountMinQty,
       product.discount_label || (product as any).discountLabel,
       normalizedQty,
-      product.price,
+      effectiveUnitPrice,
       productDiscountTiers
     )
-  }, [product, isWeightBased, entryMode, normalizedQty, productDiscountTiers])
+  }, [product, isWeightBased, entryMode, normalizedQty, productDiscountTiers, effectiveUnitPrice])
 
   const netDisplaySubtotal = Math.max(0, Math.round((displaySubtotal - modalDiscountPreview.discount) * 100) / 100)
 
   const weightBreakdownText = useMemo(() => {
     if (!isWeightBased) {
-      return `${normalizedQty} ${product.unit || 'pcs'} × ${formatCurrency(product.price)}`
+      return `${normalizedQty} ${product.unit || 'pcs'} × ${formatCurrency(effectiveUnitPrice)}`
     }
     const k = Math.floor(totalGrams / 1000)
     const g = Math.round(totalGrams % 1000)
@@ -283,15 +285,15 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     }
 
     const unitPriceLabel = isBaseUnitGram
-      ? `${formatCurrency(product.price)} / ${measureLabels.minorShort}`
-      : `${formatCurrency(product.price)} / ${measureLabels.majorShort}`
+      ? `${formatCurrency(effectiveUnitPrice)} / ${measureLabels.minorShort}`
+      : `${formatCurrency(effectiveUnitPrice)} / ${measureLabels.majorShort}`
 
     if (entryMode === 'price') {
       return `Target: ${formatCurrency(displaySubtotal)} (${weightLabel} @ ${unitPriceLabel})`
     }
 
     return `${weightLabel} × ${unitPriceLabel}`
-  }, [isWeightBased, totalGrams, normalizedQty, product, isBaseUnitGram, entryMode, displaySubtotal])
+  }, [isWeightBased, totalGrams, normalizedQty, product, isBaseUnitGram, entryMode, displaySubtotal, effectiveUnitPrice])
 
   const isStockTracked = Boolean(product.track_inventory)
   const availableStock = product.current_stock ?? 0
@@ -304,10 +306,10 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
   }, [isStockTracked, isBaseUnitGram, availableStock])
 
   const maxAllowedPrice = useMemo(() => {
-    if (!isStockTracked || !product.price || availableStock <= 0) return Infinity
+    if (!isStockTracked || !effectiveUnitPrice || availableStock <= 0) return Infinity
     const maxQty = isBaseUnitGram ? maxAvailableGrams : maxAvailableGrams / 1000
-    return Math.round(maxQty * product.price * 100) / 100
-  }, [isStockTracked, product.price, isBaseUnitGram, maxAvailableGrams, availableStock])
+    return Math.round(maxQty * effectiveUnitPrice * 100) / 100
+  }, [isStockTracked, effectiveUnitPrice, isBaseUnitGram, maxAvailableGrams, availableStock])
 
   // Stepper for weight: increase/decrease by grams (e.g. +/- 250g)
   const handleStepWeight = (deltaGrams: number) => {
@@ -323,7 +325,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     setKgInput(String(nextKg))
     setGInput(String(nextG))
     const qty = isBaseUnitGram ? nextTotal : nextTotal / 1000
-    const p = Math.round(qty * (product?.price || 0) * 100) / 100
+    const p = Math.round(qty * (effectiveUnitPrice || 0) * 100) / 100
     setPriceInput(p > 0 ? (Number.isInteger(p) ? String(p) : p.toFixed(2)) : '')
   }
 
@@ -338,10 +340,10 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
       setStockWarning(null)
     }
     setPriceInput(Number.isInteger(nextPrice) ? String(nextPrice) : nextPrice.toFixed(2))
-    if (product && product.price > 0) {
+    if (product && effectiveUnitPrice > 0) {
       const grams = isBaseUnitGram
-        ? Math.round(nextPrice / product.price)
-        : Math.round((nextPrice / product.price) * 1000)
+        ? Math.round(nextPrice / effectiveUnitPrice)
+        : Math.round((nextPrice / effectiveUnitPrice) * 1000)
       setKgInput(String(Math.floor(grams / 1000)))
       setGInput(String(Math.round(grams % 1000)))
     }
@@ -357,10 +359,10 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
       setStockWarning(null)
     }
     setPriceInput(Number.isInteger(finalVal) ? String(finalVal) : finalVal.toFixed(2))
-    if (product && product.price > 0) {
+    if (product && effectiveUnitPrice > 0) {
       const grams = isBaseUnitGram
-        ? Math.round(finalVal / product.price)
-        : Math.round((finalVal / product.price) * 1000)
+        ? Math.round(finalVal / effectiveUnitPrice)
+        : Math.round((finalVal / effectiveUnitPrice) * 1000)
       setKgInput(String(Math.floor(grams / 1000)))
       setGInput(String(Math.round(grams % 1000)))
     }
@@ -394,7 +396,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     setKgInput(String(finalKg))
     setGInput(String(finalG))
     const qty = isBaseUnitGram ? grams : grams / 1000
-    const p = Math.round(qty * (product?.price || 0) * 100) / 100
+    const p = Math.round(qty * (effectiveUnitPrice || 0) * 100) / 100
     setPriceInput(p > 0 ? (Number.isInteger(p) ? String(p) : p.toFixed(2)) : '')
   }
 
@@ -411,7 +413,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
       setKgInput(String(maxKg))
       setGInput(String(remG))
       const qty = isBaseUnitGram ? maxAvailableGrams : maxAvailableGrams / 1000
-      const p = Math.round(qty * (product?.price || 0) * 100) / 100
+      const p = Math.round(qty * (effectiveUnitPrice || 0) * 100) / 100
       setPriceInput(p > 0 ? (Number.isInteger(p) ? String(p) : p.toFixed(2)) : '')
       return
     }
@@ -420,7 +422,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     setStockWarning(null)
     const grams = k * 1000 + currentG
     const qty = isBaseUnitGram ? grams : grams / 1000
-    const p = Math.round(qty * (product?.price || 0) * 100) / 100
+    const p = Math.round(qty * (effectiveUnitPrice || 0) * 100) / 100
     setPriceInput(p > 0 ? (Number.isInteger(p) ? String(p) : p.toFixed(2)) : '')
   }
 
@@ -437,7 +439,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
       setKgInput(String(maxKg))
       setGInput(String(remG))
       const qty = isBaseUnitGram ? maxAvailableGrams : maxAvailableGrams / 1000
-      const p = Math.round(qty * (product?.price || 0) * 100) / 100
+      const p = Math.round(qty * (effectiveUnitPrice || 0) * 100) / 100
       setPriceInput(p > 0 ? (Number.isInteger(p) ? String(p) : p.toFixed(2)) : '')
       return
     }
@@ -446,7 +448,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
     setStockWarning(null)
     const grams = currentK * 1000 + g
     const qty = isBaseUnitGram ? grams : grams / 1000
-    const p = Math.round(qty * (product?.price || 0) * 100) / 100
+    const p = Math.round(qty * (effectiveUnitPrice || 0) * 100) / 100
     setPriceInput(p > 0 ? (Number.isInteger(p) ? String(p) : p.toFixed(2)) : '')
   }
 
@@ -466,10 +468,10 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
 
     setPriceInput(clean)
     setStockWarning(null)
-    if (product && product.price > 0 && p > 0) {
+    if (product && effectiveUnitPrice > 0 && p > 0) {
       const grams = isBaseUnitGram
-        ? Math.round(p / product.price)
-        : Math.round((p / product.price) * 1000)
+        ? Math.round(p / effectiveUnitPrice)
+        : Math.round((p / effectiveUnitPrice) * 1000)
       const k = Math.floor(grams / 1000)
       const g = Math.round(grams % 1000)
       setKgInput(String(k))
@@ -718,7 +720,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
                     marginTop: 4
                   }}
                 >
-                  {formatCurrency(product.price)} / {product.unit || 'pcs'}
+                  {formatCurrency(effectiveUnitPrice)} / {product.unit || 'pcs'}
                 </div>
               </div>
             </div>
@@ -1407,7 +1409,7 @@ export const ProductQuantityModal: React.FC<ProductQuantityModalProps> = ({
                         fontWeight: 800
                       }}
                     >
-                      {formatTierPill(tier, product.price)}
+                      {formatTierPill(tier, effectiveUnitPrice)}
                     </button>
                   ))}
                 <button type="button" onClick={() => handleStepCount(1)} className="qty-chip-btn">+1</button>

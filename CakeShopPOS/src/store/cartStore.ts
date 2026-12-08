@@ -139,6 +139,7 @@ interface CartState {
   setCustomerNote: (note: string) => void
   setPaymentMethod: (method: PaymentMethod) => void
   setCashTendered: (amount: number) => void
+  syncCartProductPrices: (products: Product[]) => void
   clearCart: () => void
 
   // Computed Selectors
@@ -194,7 +195,11 @@ export const useCartStore = create<CartState>((set, get) => ({
         const discLbl = product.discount_label ?? (product as any).discountLabel ?? existing.discount_label
         const effectiveTiers = prodTiers.length > 0 || (discType === 'QTY_TIERS') ? prodTiers : existing.discount_tiers
 
-        const effectiveUnitPrice = replaceQty && product.price > 0 ? product.price : existing.unit_price
+        const incomingBatchId = (product as any).selected_batch_id
+        const shouldRefreshPrice =
+          product.price > 0 &&
+          (replaceQty || !existing.batch_id || !incomingBatchId || incomingBatchId === existing.batch_id)
+        const effectiveUnitPrice = shouldRefreshPrice ? product.price : existing.unit_price
         const disc = computeItemDiscount(
           discType,
           discVal,
@@ -366,6 +371,63 @@ export const useCartStore = create<CartState>((set, get) => ({
   setCustomerNote: (note) => set({ customerNote: note }),
   setPaymentMethod: (method) => set({ paymentMethod: method }),
   setCashTendered: (amount) => set({ cashTendered: amount }),
+
+  syncCartProductPrices: (products) => {
+    if (!products || products.length === 0) return
+    const prodMap = new Map(products.map((p) => [p.id, p]))
+    set((state) => {
+      if (state.items.length === 0) return state
+      let changed = false
+      const nextItems = state.items.map((item) => {
+        const latest = prodMap.get(item.product_id)
+        if (!latest || !(latest.price > 0)) return item
+        const batches = (latest.stock_batches || []).filter((b) => Number(b.remaining_qty) > 0.0001)
+        const distinctPrices = new Set(batches.map((b) => Number(b.selling_price) || 0).filter((p) => p > 0))
+        // If item uses a specific batch from a multi-price split, keep that batch's price if still active
+        let nextUnitPrice = latest.price
+        if (distinctPrices.size > 1 && item.batch_id) {
+          const matchedBatch = batches.find((b) => b.id === item.batch_id)
+          if (matchedBatch && Number(matchedBatch.selling_price) > 0) {
+            nextUnitPrice = Number(matchedBatch.selling_price)
+          }
+        }
+        const discType = latest.discount_type || (latest as any).discountType || 'NONE'
+        const discVal = Number(latest.discount_value ?? (latest as any).discountValue ?? 0)
+        const discMin = Number(latest.discount_min_qty ?? (latest as any).discountMinQty ?? 1)
+        const discLbl = String(latest.discount_label || (latest as any).discountLabel || '')
+        const discTiers = parseDiscountTiers(latest.discount_tiers ?? (latest as any).discountTiers)
+
+        const disc = computeItemDiscount(discType, discVal, discMin, discLbl, item.quantity, nextUnitPrice, discTiers)
+        const nextSubtotal = Math.max(0, Math.round((item.quantity * nextUnitPrice - disc.discount) * 100) / 100)
+
+        if (
+          Math.abs(item.unit_price - nextUnitPrice) > 0.001 ||
+          Math.abs((item.discount || 0) - disc.discount) > 0.001 ||
+          item.product_name !== latest.name
+        ) {
+          changed = true
+          return {
+            ...item,
+            product_name: latest.name,
+            unit_price: nextUnitPrice,
+            cost_price: latest.cost_price ?? item.cost_price,
+            discount_type: discType,
+            discount_value: discVal,
+            discount_min_qty: discMin,
+            discount_label: discLbl,
+            discount_tiers: discTiers,
+            discount: disc.discount,
+            promo_label: disc.promoLabel,
+            subtotal: nextSubtotal,
+            current_stock: latest.current_stock,
+            track_inventory: Boolean(latest.track_inventory)
+          }
+        }
+        return item
+      })
+      return changed ? { items: nextItems } : state
+    })
+  },
 
   clearCart: () =>
     set({

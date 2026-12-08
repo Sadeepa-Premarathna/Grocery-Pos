@@ -924,6 +924,39 @@ export const getDatabase = async (): Promise<POSDatabase> => {
       console.log('[Migration-26] Added sync_status column to inventory table.')
     } catch (_) { /* column already exists */ }
 
+    // Migration 27: Sync stale single-price-tier stock_batches with updated product prices
+    // Fixes any products whose catalog price was edited earlier while an old stock batch kept the old price.
+    try {
+      const mismatched = db.exec(`
+        SELECT p.id, p.price, p.cost_price
+        FROM products p
+        JOIN stock_batches sb ON sb.product_id = p.id
+        WHERE sb.remaining_qty > 0.0001
+          AND p.price > 0
+          AND p.id IN (
+            SELECT product_id
+            FROM stock_batches
+            WHERE remaining_qty > 0.0001
+            GROUP BY product_id
+            HAVING COUNT(DISTINCT ROUND(selling_price, 2)) = 1
+          )
+          AND ABS(sb.selling_price - p.price) > 0.001
+        GROUP BY p.id;
+      `)
+      const rows = mismatched?.[0]?.values || []
+      if (rows.length > 0) {
+        for (const [prodId, price] of rows) {
+          db.run(
+            `UPDATE stock_batches SET selling_price = ?, sync_status = 'pending' WHERE product_id = ? AND remaining_qty > 0.0001;`,
+            [price, prodId]
+          )
+        }
+        console.log(`[Migration-27] Synced ${rows.length} single-tier product batch prices to match current catalog prices.`)
+      }
+    } catch (e) {
+      console.warn('[Migration-27] Stock batch price sync notice:', e)
+    }
+
     console.log(`[Migration] All migrations applied. DB version set to ${MASTER_DB_VERSION}.`)
   }
 
