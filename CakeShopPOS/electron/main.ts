@@ -340,6 +340,36 @@ function setupIpcHandlers() {
     return res
   })
 
+  // Change a user's display name (shown on bills). Owner/admin only.
+  ipcMain.handle(
+    'db:update-user-name',
+    async (_, { userId, name, requestedBy }: { userId: string; name: string; requestedBy?: string }) => {
+      try {
+        const cleanName = String(name || '').trim().replace(/\s+/g, ' ')
+        if (!userId) return { success: false, message: 'User not specified.' }
+        if (cleanName.length < 2 || cleanName.length > 60) {
+          return { success: false, message: 'Name must be between 2 and 60 characters.' }
+        }
+        const db = await getDatabase()
+        const requester = db.queryOne<any>(`SELECT id, role FROM users WHERE id = ?`, [requestedBy || userId])
+        const role = String(requester?.role || '').toLowerCase()
+        if (role !== 'owner' && role !== 'admin') {
+          return { success: false, message: 'Only the owner can change this name.' }
+        }
+        const target = db.queryOne<any>(`SELECT id FROM users WHERE id = ?`, [userId])
+        if (!target) return { success: false, message: 'User account not found.' }
+
+        db.run(`UPDATE users SET name = ? WHERE id = ?`, [cleanName, userId])
+        db.run(`INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`, [`user_name_override:${userId}`, cleanName])
+        syncService.triggerSync()
+        return { success: true, name: cleanName }
+      } catch (err: any) {
+        console.error('[Update User Name Error]', err)
+        return { success: false, message: err?.message || 'Failed to update name.' }
+      }
+    }
+  )
+
   ipcMain.handle('auth:login-email', async (_, { email, password }: { email: string; password: string; shopId?: string }) => {
     try {
       const db = await getDatabase()

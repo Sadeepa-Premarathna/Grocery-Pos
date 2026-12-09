@@ -10,6 +10,7 @@ export interface CreateSaleRequest {
   idempotencyKey?: string
   localId?: string
   cashierId?: string
+  cashierName?: string
   terminalId?: string
   items: SaleItemRequest[]
   discountType?: string
@@ -42,6 +43,7 @@ export interface OrderDto {
   localId: string
   orderNo: string
   cashierId?: string
+  cashierName?: string
   subtotal: number
   discountAmount: number
   taxAmount: number

@@ -171,7 +171,7 @@ export const OrdersPage: React.FC = () => {
         const matchesItem = order.items?.some((item) =>
           item.productName?.toLowerCase().includes(q) || item.itemCode?.toLowerCase().includes(q)
         )
-        const matchesCashier = order.cashierId?.toLowerCase().includes(q)
+        const matchesCashier = (order.cashierName || order.cashierId)?.toLowerCase().includes(q)
         if (!matchesOrderNo && !matchesItem && !matchesCashier) {
           return false
         }
@@ -288,7 +288,7 @@ export const OrdersPage: React.FC = () => {
         o.orderNo,
         csvDate(o.createdAt),
         csvTime(o.createdAt),
-        o.cashierId || 'Cashier',
+        o.cashierName || 'Cashier',
         orderQty,
         itemsSummary,
         money(subtotal),
@@ -358,7 +358,7 @@ export const OrdersPage: React.FC = () => {
       const method = getOrderPaymentMethod(o)
       const date = csvDate(o.createdAt)
       const time = csvTime(o.createdAt)
-      const cashier = o.cashierId || 'Cashier'
+      const cashier = o.cashierName || 'Cashier'
       const status = (o.status || 'completed').toUpperCase()
 
       for (const item of o.items || []) {
@@ -434,7 +434,7 @@ export const OrdersPage: React.FC = () => {
           address: currentShop?.address || 'Rajawaththa Super',
           phone: currentShop?.phone || '071-1172201',
           orderNo: order.orderNo,
-          cashierName: order.cashierId || currentUser?.name || 'Staff',
+          cashierName: order.cashierName || currentUser?.name || 'Staff',
           dateTime: formatDateTime(order.createdAt),
           items: order.items.map((i) => ({
             name: i.productName,
@@ -647,7 +647,7 @@ export const OrdersPage: React.FC = () => {
     if (!selectedOrder) return null
     return {
       order_no: selectedOrder.orderNo,
-      cashier_name: selectedOrder.cashierId || currentUser?.name || 'Cashier',
+      cashier_name: selectedOrder.cashierName || currentUser?.name || 'Cashier',
       created_at: selectedOrder.createdAt,
       items: selectedOrder.items?.map((i) => ({
         product_name: i.productName,
@@ -1195,7 +1195,7 @@ export const OrdersPage: React.FC = () => {
               </div>
               <div>
                 <span style={{ color: '#64748b', display: 'block', fontSize: 11 }}>Cashier</span>
-                <strong>{selectedOrder.cashierId || currentUser?.name || 'Staff'}</strong>
+                <strong>{selectedOrder.cashierName || currentUser?.name || 'Staff'}</strong>
               </div>
             </div>
 

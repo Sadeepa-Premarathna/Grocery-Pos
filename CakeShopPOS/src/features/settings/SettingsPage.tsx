@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
-import { Settings, Printer, Store, Monitor, Wifi, RefreshCw, Database, ShieldCheck, CheckCircle2, Download, Sparkles } from 'lucide-react'
-import { message } from 'antd'
+import { Settings, Printer, Store, Monitor, Wifi, RefreshCw, Database, ShieldCheck, CheckCircle2, Download, Sparkles, UserRound, Save } from 'lucide-react'
+import { message, Input, Button } from 'antd'
 import { useAppStore } from '../../store/appStore'
 import { backupApi } from '../../api/backupApi'
 
@@ -79,6 +79,48 @@ export const SettingsPage: React.FC = () => {
   const setTerminalId = useAppStore((state) => state.setTerminalId)
   const isOnline = useAppStore((state) => state.isOnline)
   const apiUrl = useAppStore((state) => state.apiUrl)
+  const currentUser = useAppStore((state) => state.currentUser)
+  const setUser = useAppStore((state) => state.setUser)
+  const isOwnerOrAdmin = currentUser?.role === 'owner' || currentUser?.role === 'admin'
+  const [ownerName, setOwnerName] = useState<string>(currentUser?.name || '')
+  const [isSavingName, setIsSavingName] = useState(false)
+
+  useEffect(() => {
+    setOwnerName(currentUser?.name || '')
+  }, [currentUser?.id, currentUser?.name])
+
+  const handleSaveOwnerName = async () => {
+    if (!currentUser) return
+    const clean = ownerName.trim().replace(/\s+/g, ' ')
+    if (clean.length < 2) {
+      message.warning('Please enter a valid name (at least 2 characters).')
+      return
+    }
+    if (!window.electronAPI) {
+      message.error('Name can only be changed in the desktop app.')
+      return
+    }
+    setIsSavingName(true)
+    try {
+      const res = await window.electronAPI.dbQuery('db:update-user-name', {
+        userId: currentUser.id,
+        name: clean,
+        requestedBy: currentUser.id
+      })
+      if (res?.success) {
+        setUser({ ...currentUser, name: res.name })
+        setOwnerName(res.name)
+        message.success(`Name updated to "${res.name}". New bills will show this name.`)
+      } else {
+        message.error(res?.message || 'Failed to update name.')
+      }
+    } catch (err: any) {
+      message.error(err?.message || 'Failed to update name.')
+    } finally {
+      setIsSavingName(false)
+    }
+  }
+
   const [isTestingPrint, setIsTestingPrint] = useState(false)
   const [isSyncing, setIsSyncing] = useState(false)
   const [isBackingUp, setIsBackingUp] = useState(false)
@@ -318,6 +360,53 @@ export const SettingsPage: React.FC = () => {
 
       {/* Settings Grid */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: 16, flexShrink: 0, paddingBottom: 24 }}>
+        {/* Owner Profile — display name printed on bills */}
+        {isOwnerOrAdmin && (
+          <SettingCard
+            icon={<UserRound size={19} />}
+            iconBg="linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)"
+            iconColor="#2563eb"
+            iconBorder="#bfdbfe"
+            title="Owner Profile"
+            subtitle="Name shown as the cashier on printed bills"
+          >
+            <SettingRow label="Owner Name">
+              <Input
+                value={ownerName}
+                onChange={(e) => setOwnerName(e.target.value)}
+                onPressEnter={handleSaveOwnerName}
+                maxLength={60}
+                size="large"
+                placeholder="Enter owner name"
+                style={{ borderRadius: 10, fontWeight: 600 }}
+              />
+            </SettingRow>
+            <SettingRow label="Login Account" value={currentUser?.email || currentUser?.role} />
+            <Button
+              type="primary"
+              icon={<Save size={15} />}
+              loading={isSavingName}
+              disabled={!ownerName.trim() || ownerName.trim() === (currentUser?.name || '')}
+              onClick={handleSaveOwnerName}
+              style={{
+                borderRadius: 10,
+                fontWeight: 700,
+                height: 40,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                backgroundColor: '#16a34a',
+                borderColor: '#16a34a'
+              }}
+            >
+              Save Name
+            </Button>
+            <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 10 }}>
+              Bills created after saving will print this name. Bills already saved keep the name they were made with.
+            </div>
+          </SettingCard>
+        )}
+
         {/* Branch Info */}
         <SettingCard
           icon={<Store size={19} />}

@@ -531,6 +531,21 @@ async function pullCloudCatalog(): Promise<{ success: boolean; tables: Record<st
       summary[table] = { cloud: cloudRows.length, merged, skipped }
     }
 
+    // Keep display names the owner set in Settings even if the cloud still has an old name
+    try {
+      const overrides = db.query<{ key: string; value: string }>(
+        `SELECT key, value FROM settings WHERE key LIKE 'user_name_override:%';`
+      )
+      if (overrides && overrides.length > 0) {
+        db.batch((exec) => {
+          for (const o of overrides) {
+            const userId = String(o.key).slice('user_name_override:'.length)
+            if (userId && o.value) exec(`UPDATE users SET name = ? WHERE id = ?;`, [o.value, userId])
+          }
+        })
+      }
+    } catch (_) {}
+
     db.save()
     const totals = Object.entries(summary).map(([t, s]) => `${t}=${s.merged}/${s.cloud}`).join(', ')
     console.log(`[CloudPull] 📥 Full Supabase → Local merge complete: ${totals}`)

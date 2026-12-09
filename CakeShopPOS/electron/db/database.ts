@@ -845,11 +845,28 @@ export const getDatabase = async (): Promise<POSDatabase> => {
     }
 
     // ─── Migration 21: Update Owner display name to Mr.Malinda ──────────────────
+    // Runs only ONCE per device so a name changed later from Settings is never reset.
     try {
-      db.run(`UPDATE users SET name = 'Mr.Malinda' WHERE id = 'u0000000-0000-0000-0000-000000000001' OR LOWER(email) = 'owner@rj.com';`)
-      console.log('[Migration-21] Updated Owner display name to Mr.Malinda.')
+      const doneRes = db.exec(`SELECT value FROM settings WHERE key = 'migration_21_owner_name_done';`)
+      const alreadyDone = !!doneRes?.[0]?.values?.[0]?.[0]
+      if (!alreadyDone) {
+        db.run(`UPDATE users SET name = 'Mr.Malinda' WHERE id = 'u0000000-0000-0000-0000-000000000001' OR LOWER(email) = 'owner@rj.com';`)
+        db.run(`INSERT OR REPLACE INTO settings (key, value) VALUES ('migration_21_owner_name_done', '1');`)
+        console.log('[Migration-21] Updated Owner display name to Mr.Malinda (one-time).')
+      }
     } catch (e) {
       console.warn('[Migration-21] Owner name update error:', e)
+    }
+
+    // Re-apply any display names the owner changed from Settings (always wins over seeds/cloud)
+    try {
+      const res = db.exec(`SELECT key, value FROM settings WHERE key LIKE 'user_name_override:%';`)
+      for (const [key, value] of (res?.[0]?.values || []) as Array<[string, string]>) {
+        const userId = String(key).slice('user_name_override:'.length)
+        if (userId && value) db.run(`UPDATE users SET name = ? WHERE id = ?;`, [value, userId])
+      }
+    } catch (e) {
+      console.warn('[Migration] User name override apply error:', e)
     }
 
     // Migration 22: Performance indexes for fast page loads with large datasets
