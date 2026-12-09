@@ -102,6 +102,8 @@ interface AnalyticsState {
     estimated_profit: number
     profit_margin_pct: number
     total_items_sold: number
+    revenue_without_cost?: number
+    lines_without_cost?: number
     revenue_growth_pct: number
     orders_growth_pct: number
     prev_revenue: number
@@ -1133,6 +1135,34 @@ export const ReportsPage: React.FC = () => {
           <span>{viewMode === 'store' ? 'Operational Level Analytics' : 'C-Suite Financial Intelligence'}</span>
         </div>
       </div>
+
+      {/* ── Data quality warning: items sold without a cost price make profit look too high ── */}
+      {analytics && (analytics.summary.revenue_without_cost || 0) > 0 && analytics.summary.total_revenue > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: 10,
+            padding: '11px 16px',
+            borderRadius: 12,
+            background: '#fffbeb',
+            border: '1px solid #fde68a',
+            color: '#92400e',
+            fontSize: 12.5,
+            flexShrink: 0
+          }}
+        >
+          <AlertTriangle size={18} color="#d97706" style={{ flexShrink: 0, marginTop: 1 }} />
+          <div>
+            <strong>Profit figures are not reliable for this period.</strong>{' '}
+            {formatCurrency(analytics.summary.revenue_without_cost || 0)} of sales (
+            {Math.round(((analytics.summary.revenue_without_cost || 0) / analytics.summary.total_revenue) * 100)}% of revenue,{' '}
+            {analytics.summary.lines_without_cost || 0} item lines) were for products with <strong>no cost price</strong>, so their
+            cost is counted as Rs. 0 and gross profit / margin look higher than reality. Add cost prices in Inventory (or record
+            stock purchases with a cost) to fix this.
+          </div>
+        </div>
+      )}
 
       {/* ── Page Header ── */}
       <div className="page-header" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 14, flexShrink: 0 }}>

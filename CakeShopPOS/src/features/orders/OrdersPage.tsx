@@ -440,7 +440,9 @@ export const OrdersPage: React.FC = () => {
             name: i.productName,
             quantity: formatQuantityWithUnit(i.quantity, (i as any).unit),
             unitPrice: i.unitPrice,
-            subtotal: i.subtotal
+            subtotal: i.subtotal,
+            discount: Number(i.discount) || 0,
+            numericQuantity: Number(i.quantity) || 0
           })),
           subtotal: order.subtotal,
           discountAmount: order.discountAmount,
@@ -654,7 +656,8 @@ export const OrdersPage: React.FC = () => {
         quantity: i.quantity,
         unit: 'pcs',
         unit_price: i.unitPrice,
-        subtotal: i.subtotal
+        subtotal: i.subtotal,
+        discount: Number(i.discount) || 0
       })) || [],
       subtotal: selectedOrder.subtotal,
       discount_amount: selectedOrder.discountAmount,

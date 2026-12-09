@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { persist, createJSONStorage } from 'zustand/middleware'
 import { Product } from '../types/product'
 import { OrderItem, DiscountType, PaymentMethod } from '../types/order'
 import { type ProductDiscountTier, parseDiscountTiers, computeTierUnitPrice, computeTierSubtotal } from '../lib/discountHelper'
@@ -25,11 +26,91 @@ export interface CartItem extends OrderItem {
 export const getLineKey = (item: Pick<CartItem, 'line_key' | 'product_id'>): string =>
   item.line_key || item.product_id
 
+/** Maximum number of bills (customers) that can be open at the same time. */
+export const MAX_OPEN_BILLS = 10
+
+/** A bill kept aside while the cashier serves another customer. */
+export interface BillSnapshot {
+  id: string
+  number: number
+  items: CartItem[]
+  discountType: DiscountType
+  discountValue: number
+  customerNote: string
+  paymentMethod: PaymentMethod
+  cashTendered: number
+  createdAt: string
+}
+
+const newBillId = () => `bill_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
+
+const createEmptyBill = (number: number): BillSnapshot => ({
+  id: newBillId(),
+  number,
+  items: [],
+  discountType: 'fixed',
+  discountValue: 0,
+  customerNote: '',
+  paymentMethod: 'CASH',
+  cashTendered: 0,
+  createdAt: new Date().toISOString()
+})
+
+/** Smallest bill number (1..MAX) not used by another open bill. */
+const nextFreeBillNumber = (bills: BillSnapshot[]): number => {
+  const used = new Set(bills.map((b) => b.number))
+  for (let n = 1; n <= MAX_OPEN_BILLS; n++) if (!used.has(n)) return n
+  return bills.length + 1
+}
+
+/** Pure totals calculation shared by the active cart getters and the bill tabs. */
+export const calcBillTotals = (
+  items: CartItem[],
+  discountType: DiscountType,
+  discountValue: number,
+  taxRate = 0
+): { subtotal: number; discount: number; tax: number; total: number; itemCount: number } => {
+  const subtotal =
+    Math.round(items.reduce((sum, item) => sum + ((item.subtotal || 0) + (item.discount || 0)), 0) * 100) / 100
+  const itemDiscounts = items.reduce((sum, item) => sum + (item.discount || 0), 0)
+  const netAfterItemDiscounts = Math.max(0, subtotal - itemDiscounts)
+  let orderDiscount = 0
+  if (discountType === 'percent') {
+    const clampedPercent = Math.min(100, Math.max(0, Number(discountValue) || 0))
+    orderDiscount = (netAfterItemDiscounts * clampedPercent) / 100
+  } else {
+    orderDiscount = Math.max(0, Number(discountValue) || 0)
+  }
+  const discount = Math.min(subtotal, Math.round((itemDiscounts + orderDiscount) * 100) / 100)
+  const tax = taxRate > 0 ? (Math.max(0, subtotal - discount) * taxRate) / 100 : 0
+  const total = Math.max(0, Math.round((subtotal - discount + tax) * 100) / 100)
+  const itemCount = items.reduce((sum, item) => sum + item.quantity, 0)
+  return { subtotal, discount, tax, total, itemCount }
+}
+
 /** Quantity of the same product already held by other cart lines (billed at other prices). */
 const qtyInOtherLines = (items: CartItem[], productId: string, lineKey: string): number =>
   items
     .filter((i) => i.product_id === productId && getLineKey(i) !== lineKey)
     .reduce((sum, i) => sum + (Number(i.quantity) || 0), 0)
+
+/** Quantity of a product reserved by the OTHER open bills (so two bills can't oversell stock). */
+const qtyInOtherBills = (bills: BillSnapshot[], activeBillId: string, productId: string): number =>
+  bills
+    .filter((b) => b.id !== activeBillId)
+    .reduce(
+      (sum, b) =>
+        sum +
+        b.items.filter((i) => i.product_id === productId).reduce((s, i) => s + (Number(i.quantity) || 0), 0),
+      0
+    )
+
+/** Stock already taken by other lines of this bill + every other open bill. */
+const qtyReservedElsewhere = (
+  state: { items: CartItem[]; bills: BillSnapshot[]; activeBillId: string },
+  productId: string,
+  lineKey: string
+): number => qtyInOtherLines(state.items, productId, lineKey) + qtyInOtherBills(state.bills, state.activeBillId, productId)
 
 export interface ComputedDiscountResult {
   discount: number
@@ -142,6 +223,20 @@ interface CartState {
   paymentMethod: PaymentMethod
   cashTendered: number
 
+  // Multi-bill (several customers at once). The ACTIVE bill lives in the fields above;
+  // `bills` holds every open bill (the active one's entry is refreshed whenever we switch).
+  bills: BillSnapshot[]
+  activeBillId: string
+  previousBillId: string | null
+  newBill: () => BillSnapshot | null
+  switchBill: (billId: string) => void
+  closeBill: (billId: string) => void
+  /** Called after a sale is saved: closes the paid bill and returns to the bill that was waiting. */
+  completeActiveBill: () => BillSnapshot | null
+  getOpenBills: () => BillSnapshot[]
+  getActiveBillNumber: () => number
+  getQtyInOtherBills: (productId: string) => number
+
   // Actions
   addItem: (product: Product, quantity?: number, replaceQty?: boolean, customSubtotal?: number) => void
   removeItem: (lineKey: string) => void
@@ -164,7 +259,38 @@ interface CartState {
   getItemCount: () => number
 }
 
-export const useCartStore = create<CartState>((set, get) => ({
+const initialBill = createEmptyBill(1)
+
+/** Copy the live (active) cart fields into a snapshot. */
+const snapshotActive = (state: CartState): BillSnapshot => {
+  const existing = state.bills.find((b) => b.id === state.activeBillId)
+  return {
+    id: state.activeBillId,
+    number: existing?.number ?? 1,
+    createdAt: existing?.createdAt ?? new Date().toISOString(),
+    items: state.items,
+    discountType: state.discountType,
+    discountValue: state.discountValue,
+    customerNote: state.customerNote,
+    paymentMethod: state.paymentMethod,
+    cashTendered: state.cashTendered
+  }
+}
+
+/** Live fields to load when a bill becomes active. */
+const loadBill = (bill: BillSnapshot) => ({
+  activeBillId: bill.id,
+  items: bill.items,
+  discountType: bill.discountType,
+  discountValue: bill.discountValue,
+  customerNote: bill.customerNote,
+  paymentMethod: bill.paymentMethod,
+  cashTendered: bill.cashTendered
+})
+
+export const useCartStore = create<CartState>()(
+  persist(
+    (set, get) => ({
   items: [],
   discountType: 'fixed',
   discountValue: 0,
@@ -172,6 +298,83 @@ export const useCartStore = create<CartState>((set, get) => ({
   customerNote: '',
   paymentMethod: 'CASH',
   cashTendered: 0,
+
+  bills: [initialBill],
+  activeBillId: initialBill.id,
+  previousBillId: null,
+
+  getOpenBills: () => {
+    const state = get()
+    const active = snapshotActive(state)
+    return [...state.bills.map((b) => (b.id === active.id ? active : b))].sort((a, b) => a.number - b.number)
+  },
+
+  getActiveBillNumber: () => {
+    const state = get()
+    return state.bills.find((b) => b.id === state.activeBillId)?.number ?? 1
+  },
+
+  getQtyInOtherBills: (productId) => {
+    const state = get()
+    return qtyInOtherBills(state.bills, state.activeBillId, productId)
+  },
+
+  newBill: () => {
+    const state = get()
+    if (state.bills.length >= MAX_OPEN_BILLS) return null
+    const active = snapshotActive(state)
+    const fresh = createEmptyBill(nextFreeBillNumber(state.bills))
+    set({
+      bills: [...state.bills.map((b) => (b.id === active.id ? active : b)), fresh],
+      previousBillId: active.id,
+      ...loadBill(fresh)
+    })
+    return fresh
+  },
+
+  switchBill: (billId) => {
+    const state = get()
+    if (billId === state.activeBillId) return
+    const target = state.bills.find((b) => b.id === billId)
+    if (!target) return
+    const active = snapshotActive(state)
+    set({
+      bills: state.bills.map((b) => (b.id === active.id ? active : b)),
+      previousBillId: active.id,
+      ...loadBill(target)
+    })
+  },
+
+  closeBill: (billId) => {
+    const state = get()
+    if (billId !== state.activeBillId) {
+      set({
+        bills: state.bills.filter((b) => b.id !== billId),
+        previousBillId: state.previousBillId === billId ? null : state.previousBillId
+      })
+      return
+    }
+    // Closing the active bill: go back to the bill served before, else the lowest-numbered open bill
+    const remaining = state.bills.filter((b) => b.id !== billId)
+    if (remaining.length === 0) {
+      const fresh = createEmptyBill(1)
+      set({ bills: [fresh], previousBillId: null, ...loadBill(fresh) })
+      return
+    }
+    const next =
+      remaining.find((b) => b.id === state.previousBillId) ||
+      [...remaining].sort((a, b) => a.number - b.number)[0]
+    set({ bills: remaining, previousBillId: null, ...loadBill(next) })
+  },
+
+  completeActiveBill: () => {
+    const state = get()
+    const hadOthers = state.bills.length > 1
+    get().closeBill(state.activeBillId)
+    if (!hadOthers) return null
+    const after = get()
+    return after.bills.find((b) => b.id === after.activeBillId) || null
+  },
 
   addItem: (product, quantity = 1, replaceQty = false, customSubtotal?: number) => {
     let qty = Math.round(quantity * 1000) / 1000
@@ -183,7 +386,7 @@ export const useCartStore = create<CartState>((set, get) => ({
     // If stock is tracked, enforce max available stock (shared across all price lines of this product)
     const maxForLine =
       product.track_inventory && product.current_stock !== undefined
-        ? Math.max(0, Math.round((product.current_stock - qtyInOtherLines(get().items, product.id, lineKey)) * 1000) / 1000)
+        ? Math.max(0, Math.round((product.current_stock - qtyReservedElsewhere(get(), product.id, lineKey)) * 1000) / 1000)
         : undefined
     if (maxForLine !== undefined) {
       if (maxForLine <= 0) {
@@ -317,7 +520,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       items: state.items.map((item) => {
         if (getLineKey(item) === lineKey) {
           if (item.track_inventory && item.current_stock !== undefined) {
-            const maxForLine = Math.max(0, item.current_stock - qtyInOtherLines(state.items, item.product_id, lineKey))
+            const maxForLine = Math.max(0, item.current_stock - qtyReservedElsewhere(state, item.product_id, lineKey))
             if (qty > maxForLine) qty = maxForLine
           }
           const disc = computeItemDiscount(
@@ -352,7 +555,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       items: state.items.map((item) => {
         if (getLineKey(item) === lineKey) {
           if (item.track_inventory && item.current_stock !== undefined) {
-            const maxForLine = Math.max(0, item.current_stock - qtyInOtherLines(state.items, item.product_id, lineKey))
+            const maxForLine = Math.max(0, item.current_stock - qtyReservedElsewhere(state, item.product_id, lineKey))
             if (qty > maxForLine) qty = maxForLine
           }
           const disc = computeItemDiscount(
@@ -469,41 +672,23 @@ export const useCartStore = create<CartState>((set, get) => ({
     }),
 
   getSubtotal: () => {
-    return Math.round(
-      get().items.reduce((sum, item) => sum + ((item.subtotal || 0) + (item.discount || 0)), 0) * 100
-    ) / 100
+    const { items, discountType, discountValue, taxRate } = get()
+    return calcBillTotals(items, discountType, discountValue, taxRate).subtotal
   },
 
   getDiscountAmount: () => {
-    const { discountType, discountValue, items } = get()
-    const itemDiscounts = items.reduce((sum, item) => sum + (item.discount || 0), 0)
-    const grossSubtotal = get().getSubtotal()
-    const netAfterItemDiscounts = Math.max(0, grossSubtotal - itemDiscounts)
-
-    let orderDiscount = 0
-    if (discountType === 'percent') {
-      const clampedPercent = Math.min(100, Math.max(0, Number(discountValue) || 0))
-      orderDiscount = (netAfterItemDiscounts * clampedPercent) / 100
-    } else {
-      orderDiscount = Math.max(0, Number(discountValue) || 0)
-    }
-
-    const totalDiscount = Math.round((itemDiscounts + orderDiscount) * 100) / 100
-    return Math.min(grossSubtotal, totalDiscount)
+    const { items, discountType, discountValue, taxRate } = get()
+    return calcBillTotals(items, discountType, discountValue, taxRate).discount
   },
 
   getTaxAmount: () => {
-    const { taxRate } = get()
-    if (taxRate <= 0) return 0
-    const taxableAmount = Math.max(0, get().getSubtotal() - get().getDiscountAmount())
-    return (taxableAmount * taxRate) / 100
+    const { items, discountType, discountValue, taxRate } = get()
+    return calcBillTotals(items, discountType, discountValue, taxRate).tax
   },
 
   getTotalAmount: () => {
-    const subtotal = get().getSubtotal()
-    const discount = get().getDiscountAmount()
-    const tax = get().getTaxAmount()
-    return Math.max(0, Math.round((subtotal - discount + tax) * 100) / 100)
+    const { items, discountType, discountValue, taxRate } = get()
+    return calcBillTotals(items, discountType, discountValue, taxRate).total
   },
 
   getChangeAmount: () => {
@@ -515,4 +700,40 @@ export const useCartStore = create<CartState>((set, get) => ({
   getItemCount: () => {
     return get().items.reduce((sum, item) => sum + item.quantity, 0)
   }
-}))
+    }),
+    {
+      // Open bills survive an app restart / power cut
+      name: 'nexzt-pos-open-bills',
+      version: 1,
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({
+        items: state.items,
+        discountType: state.discountType,
+        discountValue: state.discountValue,
+        customerNote: state.customerNote,
+        paymentMethod: state.paymentMethod,
+        cashTendered: state.cashTendered,
+        bills: state.bills,
+        activeBillId: state.activeBillId,
+        previousBillId: state.previousBillId
+      }),
+      // Repair anything inconsistent in saved data so the POS always starts with a valid bill
+      merge: (persisted, current) => {
+        const merged = { ...current, ...(persisted as Partial<CartState>) } as CartState
+        if (!Array.isArray(merged.bills) || merged.bills.length === 0) {
+          const fresh = createEmptyBill(1)
+          fresh.items = Array.isArray(merged.items) ? merged.items : []
+          merged.bills = [fresh]
+          merged.activeBillId = fresh.id
+        }
+        if (!merged.bills.some((b) => b.id === merged.activeBillId)) {
+          const first = [...merged.bills].sort((a, b) => a.number - b.number)[0]
+          Object.assign(merged, loadBill(first))
+        }
+        if (!Array.isArray(merged.items)) merged.items = []
+        merged.bills = merged.bills.slice(0, MAX_OPEN_BILLS)
+        return merged
+      }
+    }
+  )
+)

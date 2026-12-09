@@ -7,6 +7,46 @@ import {
   syncProductPriceFromActiveBatch
 } from './stockBatchHelper'
 
+// ─── Report helpers ──────────────────────────────────────────────────────────
+// Bill-level discounts are stored on the order only, so item lines add up to MORE than the bill
+// total. Each line's share of the real bill total = line subtotal × (bill total / sum of line subtotals).
+// Requires `ORDER_ITEMS_SUM_JOIN_SQL` (alias `ois`) and orders aliased as `o`.
+const ORDER_ITEMS_SUM_JOIN_SQL = `
+      LEFT JOIN (SELECT order_id, SUM(subtotal) AS items_sum FROM order_items GROUP BY order_id) ois
+        ON ois.order_id = oi.order_id`
+const ORDER_SHARE_FACTOR_SQL = `(CASE WHEN COALESCE(ois.items_sum, 0) > 0 THEN COALESCE(o.total_amount, 0) / ois.items_sum ELSE 1 END)`
+
+/**
+ * Payment-method totals allocated per bill so they always add up to sales revenue.
+ * `whereSql` filters `orders o`. Orders without a payment row count as CASH; payment rows whose
+ * amounts don't match the bill total (e.g. tendered cash saved as the amount) are scaled to it.
+ */
+const allocatedPaymentsSql = (whereSql: string) => `
+      WITH ord AS (
+        SELECT o.id, COALESCE(o.total_amount, 0) AS total_amount FROM orders o WHERE ${whereSql}
+      ),
+      pay AS (
+        SELECT p.order_id, UPPER(COALESCE(p.method, 'CASH')) AS method, COALESCE(p.amount, 0) AS amount
+        FROM payments p JOIN ord ON ord.id = p.order_id
+      ),
+      paysum AS (
+        SELECT order_id, SUM(amount) AS s, COUNT(*) AS n FROM pay GROUP BY order_id
+      ),
+      alloc AS (
+        SELECT pay.method AS method,
+               CASE WHEN ps.s > 0 THEN pay.amount * ord.total_amount / ps.s ELSE ord.total_amount / ps.n END AS amount
+        FROM pay
+        JOIN paysum ps ON ps.order_id = pay.order_id
+        JOIN ord ON ord.id = pay.order_id
+        UNION ALL
+        SELECT 'CASH' AS method, ord.total_amount AS amount
+        FROM ord WHERE NOT EXISTS (SELECT 1 FROM pay WHERE pay.order_id = ord.id)
+      )
+      SELECT method, COALESCE(SUM(amount), 0) AS total_amount, COUNT(*) AS payment_count
+      FROM alloc
+      GROUP BY method
+      ORDER BY total_amount DESC`
+
 export const orderRepo = {
   getNextOrderNumber: async (_shopId: string, branchCode: string, terminalId: string): Promise<string> => {
     const db = await getDatabase()
@@ -443,6 +483,25 @@ export const orderRepo = {
       [startDateStr, endDateStr, isSpecificShop ? 1 : 0, targetShopId, targetShopId]
     )
 
+    // Revenue of items sold WITHOUT any cost price (their profit is overstated because cost counts as 0)
+    const missingCostRow = db.queryOne<{ revenue_without_cost: number; lines_without_cost: number }>(
+      `
+      SELECT
+        COALESCE(sum(oi.subtotal * ${ORDER_SHARE_FACTOR_SQL}), 0) as revenue_without_cost,
+        count(*) as lines_without_cost
+      FROM order_items oi
+      JOIN orders o ON oi.order_id = o.id
+      LEFT JOIN products p ON oi.product_id = p.id
+      ${ORDER_ITEMS_SUM_JOIN_SQL}
+      WHERE COALESCE(strftime('%Y-%m-%d', o.created_at, 'localtime'), substr(o.created_at, 1, 10)) >= ?
+        AND COALESCE(strftime('%Y-%m-%d', o.created_at, 'localtime'), substr(o.created_at, 1, 10)) <= ?
+        AND (LOWER(o.status) = 'completed' OR o.status IS NULL OR o.status = '')
+        AND (? = 0 OR o.shop_id = ? OR (o.shop_id IS NULL AND ? = 'b0000000-0000-0000-0000-000000000001'))
+        AND COALESCE(oi.cost_price, p.cost_price, 0) <= 0
+    `,
+      [startDateStr, endDateStr, isSpecificShop ? 1 : 0, targetShopId, targetShopId]
+    )
+
     const totalRevenue = summaryRow?.total_revenue || 0
     const totalOrders = summaryRow?.total_orders || 0
     const totalDiscount = summaryRow?.total_discount || 0
@@ -590,25 +649,21 @@ export const orderRepo = {
     }
 
     // 3. Payment Methods Breakdown
+    // Allocated per order so payment totals always equal sales revenue:
+    //  • orders with no payment row count as CASH for their full total
+    //  • when recorded payment amounts don't add up to the bill total (e.g. tendered cash stored
+    //    as the amount), they are scaled to the bill total
     const paymentRows = db.query<{
       method: string
       total_amount: number
       payment_count: number
     }>(
-      `
-      SELECT 
-        UPPER(COALESCE(p.method, 'CASH')) as method, 
-        COALESCE(sum(p.amount), 0) as total_amount,
-        count(p.id) as payment_count
-      FROM payments p
-      JOIN orders o ON p.order_id = o.id
-      WHERE COALESCE(strftime('%Y-%m-%d', o.created_at, 'localtime'), substr(o.created_at, 1, 10)) >= ? 
-        AND COALESCE(strftime('%Y-%m-%d', o.created_at, 'localtime'), substr(o.created_at, 1, 10)) <= ? 
+      allocatedPaymentsSql(`
+        COALESCE(strftime('%Y-%m-%d', o.created_at, 'localtime'), substr(o.created_at, 1, 10)) >= ?
+        AND COALESCE(strftime('%Y-%m-%d', o.created_at, 'localtime'), substr(o.created_at, 1, 10)) <= ?
         AND (LOWER(o.status) = 'completed' OR o.status IS NULL OR o.status = '')
         AND (? = 0 OR o.shop_id = ? OR (o.shop_id IS NULL AND ? = 'b0000000-0000-0000-0000-000000000001'))
-      GROUP BY UPPER(COALESCE(p.method, 'CASH'))
-      ORDER BY total_amount DESC
-    `,
+      `),
       [startDateStr, endDateStr, isSpecificShop ? 1 : 0, targetShopId, targetShopId]
     )
 
@@ -627,13 +682,14 @@ export const orderRepo = {
       total_revenue: number
     }>(
       `
-      SELECT 
+      SELECT
         COALESCE(oi.product_name, p.name, 'Unknown Item') as product_name,
         COALESCE(sum(oi.quantity), 0) as total_qty,
-        COALESCE(sum(oi.subtotal), 0) as total_revenue
+        COALESCE(sum(oi.subtotal * ${ORDER_SHARE_FACTOR_SQL}), 0) as total_revenue
       FROM order_items oi
       JOIN orders o ON oi.order_id = o.id
       LEFT JOIN products p ON oi.product_id = p.id
+      ${ORDER_ITEMS_SUM_JOIN_SQL}
       WHERE COALESCE(strftime('%Y-%m-%d', o.created_at, 'localtime'), substr(o.created_at, 1, 10)) >= ? 
         AND COALESCE(strftime('%Y-%m-%d', o.created_at, 'localtime'), substr(o.created_at, 1, 10)) <= ? 
         AND (LOWER(o.status) = 'completed' OR o.status IS NULL OR o.status = '')
@@ -657,11 +713,12 @@ export const orderRepo = {
         COALESCE(c.name, 'General') as category_name,
         COALESCE(c.color, '#16a34a') as color,
         COALESCE(sum(oi.quantity), 0) as total_qty,
-        COALESCE(sum(oi.subtotal), 0) as total_revenue
+        COALESCE(sum(oi.subtotal * ${ORDER_SHARE_FACTOR_SQL}), 0) as total_revenue
       FROM order_items oi
       JOIN orders o ON oi.order_id = o.id
       LEFT JOIN products p ON oi.product_id = p.id
       LEFT JOIN categories c ON p.category_id = c.id
+      ${ORDER_ITEMS_SUM_JOIN_SQL}
       WHERE COALESCE(strftime('%Y-%m-%d', o.created_at, 'localtime'), substr(o.created_at, 1, 10)) >= ? 
         AND COALESCE(strftime('%Y-%m-%d', o.created_at, 'localtime'), substr(o.created_at, 1, 10)) <= ? 
         AND (LOWER(o.status) = 'completed' OR o.status IS NULL OR o.status = '')
@@ -746,14 +803,15 @@ export const orderRepo = {
         COALESCE(avg(oi.unit_price), p.price, 0) as avg_unit_price,
         COALESCE(avg(oi.cost_price), p.cost_price, 0) as avg_cost_price,
         COALESCE(sum(oi.quantity), 0) as total_qty,
-        COALESCE(sum(oi.discount), 0) as total_discount,
-        COALESCE(sum(oi.subtotal), 0) as total_revenue,
+        COALESCE(sum(COALESCE(oi.discount, 0) + oi.subtotal * (1 - ${ORDER_SHARE_FACTOR_SQL})), 0) as total_discount,
+        COALESCE(sum(oi.subtotal * ${ORDER_SHARE_FACTOR_SQL}), 0) as total_revenue,
         COALESCE(sum(oi.quantity * COALESCE(oi.cost_price, p.cost_price, 0)), 0) as total_cogs,
-        COALESCE(sum(oi.subtotal) - sum(oi.quantity * COALESCE(oi.cost_price, p.cost_price, 0)), 0) as gross_profit
+        COALESCE(sum(oi.subtotal * ${ORDER_SHARE_FACTOR_SQL}) - sum(oi.quantity * COALESCE(oi.cost_price, p.cost_price, 0)), 0) as gross_profit
       FROM order_items oi
       JOIN orders o ON oi.order_id = o.id
       LEFT JOIN products p ON oi.product_id = p.id
       LEFT JOIN categories c ON p.category_id = c.id
+      ${ORDER_ITEMS_SUM_JOIN_SQL}
       WHERE COALESCE(strftime('%Y-%m-%d', o.created_at, 'localtime'), substr(o.created_at, 1, 10)) >= ? 
         AND COALESCE(strftime('%Y-%m-%d', o.created_at, 'localtime'), substr(o.created_at, 1, 10)) <= ? 
         AND (LOWER(o.status) = 'completed' OR o.status IS NULL OR o.status = '')
@@ -1153,17 +1211,18 @@ export const orderRepo = {
         [startDateStr, endDateStr, sId, sId]
       )?.cash_expenses || 0
 
-      const bCashSales = db.queryOne<{ total_cash: number }>(
-        `SELECT COALESCE(sum(p.amount), 0) as total_cash
-         FROM payments p
-         JOIN orders o ON p.order_id = o.id
-         WHERE UPPER(COALESCE(p.method, 'CASH')) = 'CASH'
-           AND COALESCE(strftime('%Y-%m-%d', o.created_at, 'localtime'), substr(o.created_at, 1, 10)) >= ? 
-           AND COALESCE(strftime('%Y-%m-%d', o.created_at, 'localtime'), substr(o.created_at, 1, 10)) <= ? 
-           AND (LOWER(o.status) = 'completed' OR o.status IS NULL OR o.status = '')
-           AND (o.shop_id = ? OR (o.shop_id IS NULL AND ? = 'b0000000-0000-0000-0000-000000000001'))`,
-        [startDateStr, endDateStr, sId, sId]
-      )?.total_cash || 0
+      const bCashSales =
+        db
+          .query<{ method: string; total_amount: number }>(
+            allocatedPaymentsSql(`
+              COALESCE(strftime('%Y-%m-%d', o.created_at, 'localtime'), substr(o.created_at, 1, 10)) >= ?
+              AND COALESCE(strftime('%Y-%m-%d', o.created_at, 'localtime'), substr(o.created_at, 1, 10)) <= ?
+              AND (LOWER(o.status) = 'completed' OR o.status IS NULL OR o.status = '')
+              AND (o.shop_id = ? OR (o.shop_id IS NULL AND ? = 'b0000000-0000-0000-0000-000000000001'))
+            `),
+            [startDateStr, endDateStr, sId, sId]
+          )
+          .find((r) => r.method === 'CASH')?.total_amount || 0
 
       const bSessions = db.queryOne<{ total_opening_float: number }>(
         `SELECT COALESCE(sum(opening_float), 0) as total_opening_float
@@ -1274,6 +1333,8 @@ export const orderRepo = {
         estimated_profit: estimatedProfit,
         profit_margin_pct: Number(profitMargin.toFixed(1)),
         total_items_sold: itemsStats?.total_items_sold || 0,
+        revenue_without_cost: missingCostRow?.revenue_without_cost || 0,
+        lines_without_cost: missingCostRow?.lines_without_cost || 0,
         revenue_growth_pct: revenueGrowthPct,
         orders_growth_pct: ordersGrowthPct,
         prev_revenue: prevRevenue,

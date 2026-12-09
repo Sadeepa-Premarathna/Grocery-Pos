@@ -23,6 +23,7 @@ export const Cart: React.FC<CartProps> = ({ onOpenPaymentModal, onOpenDiscountMo
   const getItemCount = useCartStore((s) => s.getItemCount)
   const discountValue = useCartStore((s) => s.discountValue)
   const discountType = useCartStore((s) => s.discountType)
+  const activeBillNumber = useCartStore((s) => s.bills.find((b) => b.id === s.activeBillId)?.number ?? 1)
 
   const subtotal = getSubtotal()
   const discount = getDiscountAmount()
@@ -40,7 +41,7 @@ export const Cart: React.FC<CartProps> = ({ onOpenPaymentModal, onOpenDiscountMo
       <div className="cart-header">
         <div className="cart-title">
           <ShoppingCart size={18} style={{ color: 'var(--primary)' }} />
-          <span>Active Ticket</span>
+          <span>Bill {activeBillNumber}</span>
           {itemCount > 0 && <span className="cart-count-badge">{itemCount} items</span>}
         </div>
 

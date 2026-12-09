@@ -3,6 +3,7 @@ import { X, Printer, Receipt, CheckCircle2, Loader2 } from 'lucide-react'
 import { message } from 'antd'
 import { formatCurrency, formatDateTime, formatQuantityWithUnit, formatProductName } from '../../lib/formatters'
 import { getProductImageSrc } from '../../lib/imageHelper'
+import { getLineDiscountInfo, splitBillDiscount } from '../../lib/lineDiscount'
 import { useAppStore } from '../../store/appStore'
 
 interface ReceiptModalProps {
@@ -46,7 +47,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ isOpen, onClose, ord
             name: i.product_name,
             quantity: formatQuantityWithUnit(i.quantity, i.unit),
             unitPrice: i.unit_price,
-            subtotal: i.subtotal
+            subtotal: i.subtotal,
+            discount: Number(i.discount) || 0,
+            numericQuantity: Number(i.quantity) || 0
           })),
           subtotal: orderData.subtotal,
           discountAmount: orderData.discount_amount,
@@ -302,15 +305,40 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ isOpen, onClose, ord
                 <span>Product / Qty &times; Price</span>
                 <span>Total</span>
               </div>
-              {orderData.items?.map((item: any, idx: number) => (
-                <div key={idx} style={{ marginBottom: 6, borderBottom: '1px dotted #e2e8f0', paddingBottom: 4 }}>
-                  <div style={{ fontWeight: 700, color: '#0f172a', fontSize: 12.5 }}>{formatProductName(item.product_name)}</div>
-                  <div className="receipt-row" style={{ color: '#475569', fontSize: 11.5, marginTop: 2 }}>
-                    <span>{formatQuantityWithUnit(item.quantity, item.unit)} &times; {formatCurrency(item.unit_price)}</span>
-                    <span style={{ fontWeight: 800, color: '#0f172a' }}>{formatCurrency(item.subtotal)}</span>
+              {orderData.items?.map((item: any, idx: number) => {
+                const d = getLineDiscountInfo(item.quantity, item.unit_price, item.subtotal, item.discount)
+                return (
+                  <div key={idx} style={{ marginBottom: 6, borderBottom: '1px dotted #e2e8f0', paddingBottom: 4 }}>
+                    <div style={{ fontWeight: 700, color: '#0f172a', fontSize: 12.5 }}>{formatProductName(item.product_name)}</div>
+                    {d.hasDiscount ? (
+                      <>
+                        <div className="receipt-row" style={{ color: '#475569', fontSize: 11.5, marginTop: 2 }}>
+                          <span>
+                            {formatQuantityWithUnit(item.quantity, item.unit)} &times;{' '}
+                            <span style={{ textDecoration: 'line-through', color: '#94a3b8' }}>{formatCurrency(item.unit_price)}</span>{' '}
+                            <strong style={{ color: '#0f172a' }}>{formatCurrency(d.discountedUnitPrice)}</strong>
+                          </span>
+                          <span style={{ textAlign: 'right' }}>
+                            <span style={{ textDecoration: 'line-through', color: '#94a3b8', fontSize: 10.5, marginRight: 4 }}>
+                              {formatCurrency(d.grossTotal)}
+                            </span>
+                            <span style={{ fontWeight: 800, color: '#0f172a' }}>{formatCurrency(item.subtotal)}</span>
+                          </span>
+                        </div>
+                        <div className="receipt-row" style={{ color: '#dc2626', fontSize: 10.5, fontWeight: 700 }}>
+                          <span>Item discount</span>
+                          <span>-{formatCurrency(d.discountAmount)}</span>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="receipt-row" style={{ color: '#475569', fontSize: 11.5, marginTop: 2 }}>
+                        <span>{formatQuantityWithUnit(item.quantity, item.unit)} &times; {formatCurrency(item.unit_price)}</span>
+                        <span style={{ fontWeight: 800, color: '#0f172a' }}>{formatCurrency(item.subtotal)}</span>
+                      </div>
+                    )}
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
 
             <div style={{ borderTop: '1.5px dashed #cbd5e1', margin: '10px 0' }} />
@@ -318,11 +346,23 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ isOpen, onClose, ord
             {/* Totals */}
             <div style={{ fontSize: 12, lineHeight: 1.9, color: '#334155' }}>
               <div className="receipt-row"><span>Subtotal:</span><span style={{ fontWeight: 700 }}>{formatCurrency(orderData.subtotal)}</span></div>
-              {orderData.discount_amount > 0 && (
-                <div className="receipt-row" style={{ color: '#ef4444', fontWeight: 800 }}>
-                  <span>Discount:</span><span>-{formatCurrency(orderData.discount_amount)}</span>
-                </div>
-              )}
+              {orderData.discount_amount > 0 && (() => {
+                const split = splitBillDiscount(orderData.items || [], orderData.discount_amount)
+                return (
+                  <>
+                    {split.itemDiscounts > 0 && (
+                      <div className="receipt-row" style={{ color: '#ef4444', fontWeight: 800 }}>
+                        <span>Item Discounts:</span><span>-{formatCurrency(split.itemDiscounts)}</span>
+                      </div>
+                    )}
+                    {split.billDiscount > 0 && (
+                      <div className="receipt-row" style={{ color: '#ef4444', fontWeight: 800 }}>
+                        <span>Bill Discount:</span><span>-{formatCurrency(split.billDiscount)}</span>
+                      </div>
+                    )}
+                  </>
+                )
+              })()}
               <div className="receipt-row" style={{
                 fontSize: 16,
                 fontWeight: 900,

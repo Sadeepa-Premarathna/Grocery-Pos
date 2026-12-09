@@ -2,6 +2,7 @@ import { app, BrowserWindow } from 'electron'
 import { execFile } from 'child_process'
 import fs from 'fs'
 import path from 'path'
+import { getLineDiscountInfo, splitBillDiscount } from '../../src/lib/lineDiscount'
 
 let cachedBillLogoDataUri: string | null = null
 
@@ -41,6 +42,10 @@ export interface ReceiptPrintData {
     quantity: number | string
     unitPrice: number
     subtotal: number
+    /** Item-level discount for this line (Rs.) */
+    discount?: number
+    /** Raw numeric quantity (quantity above may be a formatted string like "1.25 kg") */
+    numericQuantity?: number
   }>
   subtotal: number
   discountAmount: number
@@ -426,15 +431,33 @@ if (-not $ok) { exit 1 }
       console.log(`[PrintService] Initiating thermal print for order #${data.orderNo}...`)
 
       // Layout mirrors the on-screen "Printed Receipt Preview" (ReceiptModal) exactly
-      const itemsHtml = (data.items || []).map((item) => `
+      const itemsHtml = (data.items || []).map((item) => {
+        const qtyNum = item.numericQuantity ?? (parseFloat(String(item.quantity)) || 0)
+        const d = getLineDiscountInfo(qtyNum, item.unitPrice, item.subtotal, item.discount)
+        if (!d.hasDiscount) {
+          return `
           <div class="item-block">
             <div class="item-title">${escHtml(formatBillName(item.name))}</div>
             <div class="row item-sub">
               <span>${escHtml(item.quantity)} &times; ${fmtRs(item.unitPrice)}</span>
               <span class="item-subtotal">${fmtRs(item.subtotal)}</span>
             </div>
-          </div>
-        `).join('')
+          </div>`
+        }
+        // Discounted line: original price struck through, discounted price next to it
+        return `
+          <div class="item-block">
+            <div class="item-title">${escHtml(formatBillName(item.name))}</div>
+            <div class="row item-sub">
+              <span>${escHtml(item.quantity)} &times; <span class="strike">${fmtRs(item.unitPrice)}</span> <b>${fmtRs(d.discountedUnitPrice)}</b></span>
+              <span class="item-subtotal"><span class="strike strike-total">${fmtRs(d.grossTotal)}</span> ${fmtRs(item.subtotal)}</span>
+            </div>
+            <div class="row item-disc">
+              <span>Item discount</span>
+              <span>-${fmtRs(d.discountAmount)}</span>
+            </div>
+          </div>`
+      }).join('')
 
       const shopName = data.shopName || 'Rajawaththa Super'
       const billLogoDataUri = getBillHeaderLogoDataUri()
@@ -508,6 +531,9 @@ if (-not $ok) { exit 1 }
             .item-title { font-weight: 700; font-size: 12px; word-break: break-word; line-height: 1.35; }
             .item-sub { font-size: 11.5px; margin-top: 1px; }
             .item-subtotal { font-weight: 800; white-space: nowrap; }
+            .strike { text-decoration: line-through; font-weight: 400; }
+            .strike-total { font-size: 0.9em; }
+            .item-disc { font-size: 0.92em; font-weight: 700; }
             .totals { font-size: 12px; line-height: 1.8; }
             .total-due { font-size: 15px; font-weight: 900; padding-top: 5px; margin-top: 3px; border-top: 1.5px solid #000; }
             .payment { font-size: 11.5px; line-height: 1.75; }
@@ -543,7 +569,14 @@ if (-not $ok) { exit 1 }
 
           <div class="totals">
             <div class="row"><span>Subtotal:</span><span class="bold">${fmtRs(data.subtotal)}</span></div>
-            ${Number(data.discountAmount) > 0 ? `<div class="row bold"><span>Discount:</span><span>-${fmtRs(data.discountAmount)}</span></div>` : ''}
+            ${(() => {
+              if (!(Number(data.discountAmount) > 0)) return ''
+              const split = splitBillDiscount(data.items || [], data.discountAmount)
+              return (
+                (split.itemDiscounts > 0 ? `<div class="row bold"><span>Item Discounts:</span><span>-${fmtRs(split.itemDiscounts)}</span></div>` : '') +
+                (split.billDiscount > 0 ? `<div class="row bold"><span>Bill Discount:</span><span>-${fmtRs(split.billDiscount)}</span></div>` : '')
+              )
+            })()}
             ${Number(data.taxAmount) > 0 ? `<div class="row"><span>Tax:</span><span>${fmtRs(data.taxAmount)}</span></div>` : ''}
             <div class="row total-due"><span>TOTAL DUE:</span><span>${fmtRs(data.totalAmount)}</span></div>
           </div>

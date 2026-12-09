@@ -26,7 +26,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, onO
   const getDiscountAmount = useCartStore((s) => s.getDiscountAmount)
   const getTotalAmount = useCartStore((s) => s.getTotalAmount)
   const discountType = useCartStore((s) => s.discountType)
-  const clearCart = useCartStore((s) => s.clearCart)
+  const completeActiveBill = useCartStore((s) => s.completeActiveBill)
 
   const totalAmount = getTotalAmount()
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH')
@@ -276,7 +276,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, onO
     } catch (err: any) {
       console.warn('Backend sale sync notice (saved locally):', err?.message)
     } finally {
-      clearCart()
+      // Close the paid bill; if other customers' bills are waiting, return to the previous one
+      const resumed = completeActiveBill()
+      if (resumed) {
+        message.info(`Bill paid. Back to Bill ${resumed.number} (${resumed.items.length} items waiting).`, 3)
+      }
       onOrderCompleted(orderPayload)
       onClose()
       setIsProcessing(false)

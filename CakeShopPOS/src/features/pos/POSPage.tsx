@@ -12,7 +12,8 @@ import { KeyboardShortcutsModal } from './KeyboardShortcutsModal'
 import { Product, Category, normalizeProduct, normalizeCategory } from '../../types/product'
 import { productsApi } from '../../api/productsApi'
 import { categoriesApi } from '../../api/categoriesApi'
-import { useCartStore, CartItem as CartItemType, getLineKey } from '../../store/cartStore'
+import { useCartStore, CartItem as CartItemType, getLineKey, MAX_OPEN_BILLS } from '../../store/cartStore'
+import { BillTabs } from './BillTabs'
 import { useAppStore } from '../../store/appStore'
 import { PRODUCT_UNITS, isMeasurableUnit } from '../../lib/units'
 import { playScanBeep } from '../../hooks/useBarcodeScanner'
@@ -139,9 +140,11 @@ export const POSPage: React.FC = () => {
     const lineKey = getLineKey(product as any)
     const liveItems = useCartStore.getState().items
     const existingLine = liveItems.find((i) => getLineKey(i) === lineKey)
-    const otherLinesQty = liveItems
-      .filter((i) => i.product_id === product.id && getLineKey(i) !== lineKey)
-      .reduce((sum, i) => sum + i.quantity, 0)
+    const otherBillsQty = useCartStore.getState().getQtyInOtherBills(product.id)
+    const otherLinesQty =
+      liveItems
+        .filter((i) => i.product_id === product.id && getLineKey(i) !== lineKey)
+        .reduce((sum, i) => sum + i.quantity, 0) + otherBillsQty
 
     // Stock still available for this line (other price lines of the same item already reserve some)
     const lineProduct: Product =
@@ -151,7 +154,11 @@ export const POSPage: React.FC = () => {
     const available = lineProduct.current_stock ?? 0
     if (lineProduct.track_inventory && available <= 0) {
       playScanBeep('error')
-      message.error(`No more stock left for "${product.name}" (already in the bill at another price).`)
+      message.error(
+        otherBillsQty > 0
+          ? `No more stock left for "${product.name}" (already added to another open bill).`
+          : `No more stock left for "${product.name}" (already in the bill at another price).`
+      )
       return
     }
 
@@ -474,6 +481,39 @@ export const POSPage: React.FC = () => {
       const activeTag = (document.activeElement?.tagName || '').toLowerCase()
       const isInputActive = activeTag === 'input' || activeTag === 'textarea'
 
+      // ── Multi-bill shortcuts ──
+      // F8: start a new bill for another customer
+      if (e.key === 'F8') {
+        e.preventDefault()
+        const created = useCartStore.getState().newBill()
+        if (created) {
+          message.success(`Bill ${created.number} started. Previous bill is kept safely.`, 1.5)
+          window.dispatchEvent(new CustomEvent('pos:focus-search'))
+        } else {
+          message.warning(`Maximum ${MAX_OPEN_BILLS} bills can be open at once. Finish or remove a bill first.`)
+        }
+        return
+      }
+      // F7: cycle to the next open bill
+      if (e.key === 'F7') {
+        e.preventDefault()
+        const store = useCartStore.getState()
+        const open = store.getOpenBills()
+        if (open.length > 1) {
+          const idx = open.findIndex((b) => b.id === store.activeBillId)
+          store.switchBill(open[(idx + 1) % open.length].id)
+        }
+        return
+      }
+      // Ctrl+1..9 / Ctrl+0: jump to bill tab by position
+      if (e.ctrlKey && !e.altKey && !e.shiftKey && /^[0-9]$/.test(e.key)) {
+        e.preventDefault()
+        const position = e.key === '0' ? 9 : Number(e.key) - 1
+        const open = useCartStore.getState().getOpenBills()
+        if (open[position]) useCartStore.getState().switchBill(open[position].id)
+        return
+      }
+
       // F1 or Ctrl+H: Help & Shortcuts Guide
       if (e.key === 'F1' || (e.ctrlKey && (e.key === 'h' || e.key === 'H')) || (!isInputActive && e.key === '?')) {
         e.preventDefault()
@@ -549,7 +589,11 @@ export const POSPage: React.FC = () => {
   ])
 
   return (
-    <div style={{ display: 'flex', height: '100%', width: '100%', overflow: 'hidden' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', width: '100%', overflow: 'hidden' }}>
+      {/* Open bills: serve several customers at once */}
+      <BillTabs />
+
+    <div style={{ display: 'flex', flex: 1, minHeight: 0, width: '100%', overflow: 'hidden' }}>
       {/* Left Product Catalog Grid */}
       <ProductGrid
         products={products}
@@ -567,6 +611,7 @@ export const POSPage: React.FC = () => {
         onOpenDiscountModal={() => setIsDiscountOpen(true)}
         onEditItem={handleEditCartItem}
       />
+    </div>
 
       {/* Interactive Weight & Quantity Dialog (mounted only while open so hooks & state always reset cleanly) */}
       {isQtyModalOpen && selectedProduct && (

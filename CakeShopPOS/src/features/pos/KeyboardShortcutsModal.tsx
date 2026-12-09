@@ -17,6 +17,9 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ 
         { key: 'F3 / Ctrl+D / Alt+D', desc: 'Open Order Discount Dialog' },
         { key: 'F2 / / / Ctrl+K', desc: 'Search Products & Catalog' },
         { key: 'F9 / Ctrl+Del / Alt+X', desc: 'Clear Active Cart' },
+        { key: 'F8', desc: 'New Bill (serve another customer, keep current bill)' },
+        { key: 'F7', desc: 'Switch to next open bill' },
+        { key: 'Ctrl + 1..9 / Ctrl + 0', desc: 'Jump to Bill tab 1..9 / 10' },
         { key: 'F1 / Ctrl+H / ?', desc: 'Show this Keyboard Shortcuts Guide' }
       ]
     },
