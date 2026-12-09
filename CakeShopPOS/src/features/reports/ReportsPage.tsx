@@ -1,4 +1,19 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react'
+import React, { useState, useEffect, useMemo, useRef, useDeferredValue } from 'react'
+
+type ItemSortKey = 'revenue' | 'qty' | 'profit' | 'margin' | 'name' | 'code' | 'category' | 'price' | 'cogs'
+
+/** Lower-case, trim and collapse spaces so "  Big   ONION " matches "big onion". */
+const normalizeSearchText = (value: unknown): string =>
+  String(value ?? '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+
+/** Quantities like 1.8900000000000001 → "1.89"; whole numbers stay whole. */
+const formatReportQty = (value: unknown): string => {
+  const n = Number(value) || 0
+  return Number.isInteger(n) ? n.toLocaleString() : (Math.round(n * 1000) / 1000).toLocaleString(undefined, { maximumFractionDigits: 3 })
+}
 import {
   BarChart3,
   Calendar,
@@ -269,7 +284,20 @@ export const ReportsPage: React.FC = () => {
   const [tableTab, setTableTab] = useState<'items' | 'orders'>('items')
   const [itemSearch, setItemSearch] = useState('')
   const [itemCategoryFilter, setItemCategoryFilter] = useState('ALL')
-  const [itemSortKey, setItemSortKey] = useState<'revenue' | 'qty' | 'profit' | 'margin'>('revenue')
+  const [itemSortKey, setItemSortKey] = useState<ItemSortKey>('revenue')
+  const [itemSortDir, setItemSortDir] = useState<'asc' | 'desc'>('desc')
+  // Keeps typing smooth: the (large) item table filters on a deferred copy of the search text
+  const deferredItemSearch = useDeferredValue(itemSearch)
+
+  /** Click a sort pill/column: first click sorts (numbers high→low, text A→Z), clicking again reverses. */
+  const handleItemSort = (key: ItemSortKey) => {
+    if (key === itemSortKey) {
+      setItemSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))
+    } else {
+      setItemSortKey(key)
+      setItemSortDir(key === 'name' || key === 'category' || key === 'code' ? 'asc' : 'desc')
+    }
+  }
   const [loading, setLoading] = useState<boolean>(false)
   const [analytics, setAnalytics] = useState<AnalyticsState | null>(null)
   const [detailModal, setDetailModal] = useState<DetailModalType>(null)
@@ -936,29 +964,82 @@ export const ReportsPage: React.FC = () => {
     if (!analytics?.itemBreakdown) return []
     let list = [...analytics.itemBreakdown]
 
-    if (itemSearch.trim()) {
-      const q = itemSearch.toLowerCase().trim()
-      list = list.filter(
-        (i) =>
-          i.product_name.toLowerCase().includes(q) ||
-          i.item_code.toLowerCase().includes(q) ||
-          i.category_name.toLowerCase().includes(q)
-      )
+    // Search: every word must match the name, code or category (any order, case/spacing ignored)
+    const words = normalizeSearchText(deferredItemSearch).split(' ').filter(Boolean)
+    if (words.length > 0) {
+      list = list.filter((i) => {
+        const haystack = normalizeSearchText(`${i.product_name ?? ''} ${i.item_code ?? ''} ${i.category_name ?? ''}`)
+        return words.every((w) => haystack.includes(w))
+      })
     }
 
     if (itemCategoryFilter !== 'ALL') {
       list = list.filter((i) => i.category_name === itemCategoryFilter)
     }
 
+    const num = (v: unknown) => {
+      const n = Number(v)
+      return Number.isFinite(n) ? n : 0
+    }
+    const text = (v: unknown) => String(v ?? '').trim()
+    const hasCost = (i: (typeof list)[number]) => num(i.total_cogs) > 0
+    const dir = itemSortDir === 'asc' ? 1 : -1
+
     list.sort((a, b) => {
-      if (itemSortKey === 'qty') return b.total_qty - a.total_qty
-      if (itemSortKey === 'profit') return b.gross_profit - a.gross_profit
-      if (itemSortKey === 'margin') return b.margin_pct - a.margin_pct
-      return b.total_revenue - a.total_revenue
+      // Profit/margin of items without a cost price is unknown → always list them after the rest
+      if ((itemSortKey === 'profit' || itemSortKey === 'margin' || itemSortKey === 'cogs') && hasCost(a) !== hasCost(b)) {
+        return hasCost(a) ? -1 : 1
+      }
+      let cmp = 0
+      switch (itemSortKey) {
+        case 'name':
+          cmp = text(a.product_name).localeCompare(text(b.product_name), undefined, { sensitivity: 'base', numeric: true })
+          break
+        case 'code':
+          cmp = text(a.item_code).localeCompare(text(b.item_code), undefined, { sensitivity: 'base', numeric: true })
+          break
+        case 'category':
+          cmp = text(a.category_name).localeCompare(text(b.category_name), undefined, { sensitivity: 'base' })
+          break
+        case 'price':
+          cmp = num(a.avg_unit_price) - num(b.avg_unit_price)
+          break
+        case 'qty':
+          cmp = num(a.total_qty) - num(b.total_qty)
+          break
+        case 'cogs':
+          cmp = num(a.total_cogs) - num(b.total_cogs)
+          break
+        case 'profit':
+          cmp = num(a.gross_profit) - num(b.gross_profit)
+          break
+        case 'margin':
+          cmp = num(a.margin_pct) - num(b.margin_pct)
+          break
+        default:
+          cmp = num(a.total_revenue) - num(b.total_revenue)
+      }
+      if (cmp !== 0) return cmp * dir
+      // Stable tie-breaker so equal rows never jump around between refreshes
+      return text(a.product_name).localeCompare(text(b.product_name), undefined, { sensitivity: 'base', numeric: true })
     })
 
     return list
-  }, [analytics?.itemBreakdown, itemSearch, itemCategoryFilter, itemSortKey])
+  }, [analytics?.itemBreakdown, deferredItemSearch, itemCategoryFilter, itemSortKey, itemSortDir])
+
+  // Highest-revenue item overall (for the TOP SELLER badge — independent of the current sort/search)
+  const topSellerKey = useMemo(() => {
+    const items = analytics?.itemBreakdown || []
+    let best: (typeof items)[number] | null = null
+    for (const i of items) if (!best || Number(i.total_revenue) > Number(best.total_revenue)) best = i
+    return best ? `${best.product_id}|${best.product_name}` : ''
+  }, [analytics?.itemBreakdown])
+
+  // Largest quantity among the shown rows (scales the small units bar correctly in any sort order)
+  const maxShownQty = useMemo(
+    () => filteredAndSortedItems.reduce((m, i) => Math.max(m, Number(i.total_qty) || 0), 0) || 1,
+    [filteredAndSortedItems]
+  )
 
   // Unique categories for the filter dropdown
   const uniqueCategories = useMemo(() => {
@@ -973,11 +1054,13 @@ export const ReportsPage: React.FC = () => {
   // Item summary quick stats
   const itemSummary = useMemo(() => {
     const items = analytics?.itemBreakdown || []
-    const totalQty = items.reduce((sum, i) => sum + i.total_qty, 0)
+    const totalQty = items.reduce((sum, i) => sum + (Number(i.total_qty) || 0), 0)
     const uniqueCount = items.length
     const topRevenueItem = [...items].sort((a, b) => b.total_revenue - a.total_revenue)[0] || null
-    const topProfitItem = [...items].sort((a, b) => b.gross_profit - a.gross_profit)[0] || null
-    const topMarginItem = [...items].filter((i) => i.total_qty >= 2).sort((a, b) => b.margin_pct - a.margin_pct)[0] || null
+    // Profit / margin leaders only among items that have a cost price (others' profit is unknown)
+    const withCost = items.filter((i) => (Number(i.total_cogs) || 0) > 0)
+    const topProfitItem = [...withCost].sort((a, b) => b.gross_profit - a.gross_profit)[0] || null
+    const topMarginItem = [...withCost].filter((i) => i.total_qty >= 2).sort((a, b) => b.margin_pct - a.margin_pct)[0] || null
 
     return {
       totalQty,
@@ -2632,9 +2715,14 @@ export const ReportsPage: React.FC = () => {
                   <Search size={14} color="#64748b" />
                   <input
                     type="text"
-                    placeholder="Search item name or code..."
+                    placeholder="Search item name, code or category..."
                     value={itemSearch}
                     onChange={(e) => setItemSearch(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') setItemSearch('')
+                    }}
+                    spellCheck={false}
+                    autoComplete="off"
                     style={{
                       border: 'none',
                       background: 'transparent',
@@ -2692,7 +2780,8 @@ export const ReportsPage: React.FC = () => {
                 ].map((s) => (
                   <button
                     key={s.key}
-                    onClick={() => setItemSortKey(s.key as any)}
+                    onClick={() => handleItemSort(s.key as ItemSortKey)}
+                    title={itemSortKey === s.key ? 'Click again to reverse the order' : `Sort by ${s.label}`}
                     style={{
                       padding: '4px 12px',
                       borderRadius: 6,
@@ -2708,6 +2797,7 @@ export const ReportsPage: React.FC = () => {
                     }}
                   >
                     {s.label}
+                    {itemSortKey === s.key && (itemSortDir === 'desc' ? ' ↓' : ' ↑')}
                   </button>
                 ))}
               </div>
@@ -2718,47 +2808,58 @@ export const ReportsPage: React.FC = () => {
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                 <thead>
                   <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
-                    <th style={{ textAlign: 'left', padding: '10px 12px', fontWeight: 700, color: '#475569', width: 60, textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: 10 }}>
-                      Code
-                    </th>
-                    <th style={{ textAlign: 'left', padding: '10px 14px', fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: 10 }}>
-                      Product / Item Name
-                    </th>
-                    <th style={{ textAlign: 'left', padding: '10px 12px', fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: 10 }}>
-                      Category
-                    </th>
-                    <th style={{ textAlign: 'right', padding: '10px 12px', fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: 10 }}>
-                      Price / Cost
-                    </th>
-                    <th style={{ textAlign: 'center', padding: '10px 14px', fontWeight: 700, color: '#475569', width: 120, textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: 10 }}>
-                      Units Sold
-                    </th>
-                    <th style={{ textAlign: 'right', padding: '10px 14px', fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: 10 }}>
-                      Revenue
-                    </th>
-                    <th style={{ textAlign: 'right', padding: '10px 14px', fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: 10 }}>
-                      COGS Cost
-                    </th>
-                    <th style={{ textAlign: 'right', padding: '10px 14px', fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: 10 }}>
-                      Gross Profit
-                    </th>
-                    <th style={{ textAlign: 'center', padding: '10px 12px', fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: 10 }}>
-                      Margin %
-                    </th>
-                    <th style={{ textAlign: 'right', padding: '10px 12px', fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: 10 }}>
-                      Share
-                    </th>
+                    {([
+                      { key: 'code', label: 'Code', align: 'left', padding: '10px 12px', width: 60 },
+                      { key: 'name', label: 'Product / Item Name', align: 'left', padding: '10px 14px' },
+                      { key: 'category', label: 'Category', align: 'left', padding: '10px 12px' },
+                      { key: 'price', label: 'Price / Cost', align: 'right', padding: '10px 12px' },
+                      { key: 'qty', label: 'Units Sold', align: 'center', padding: '10px 14px', width: 120 },
+                      { key: 'revenue', label: 'Revenue', align: 'right', padding: '10px 14px' },
+                      { key: 'cogs', label: 'COGS Cost', align: 'right', padding: '10px 14px' },
+                      { key: 'profit', label: 'Gross Profit', align: 'right', padding: '10px 14px' },
+                      { key: 'margin', label: 'Margin %', align: 'center', padding: '10px 12px' },
+                      { key: 'revenue', label: 'Share', align: 'right', padding: '10px 12px', shareCol: true }
+                    ] as Array<{ key: ItemSortKey; label: string; align: 'left' | 'right' | 'center'; padding: string; width?: number; shareCol?: boolean }>).map((col) => {
+                      const active = itemSortKey === col.key && !col.shareCol
+                      return (
+                        <th
+                          key={col.label}
+                          onClick={() => handleItemSort(col.key)}
+                          title={active ? 'Click again to reverse the order' : `Sort by ${col.label}`}
+                          aria-sort={active ? (itemSortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                          style={{
+                            textAlign: col.align,
+                            padding: col.padding,
+                            width: col.width,
+                            fontWeight: 700,
+                            color: active ? '#15803d' : '#475569',
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.04em',
+                            fontSize: 10,
+                            cursor: 'pointer',
+                            userSelect: 'none',
+                            whiteSpace: 'nowrap'
+                          }}
+                        >
+                          {col.label}
+                          <span style={{ marginLeft: 3, opacity: active ? 1 : 0.25 }}>
+                            {active ? (itemSortDir === 'asc' ? '↑' : '↓') : '↕'}
+                          </span>
+                        </th>
+                      )
+                    })}
                   </tr>
                 </thead>
                 <tbody>
                   {filteredAndSortedItems.length > 0 ? (
                     filteredAndSortedItems.map((item, idx) => {
-                      const maxQty = filteredAndSortedItems[0]?.total_qty || 1
-                      const qtyBarWidth = Math.min(100, Math.round((item.total_qty / maxQty) * 100))
+                      const qtyBarWidth = Math.min(100, Math.round(((Number(item.total_qty) || 0) / maxShownQty) * 100))
+                      const isTopSeller = `${item.product_id}|${item.product_name}` === topSellerKey
+                      const itemHasCost = (Number(item.total_cogs) || 0) > 0
 
                       return (
                         <tr
-                          key={item.product_id || item.product_name + idx}
+                          key={`${item.product_id}|${item.product_name}|${item.item_code}`}
                           style={{
                             borderBottom: '1px solid #f1f5f9',
                             background: idx % 2 === 0 ? '#ffffff' : '#fafbfc',
@@ -2783,7 +2884,7 @@ export const ReportsPage: React.FC = () => {
                               <span style={{ fontWeight: 700, color: '#0f172a', fontSize: 13 }}>
                                 {item.product_name}
                               </span>
-                              {idx === 0 && (
+                              {isTopSeller && (
                                 <span style={{
                                   background: '#fef3c7',
                                   color: '#b45309',
@@ -2797,7 +2898,7 @@ export const ReportsPage: React.FC = () => {
                                   TOP SELLER
                                 </span>
                               )}
-                              {item.margin_pct >= 50 && (
+                              {itemHasCost && item.margin_pct >= 50 && (
                                 <span style={{
                                   background: '#f0fdf4',
                                   color: '#059669',
@@ -2836,13 +2937,13 @@ export const ReportsPage: React.FC = () => {
 
                           <td style={{ padding: '10px 14px', textAlign: 'center' }}>
                             <div style={{ fontWeight: 800, color: '#0f172a', fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>
-                              {item.total_qty}
+                              {formatReportQty(item.total_qty)}
                             </div>
                             <div style={{ width: '100%', height: 4, background: '#e2e8f0', borderRadius: 99, marginTop: 4, overflow: 'hidden' }}>
                               <div style={{
                                 height: '100%',
                                 width: `${qtyBarWidth}%`,
-                                background: idx === 0 ? '#16a34a' : '#0f172a',
+                                background: isTopSeller ? '#16a34a' : '#0f172a',
                                 borderRadius: 99
                               }} />
                             </div>
@@ -2861,18 +2962,37 @@ export const ReportsPage: React.FC = () => {
                           </td>
 
                           <td style={{ padding: '10px 12px', textAlign: 'center' }}>
-                            <span style={{
-                              display: 'inline-block',
-                              padding: '2px 8px',
-                              borderRadius: 4,
-                              fontSize: 11,
-                              fontWeight: 700,
-                              background: '#f1f5f9',
-                              border: '1px solid #e2e8f0',
-                              color: '#0f172a'
-                            }}>
-                              {item.margin_pct}%
-                            </span>
+                            {itemHasCost ? (
+                              <span style={{
+                                display: 'inline-block',
+                                padding: '2px 8px',
+                                borderRadius: 4,
+                                fontSize: 11,
+                                fontWeight: 700,
+                                background: '#f1f5f9',
+                                border: '1px solid #e2e8f0',
+                                color: '#0f172a'
+                              }}>
+                                {item.margin_pct}%
+                              </span>
+                            ) : (
+                              <span
+                                title="This item has no cost price, so its profit and margin are unknown"
+                                style={{
+                                  display: 'inline-block',
+                                  padding: '2px 8px',
+                                  borderRadius: 4,
+                                  fontSize: 10.5,
+                                  fontWeight: 700,
+                                  background: '#fffbeb',
+                                  border: '1px solid #fde68a',
+                                  color: '#b45309',
+                                  whiteSpace: 'nowrap'
+                                }}
+                              >
+                                No cost
+                              </span>
+                            )}
                           </td>
 
                           <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 600, color: '#64748b', fontVariantNumeric: 'tabular-nums' }}>
@@ -2901,7 +3021,7 @@ export const ReportsPage: React.FC = () => {
                         TOTALS ({filteredAndSortedItems.length} Products Displayed)
                       </td>
                       <td style={{ padding: '12px 14px', textAlign: 'center', color: '#0f172a', fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>
-                        {filteredAndSortedItems.reduce((sum, i) => sum + i.total_qty, 0)} units
+                        {formatReportQty(filteredAndSortedItems.reduce((sum, i) => sum + (Number(i.total_qty) || 0), 0))} units
                       </td>
                       <td style={{ padding: '12px 14px', textAlign: 'right', color: '#0f172a', fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>
                         {formatCurrency(filteredAndSortedItems.reduce((sum, i) => sum + i.total_revenue, 0))}

@@ -795,10 +795,11 @@ export const orderRepo = {
       gross_profit: number
     }>(
       `
-      SELECT 
+      SELECT
         COALESCE(oi.product_id, p.id, '') as product_id,
-        COALESCE(oi.product_name, p.name, 'Unknown Item') as product_name,
-        COALESCE(oi.item_code, p.item_code, '-') as item_code,
+        -- Current catalogue name/code so a renamed product stays ONE row
+        COALESCE(MAX(p.name), MAX(oi.product_name), 'Unknown Item') as product_name,
+        COALESCE(NULLIF(MAX(p.item_code), ''), MAX(oi.item_code), '-') as item_code,
         COALESCE(c.name, 'General') as category_name,
         COALESCE(avg(oi.unit_price), p.price, 0) as avg_unit_price,
         COALESCE(avg(oi.cost_price), p.cost_price, 0) as avg_cost_price,
@@ -816,7 +817,11 @@ export const orderRepo = {
         AND COALESCE(strftime('%Y-%m-%d', o.created_at, 'localtime'), substr(o.created_at, 1, 10)) <= ? 
         AND (LOWER(o.status) = 'completed' OR o.status IS NULL OR o.status = '')
         AND (? = 0 OR o.shop_id = ? OR (o.shop_id IS NULL AND ? = 'b0000000-0000-0000-0000-000000000001'))
-      GROUP BY COALESCE(oi.product_name, p.name, 'Unknown Item'), COALESCE(oi.item_code, p.item_code, '-')
+      -- One row per product (by id); lines without a product id fall back to name + code
+      GROUP BY CASE
+        WHEN p.id IS NOT NULL THEN 'id:' || p.id
+        ELSE 'name:' || LOWER(TRIM(COALESCE(oi.product_name, 'Unknown Item'))) || '|' || COALESCE(oi.item_code, '-')
+      END
       ORDER BY total_revenue DESC
     `,
       [startDateStr, endDateStr, isSpecificShop ? 1 : 0, targetShopId, targetShopId]
