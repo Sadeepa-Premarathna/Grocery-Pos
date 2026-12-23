@@ -187,8 +187,9 @@ export const productRepo = {
        WHERE id = ? 
           OR (LOWER(TRIM(COALESCE(item_code, ''))) = LOWER(?) AND item_code != '' AND (shop_id = ? OR shop_id IS NULL))
           OR (? IS NOT NULL AND ? != '' AND LOWER(TRIM(COALESCE(barcode, ''))) = LOWER(?) AND (shop_id = ? OR shop_id IS NULL))
+       ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END
        LIMIT 1;`,
-      [productId, itemCode, shopId, cleanBarcode, cleanBarcode, cleanBarcode, shopId]
+      [productId, itemCode, shopId, cleanBarcode, cleanBarcode, cleanBarcode, shopId, productId]
     )
     const priceVariants = hasExplicitVariants
       ? (Array.isArray(rawVariants)

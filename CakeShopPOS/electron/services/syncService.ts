@@ -395,12 +395,32 @@ function buildUpsertSql(table: string, keys: string[], conflict: string, hasSync
     })
     .join(', ')
 
-  // Never clobber rows that have local changes still waiting to be pushed.
-  const guard = hasSyncStatus ? ` WHERE COALESCE(${table}.sync_status, 'pending') != 'pending'` : ''
+  // Never clobber rows that have local changes still waiting to be pushed ('pending'),
+  // or local changes the cloud table refused ('conflict' — the cloud copy is older).
+  const guard = hasSyncStatus ? ` WHERE COALESCE(${table}.sync_status, 'pending') NOT IN ('pending', 'conflict')` : ''
   return `INSERT INTO ${table} (${cols}) VALUES (${placeholders}) ON CONFLICT("${conflict}") DO UPDATE SET ${setClause}${guard};`
 }
 
-async function pullCloudCatalog(): Promise<{ success: boolean; tables: Record<string, { cloud: number; merged: number; skipped: number }>; error?: string }> {
+// ─────────────────────────────────────────────────────────────────────────
+// SYNC LOCK
+// A push (processSyncQueue) and a pull (pullCloudCatalog) must never overlap.
+// Otherwise this happens: the pull downloads the OLD product from the cloud,
+// meanwhile the push uploads the user's edit and marks the local row 'synced',
+// then the pull writes the old copy over it (its guard only protects 'pending'
+// rows). Login fires several syncs at once, so edits were lost after re-login.
+// ─────────────────────────────────────────────────────────────────────────
+let syncLock: Promise<void> = Promise.resolve()
+function withSyncLock<T>(fn: () => Promise<T>): Promise<T> {
+  const run = syncLock.then(fn, fn)
+  syncLock = run.then(() => {}, () => {})
+  return run
+}
+
+function pullCloudCatalog(): Promise<{ success: boolean; tables: Record<string, { cloud: number; merged: number; skipped: number }>; error?: string }> {
+  return withSyncLock(pullCloudCatalogUnlocked)
+}
+
+async function pullCloudCatalogUnlocked(): Promise<{ success: boolean; tables: Record<string, { cloud: number; merged: number; skipped: number }>; error?: string }> {
   const summary: Record<string, { cloud: number; merged: number; skipped: number }> = {}
   if (isPullInProgress) return { success: true, tables: summary }
   isPullInProgress = true
@@ -767,7 +787,8 @@ export const syncService = {
 
   pullCatalogNow: () => pullCloudCatalog(),
 
-  processSyncQueue: async (apiUrl?: string): Promise<{ success: boolean; count?: number; error?: string }> => {
+  // Runs under the sync lock so a push never overlaps a cloud pull (see withSyncLock).
+  processSyncQueue: (apiUrl?: string): Promise<{ success: boolean; count?: number; error?: string }> => withSyncLock(async () => {
     if (isSyncInProgress) {
       return { success: true, count: 0 }
     }
@@ -902,7 +923,8 @@ export const syncService = {
             }
 
             if (directOk || queueOk) {
-              db.run(`UPDATE suppliers SET sync_status = 'synced' WHERE id = ?;`, [sup.id])
+              // If only the cloud table not updated (only the sync_queue mirror worked): mark 'conflict', not 'synced', so the next cloud pull cannot overwrite the local edit with the cloud's old copy.
+              db.run(`UPDATE suppliers SET sync_status = ? WHERE id = ?;`, [directOk ? 'synced' : 'conflict', sup.id])
               db.run(`UPDATE sync_queue SET status = 'synced', synced_at = datetime('now') WHERE table_name = 'suppliers' AND record_id = ?;`, [sup.id])
               totalSynced++
             }
@@ -1022,11 +1044,16 @@ export const syncService = {
         } catch (_) {}
 
         if (directOk || queueOk) {
+          // 'synced' only when the cloud products row really holds this edit. If the
+          // direct write failed, or had to drop the category/barcode to get through,
+          // the cloud table not updated (only the sync_queue mirror worked): mark 'conflict', not 'synced', so the next cloud pull cannot overwrite the local edit with the cloud's old copy.
+          const fullyInCloud = directOk && workingRow.category_id === row.category_id && workingRow.barcode === row.barcode
+          const nextStatus = fullyInCloud ? 'synced' : 'conflict'
           if (p.id !== validId) {
-            db.run(`UPDATE products SET id = ?, sync_status = 'synced', updated_at = datetime('now') WHERE id = ?;`, [validId, p.id])
+            db.run(`UPDATE products SET id = ?, sync_status = ?, updated_at = datetime('now') WHERE id = ?;`, [validId, nextStatus, p.id])
             db.run(`UPDATE inventory SET product_id = ?, sync_status = 'pending' WHERE product_id = ?;`, [validId, p.id])
           } else {
-            db.run(`UPDATE products SET sync_status = 'synced', updated_at = datetime('now') WHERE id = ?;`, [p.id])
+            db.run(`UPDATE products SET sync_status = ?, updated_at = datetime('now') WHERE id = ?;`, [nextStatus, p.id])
           }
           db.run(`UPDATE sync_queue SET status = 'synced', synced_at = datetime('now') WHERE table_name = 'products' AND record_id = ?;`, [p.id])
           console.log(`[AutoSync] ✅ Mirrored Product "${p.name}" (${workingRow.item_code}) to Supabase Cloud (direct=${directOk}).`)
@@ -1569,7 +1596,7 @@ export const syncService = {
               }])
             } catch (_) {}
             if (directOk || queueOk) {
-              db.run(`UPDATE customers SET sync_status = 'synced' WHERE id = ?;`, [cust.id])
+              db.run(`UPDATE customers SET sync_status = ? WHERE id = ?;`, [directOk ? 'synced' : 'conflict', cust.id])
               totalSynced++
             }
           } catch (_) {}
@@ -1737,7 +1764,7 @@ export const syncService = {
                 }])
               } catch (_) {}
               if (directOk || queueOk) {
-                db.run(`UPDATE cake_orders SET sync_status = 'synced' WHERE id = ?;`, [co.id])
+                db.run(`UPDATE cake_orders SET sync_status = ? WHERE id = ?;`, [directOk ? 'synced' : 'conflict', co.id])
                 totalSynced++
               }
             } catch (_) {}
@@ -1798,7 +1825,8 @@ export const syncService = {
                 }])
               } catch (_) {}
               if (directOk || queueOk) {
-                db.run(`UPDATE stock_batches SET sync_status = 'synced' WHERE id = ?;`, [sb.id])
+                // A batch's selling price drives the POS price: never let a stale cloud copy replace it.
+                db.run(`UPDATE stock_batches SET sync_status = ? WHERE id = ?;`, [directOk ? 'synced' : 'conflict', sb.id])
                 totalSynced++
               }
             } catch (_) {}
@@ -1884,5 +1912,5 @@ export const syncService = {
     } finally {
       isSyncInProgress = false
     }
-  }
+  })
 }
