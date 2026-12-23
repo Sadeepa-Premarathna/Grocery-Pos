@@ -1006,6 +1006,45 @@ export const getDatabase = async (): Promise<POSDatabase> => {
       console.log('[Migration-28] Added price_variants column to products table.')
     } catch (_) { /* column already exists */ }
 
+    // Migration 29: Indexes for the queries that run on every sale, every sync cycle
+    // and every report refresh. Each is created on its own so a missing column on an
+    // older database only skips that one index.
+    const perfIndexes = [
+      'CREATE INDEX IF NOT EXISTS idx_order_items_product ON order_items(product_id);',
+      'CREATE INDEX IF NOT EXISTS idx_orders_status_created ON orders(status, created_at);',
+      'CREATE INDEX IF NOT EXISTS idx_sync_queue_record ON sync_queue(table_name, record_id);',
+      'CREATE INDEX IF NOT EXISTS idx_products_sync ON products(sync_status);',
+      'CREATE INDEX IF NOT EXISTS idx_stock_movements_sync ON stock_movements(sync_status);',
+      'CREATE INDEX IF NOT EXISTS idx_expenses_sync ON expenses(sync_status);',
+      'CREATE INDEX IF NOT EXISTS idx_suppliers_sync ON suppliers(sync_status);',
+      'CREATE INDEX IF NOT EXISTS idx_inventory_sync ON inventory(sync_status);',
+      'CREATE INDEX IF NOT EXISTS idx_stock_batches_sync ON stock_batches(sync_status);',
+      'CREATE INDEX IF NOT EXISTS idx_stock_movements_shop_created ON stock_movements(shop_id, created_at);',
+      'CREATE INDEX IF NOT EXISTS idx_expenses_shop_date ON expenses(shop_id, expense_date);'
+    ]
+    for (const sql of perfIndexes) {
+      try { db.run(sql) } catch (_) { /* column/table not present on this DB */ }
+    }
+
+    // Migration 30: Keep the database small. Rows in sync_queue that were already
+    // synced are never read again, but each holds a full JSON payload, and the whole
+    // file is rewritten on every save. Drop the ones older than 14 days.
+    try {
+      db.run(
+        `DELETE FROM sync_queue WHERE status = 'synced' AND COALESCE(synced_at, created_at) < datetime('now', '-14 days');`
+      )
+      const removed = db.getRowsModified ? db.getRowsModified() : 0
+      if (removed > 0) console.log(`[Migration-30] Removed ${removed} old synced sync_queue rows.`)
+      if (removed > 2000) {
+        db.run('VACUUM;')
+        console.log('[Migration-30] Database compacted (VACUUM).')
+      }
+    } catch (e) {
+      console.warn('[Migration-30] sync_queue cleanup notice:', e)
+    }
+
+    try { db.run('PRAGMA optimize;') } catch (_) {}
+
     console.log(`[Migration] All migrations applied. DB version set to ${MASTER_DB_VERSION}.`)
   }
 
@@ -1042,64 +1081,196 @@ export const getDatabase = async (): Promise<POSDatabase> => {
     console.warn('[Database] Failed to save migration changes:', saveErr)
   }
 
-  const reloadFromDiskIfNeeded = () => {
+  // ─────────────────────────────────────────────────────────────────────────
+  // PERSISTENCE
+  // sql.js keeps the database in memory; saving means exporting the WHOLE
+  // database and writing it to disk, so the cost of a save grows with the data.
+  // Previously every single db.run() saved, so one sale (order + items + stock +
+  // payments + queue ≈ 20–40 statements) rewrote the full file 20–40 times.
+  //
+  // Now:
+  //  • run()/exec() only mark the DB dirty and schedule ONE save shortly after
+  //    the burst of writes ends (debounced, with a max wait).
+  //  • save()/batch() flush right away, so a finished sale is on disk at once,
+  //    but as a single write instead of dozens.
+  //  • Writes go to a temp file and are renamed over the DB file, so a power cut
+  //    mid-write can never leave a half-written (corrupt) database.
+  //  • The disk write itself runs asynchronously, so a slow disk does not freeze
+  //    the app; writes are serialised and only the newest snapshot is written.
+  // ─────────────────────────────────────────────────────────────────────────
+  const SAVE_DEBOUNCE_MS = 400
+  const SAVE_MAX_WAIT_MS = 2000
+  const RELOAD_CHECK_INTERVAL_MS = 1500
+  const tmpPath = `${dbPath}.tmp`
+
+  let dirty = false
+  let firstDirtyAt = 0
+  let saveTimer: NodeJS.Timeout | null = null
+  let writing = false
+  let pendingSnapshot: Uint8Array | null = null
+  let writeIdleWaiters: Array<() => void> = []
+  let lastReloadCheck = 0
+
+  const writeSnapshotSync = (data: Uint8Array) => {
+    const buf = Buffer.from(data)
     try {
-      if (fs.existsSync(dbPath)) {
-        const stats = fs.statSync(dbPath)
-        if (stats.mtimeMs > lastMtime) {
-          const filebuffer = fs.readFileSync(dbPath)
-          rawDb = new SQL.Database(filebuffer)
-          lastMtime = stats.mtimeMs
+      fs.writeFileSync(tmpPath, buf)
+      fs.renameSync(tmpPath, dbPath)
+    } catch (err) {
+      // Rename can fail on Windows if another program briefly holds the file
+      // (antivirus, backup tool). Fall back to a direct write.
+      console.warn('[Database] Atomic save failed, writing directly:', err)
+      fs.writeFileSync(dbPath, buf)
+    }
+    try { lastMtime = fs.statSync(dbPath).mtimeMs } catch {}
+  }
+
+  const drainWrites = async () => {
+    if (writing) return
+    writing = true
+    try {
+      while (pendingSnapshot) {
+        const data = pendingSnapshot
+        pendingSnapshot = null
+        const buf = Buffer.from(data)
+        try {
+          await fs.promises.writeFile(tmpPath, buf)
+          await fs.promises.rename(tmpPath, dbPath)
+        } catch (err) {
+          console.warn('[Database] Atomic save failed, writing directly:', err)
+          try {
+            await fs.promises.writeFile(dbPath, buf)
+          } catch (err2) {
+            console.error('[Database] Saving database failed:', err2)
+            dirty = true // retry with the next save
+          }
         }
+        try { lastMtime = fs.statSync(dbPath).mtimeMs } catch {}
       }
-    } catch (e) {
-      console.warn('[Database] Failed to reload DB from disk:', e)
+    } finally {
+      writing = false
+      const waiters = writeIdleWaiters
+      writeIdleWaiters = []
+      waiters.forEach((w) => w())
     }
   }
 
-  const saveToDisk = () => {
-    const data = rawDb.export()
-    fs.writeFileSync(dbPath, Buffer.from(data))
+  /** Snapshot the in-memory DB now and write it to disk in the background. */
+  const flushNow = () => {
+    if (saveTimer) {
+      clearTimeout(saveTimer)
+      saveTimer = null
+    }
+    if (!dirty) return
+    dirty = false
+    firstDirtyAt = 0
+    pendingSnapshot = rawDb.export() // newest snapshot replaces any not-yet-written one
+    void drainWrites()
+  }
+
+  const scheduleSave = () => {
+    const now = Date.now()
+    if (!dirty) {
+      dirty = true
+      firstDirtyAt = now
+    }
+    if (saveTimer) clearTimeout(saveTimer)
+    const waited = now - firstDirtyAt
+    const delay = waited >= SAVE_MAX_WAIT_MS ? 0 : Math.min(SAVE_DEBOUNCE_MS, SAVE_MAX_WAIT_MS - waited)
+    saveTimer = setTimeout(flushNow, delay)
+  }
+
+  const markDirtyAndFlush = () => {
+    dirty = true
+    flushNow()
+  }
+
+  // Dev setups may share the DB file with another process (e.g. the C# API), so
+  // pick up external changes — but never while we have unsaved or in-flight
+  // changes of our own (reloading then would throw our newest data away), and
+  // check the file at most every RELOAD_CHECK_INTERVAL_MS instead of on every query.
+  const reloadFromDiskIfNeeded = () => {
+    if (dirty || writing || pendingSnapshot) return
+    const now = Date.now()
+    if (now - lastReloadCheck < RELOAD_CHECK_INTERVAL_MS) return
+    lastReloadCheck = now
     try {
-      lastMtime = fs.statSync(dbPath).mtimeMs
-    } catch {}
+      const stats = fs.statSync(dbPath)
+      if (stats.mtimeMs > lastMtime) {
+        const filebuffer = fs.readFileSync(dbPath)
+        rawDb = new SQL.Database(filebuffer)
+        lastMtime = stats.mtimeMs
+      }
+    } catch (e) {
+      // file missing or locked — keep using the in-memory copy
+    }
+  }
+
+  /** Write any unsaved changes and wait until they are on disk (used on app quit). */
+  flushAndWait = async () => {
+    flushNow()
+    if (writing || pendingSnapshot) {
+      await new Promise<void>((resolve) => writeIdleWaiters.push(resolve))
+    }
+  }
+
+  /** Last-resort synchronous save (process exit). */
+  flushSyncOnExit = () => {
+    if (saveTimer) {
+      clearTimeout(saveTimer)
+      saveTimer = null
+    }
+    if (!dirty && !pendingSnapshot) return
+    try {
+      writeSnapshotSync(rawDb.export())
+      dirty = false
+      pendingSnapshot = null
+    } catch (e) {
+      console.error('[Database] Final save failed:', e)
+    }
   }
 
   dbInstance = {
-    db: rawDb,
+    get db() {
+      return rawDb
+    },
     dbPath,
-    save: saveToDisk,
+    save: markDirtyAndFlush,
     run: (sql: string, params: any[] = []) => {
       reloadFromDiskIfNeeded()
       rawDb.run(sql, params)
-      saveToDisk()
+      scheduleSave()
     },
     exec: (sql: string) => {
       reloadFromDiskIfNeeded()
       rawDb.exec(sql)
-      saveToDisk()
+      scheduleSave()
     },
     query: <T = any>(sql: string, params: any[] = []): T[] => {
       reloadFromDiskIfNeeded()
+      ;[sql, params] = optimizeDateFilters(sql, params)
       const stmt = rawDb.prepare(sql)
-      stmt.bind(params)
-      const results: T[] = []
-      while (stmt.step()) {
-        results.push(stmt.getAsObject() as T)
+      try {
+        stmt.bind(params)
+        const results: T[] = []
+        while (stmt.step()) {
+          results.push(stmt.getAsObject() as T)
+        }
+        return results
+      } finally {
+        stmt.free()
       }
-      stmt.free()
-      return results
     },
     queryOne: <T = any>(sql: string, params: any[] = []): T | undefined => {
       reloadFromDiskIfNeeded()
+      ;[sql, params] = optimizeDateFilters(sql, params)
       const stmt = rawDb.prepare(sql)
-      stmt.bind(params)
-      let result: T | undefined = undefined
-      if (stmt.step()) {
-        result = stmt.getAsObject() as T
+      try {
+        stmt.bind(params)
+        return stmt.step() ? (stmt.getAsObject() as T) : undefined
+      } finally {
+        stmt.free()
       }
-      stmt.free()
-      return result
     },
     batch: (fn: (exec: (sql: string, params?: any[]) => void) => void) => {
       reloadFromDiskIfNeeded()
@@ -1111,11 +1282,111 @@ export const getDatabase = async (): Promise<POSDatabase> => {
         try { rawDb.run('ROLLBACK;') } catch (_) {}
         throw err
       }
-      saveToDisk()
+      markDirtyAndFlush()
     }
   }
 
   return dbInstance
+}
+
+let flushAndWait: () => Promise<void> = async () => {}
+let flushSyncOnExit: () => void = () => {}
+
+/** Write any unsaved changes to disk and wait for the write to finish. Call before quitting. */
+export const flushDatabase = (): Promise<void> => flushAndWait()
+
+/** Synchronous last-chance save, for process exit handlers. */
+export const flushDatabaseSync = (): void => flushSyncOnExit()
+
+// ─────────────────────────────────────────────────────────────────────────
+// DATE-FILTER OPTIMISER
+// Reports filter orders by *local* calendar date with expressions such as
+//   COALESCE(strftime('%Y-%m-%d', o.created_at, 'localtime'), substr(o.created_at, 1, 10)) >= ?
+// SQLite cannot use an index for that, so every report scanned every order ever
+// made — slower each day. This rewrites each such filter to ALSO carry a plain
+// range on the raw column, which the created_at indexes can use:
+//   (o.created_at >= date(?, '-1 day') AND <original expression> >= ?)
+// The original expression is kept, so results are exactly the same; the extra
+// range is a ±1-day superset (local time is never more than 14 h from UTC), and
+// it is disabled (COALESCE to '' / '~') if the parameter is not a valid date.
+// ─────────────────────────────────────────────────────────────────────────
+const DATE_FILTER_RE =
+  /(COALESCE\(strftime\('%Y-%m-%d',\s*([A-Za-z_][\w.]*),\s*'localtime'\),\s*substr\(\2,\s*1,\s*10\)\)|substr\(([A-Za-z_][\w.]*(?:_at|date)),\s*1,\s*10\))\s*(>=|<=|=)\s*\?/g
+
+const optimizedSqlCache = new Map<string, { sql: string; plan: number[] | null }>()
+
+/** Count `?` placeholders in sql[0..end), ignoring ones inside quoted literals. */
+const countPlaceholders = (sql: string, end: number): number => {
+  let n = 0
+  let quote: string | null = null
+  for (let i = 0; i < end; i++) {
+    const c = sql[i]
+    if (quote) {
+      if (c === quote) quote = null
+    } else if (c === "'" || c === '"') {
+      quote = c
+    } else if (c === '?') {
+      n++
+    }
+  }
+  return n
+}
+
+export const optimizeDateFilters = (sql: string, params: any[]): [string, any[]] => {
+  if (!Array.isArray(params) || sql.indexOf("1, 10)") === -1) return [sql, params]
+
+  let cached = optimizedSqlCache.get(sql)
+  if (!cached) {
+    // plan[i] = index of the original param that new param i takes its value from
+    if (/\?\d|[:@$][A-Za-z_]/.test(sql)) {
+      cached = { sql, plan: null } // numbered/named params: leave untouched
+    } else {
+      const total = countPlaceholders(sql, sql.length)
+      const plan: number[] = []
+      let out = ''
+      let last = 0
+      let consumed = 0
+      let changed = false
+      for (const m of sql.matchAll(DATE_FILTER_RE)) {
+        const start = m.index as number
+        const end = start + m[0].length
+        const paramIdx = countPlaceholders(sql, end) - 1
+        // copy text and placeholders before this match unchanged
+        out += sql.slice(last, start)
+        for (; consumed < paramIdx; consumed++) plan.push(consumed)
+        const expr = m[1]
+        const col = m[2] || m[3]
+        const op = m[4]
+        const lower = `${col} >= COALESCE(date(?, '-1 day'), '')`
+        const upper = `${col} < COALESCE(date(?, '+2 day'), '~')`
+        if (op === '>=') {
+          out += `(${lower} AND ${expr} >= ?)`
+          plan.push(paramIdx, paramIdx)
+        } else if (op === '<=') {
+          out += `(${upper} AND ${expr} <= ?)`
+          plan.push(paramIdx, paramIdx)
+        } else {
+          out += `(${lower} AND ${upper} AND ${expr} = ?)`
+          plan.push(paramIdx, paramIdx, paramIdx)
+        }
+        consumed = paramIdx + 1
+        last = end
+        changed = true
+      }
+      if (!changed) {
+        cached = { sql, plan: null }
+      } else {
+        out += sql.slice(last)
+        for (; consumed < total; consumed++) plan.push(consumed)
+        cached = { sql: out, plan }
+      }
+    }
+    if (optimizedSqlCache.size > 500) optimizedSqlCache.clear()
+    optimizedSqlCache.set(sql, cached)
+  }
+
+  if (!cached.plan) return [sql, params]
+  return [cached.sql, cached.plan.map((i) => params[i])]
 }
 
 export const seedInitialLocalData = (db: any) => {

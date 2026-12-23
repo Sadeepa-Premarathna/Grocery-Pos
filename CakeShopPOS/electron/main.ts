@@ -15,7 +15,7 @@ if (typeof app !== 'undefined') {
   app.commandLine.appendSwitch('disable-http-cache')
 }
 import detectPort from 'detect-port'
-import { getDatabase } from './db/database'
+import { getDatabase, flushDatabase, flushDatabaseSync } from './db/database'
 import { productRepo } from './db/repositories/productRepo'
 import { categoryRepo } from './db/repositories/categoryRepo'
 import { orderRepo } from './db/repositories/orderRepo'
@@ -143,6 +143,20 @@ if (typeof app !== 'undefined' && app?.whenReady) {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()
     })
   })
+
+  // Database saves are batched in the background; make sure the last changes
+  // are on disk before the app exits.
+  let dbFlushedForQuit = false
+  app.on('before-quit', (event) => {
+    if (dbFlushedForQuit) return
+    event.preventDefault()
+    dbFlushedForQuit = true
+    const timeout = new Promise<void>((resolve) => setTimeout(resolve, 5000))
+    Promise.race([flushDatabase(), timeout])
+      .catch((e) => console.error('[Database] Flush on quit failed:', e))
+      .finally(() => app.quit())
+  })
+  process.on('exit', () => flushDatabaseSync())
 
   app.on('window-all-closed', () => {
     updaterService.destroy()
