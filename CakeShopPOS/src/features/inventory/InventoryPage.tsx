@@ -153,6 +153,13 @@ export const InventoryPage: React.FC = () => {
     loadData()
   }, [currentShop?.id])
 
+  // Reload when Nexi (AI assistant) saves a change. No deps: always uses the latest loadData.
+  useEffect(() => {
+    const onNexiChange = () => { loadData() }
+    window.addEventListener('nexi:data-changed', onNexiChange)
+    return () => window.removeEventListener('nexi:data-changed', onNexiChange)
+  })
+
   const handleOpenMovementModal = (product?: Product) => {
     if (isCashier) {
       message.warning('Only Owner or Manager can update inventory.')

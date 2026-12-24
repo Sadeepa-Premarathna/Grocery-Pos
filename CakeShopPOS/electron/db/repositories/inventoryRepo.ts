@@ -378,5 +378,93 @@ export const inventoryRepo = {
       doneBy: r.done_by || 'Owner',
       createdAt: r.created_at
     }))
+  },
+
+  /**
+   * Read-only stock movement history of every type (IN, OUT, SALE, ADJUST, RETURN, DAMAGE).
+   * Used by the AI assistant to answer "how much came in / went out" questions.
+   */
+  getMovements: async (params: {
+    shopId?: string
+    productId?: string
+    types?: string[]
+    from?: string
+    to?: string
+    limit?: number
+  }) => {
+    const db = await getDatabase()
+    let where = `WHERE 1=1`
+    const sqlParams: any[] = []
+
+    if (params.shopId && params.shopId !== 'all') {
+      where += ` AND (sm.shop_id = ? OR p.shop_id = ?)`
+      sqlParams.push(params.shopId, params.shopId)
+    }
+    if (params.productId) {
+      where += ` AND sm.product_id = ?`
+      sqlParams.push(params.productId)
+    }
+    if (params.types && params.types.length) {
+      where += ` AND UPPER(sm.type) IN (${params.types.map(() => '?').join(',')})`
+      sqlParams.push(...params.types.map((t) => t.toUpperCase()))
+    }
+    if (params.from) {
+      where += ` AND COALESCE(strftime('%Y-%m-%d', sm.created_at, 'localtime'), substr(sm.created_at, 1, 10)) >= ?`
+      sqlParams.push(params.from)
+    }
+    if (params.to) {
+      where += ` AND COALESCE(strftime('%Y-%m-%d', sm.created_at, 'localtime'), substr(sm.created_at, 1, 10)) <= ?`
+      sqlParams.push(params.to)
+    }
+
+    const totals = db.query<{ type: string; events: number; total_qty: number; total_cost: number }>(
+      `SELECT UPPER(sm.type) as type, count(*) as events,
+              COALESCE(sum(sm.quantity), 0) as total_qty,
+              COALESCE(sum(COALESCE(sm.total_cost, sm.quantity * COALESCE(sm.cost_per_unit, 0))), 0) as total_cost
+       FROM stock_movements sm
+       LEFT JOIN products p ON p.id = sm.product_id
+       ${where}
+       GROUP BY UPPER(sm.type)`,
+      sqlParams
+    )
+
+    const limit = Math.min(Math.max(Number(params.limit) || 50, 1), 5000)
+    const rows = db.query<any>(
+      `SELECT sm.*, p.name as product_name, p.unit as unit,
+              COALESCE(sm.supplier_name, s.name) as resolved_supplier
+       FROM stock_movements sm
+       LEFT JOIN products p ON p.id = sm.product_id
+       LEFT JOIN suppliers s ON s.id = sm.supplier_id
+       ${where}
+       ORDER BY sm.created_at DESC
+       LIMIT ?`,
+      [...sqlParams, limit]
+    )
+
+    return {
+      totalsByType: totals.map((t) => ({
+        type: t.type,
+        events: Number(t.events) || 0,
+        totalQty: Number(t.total_qty) || 0,
+        totalCost: Number(t.total_cost) || 0
+      })),
+      movements: rows.map((r) => ({
+        createdAt: r.created_at,
+        productId: r.product_id,
+        productName: r.product_name || 'Unknown Product',
+        unit: r.unit || 'pcs',
+        type: String(r.type || '').toUpperCase(),
+        quantity: Number(r.quantity) || 0,
+        quantityBefore: Number(r.quantity_before) || 0,
+        quantityAfter: Number(r.quantity_after) || 0,
+        costPerUnit: r.cost_per_unit != null ? Number(r.cost_per_unit) : null,
+        totalCost: r.total_cost != null ? Number(r.total_cost) : null,
+        supplier: r.resolved_supplier || null,
+        invoiceNo: r.invoice_no || null,
+        paymentMethod: r.payment_method || null,
+        note: r.note || null,
+        doneBy: r.done_by || null
+      }))
+    }
   }
 }

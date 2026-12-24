@@ -112,6 +112,13 @@ export const ProductsPage: React.FC = () => {
     loadData()
   }, [currentShop?.id])
 
+  // Reload when Nexi (AI assistant) saves a change. No deps: always uses the latest loadData.
+  useEffect(() => {
+    const onNexiChange = () => { loadData() }
+    window.addEventListener('nexi:data-changed', onNexiChange)
+    return () => window.removeEventListener('nexi:data-changed', onNexiChange)
+  })
+
   const handleOpenModal = (product?: Product, scannedBarcode?: string) => {
     if (isCashier) {
       message.warning('Only Owner or Manager can add or edit products.')

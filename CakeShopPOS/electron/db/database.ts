@@ -1043,6 +1043,42 @@ export const getDatabase = async (): Promise<POSDatabase> => {
       console.warn('[Migration-30] sync_queue cleanup notice:', e)
     }
 
+    // Migration 31: Nexi AI action audit log (local only, never synced).
+    // One row per change the AI assistant proposed and the user confirmed or cancelled.
+    try {
+      db.run(`
+        CREATE TABLE IF NOT EXISTS ai_action_log (
+          id            TEXT PRIMARY KEY,
+          session_id    TEXT,
+          kind          TEXT NOT NULL,
+          status        TEXT NOT NULL,
+          title         TEXT,
+          payload       TEXT,
+          result        TEXT,
+          error         TEXT,
+          shop_id       TEXT,
+          user_id       TEXT,
+          user_name     TEXT,
+          user_role     TEXT,
+          proposed_at   TEXT,
+          resolved_at   TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+        );
+      `)
+      db.run(`CREATE INDEX IF NOT EXISTS idx_ai_action_log_resolved ON ai_action_log(resolved_at);`)
+    } catch (e) {
+      console.warn('[Migration-31] ai_action_log notice:', e)
+    }
+
+    // Migration 32: undo support for Nexi actions.
+    try {
+      const cols = (db.exec(`PRAGMA table_info(ai_action_log);`)[0]?.values || []).map((v: any[]) => v[1])
+      for (const col of ['undo_data TEXT', 'undone_at TEXT', 'undone_by TEXT', 'undo_message TEXT']) {
+        if (!cols.includes(col.split(' ')[0])) db.run(`ALTER TABLE ai_action_log ADD COLUMN ${col};`)
+      }
+    } catch (e) {
+      console.warn('[Migration-32] ai_action_log undo columns notice:', e)
+    }
+
     try { db.run('PRAGMA optimize;') } catch (_) {}
 
     console.log(`[Migration] All migrations applied. DB version set to ${MASTER_DB_VERSION}.`)

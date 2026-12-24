@@ -2285,3 +2285,191 @@ body, html {
   padding: 0 4px;
   color: #475569;
 }
+
+/* ============================================================
+   Nexi AI Assistant
+   ============================================================ */
+.nexi-header-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 32px; padding: 0 12px; border-radius: 10px;
+  background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%);
+  color: #fff; border: none; font-size: 12.5px; font-weight: 700;
+  cursor: pointer; box-shadow: 0 2px 8px rgba(124, 58, 237, 0.3);
+  transition: transform .15s, box-shadow .15s;
+}
+.nexi-header-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(124, 58, 237, 0.4); }
+.nexi-spin { animation: spin 1s linear infinite; }
+
+.nexi-drawer .ant-drawer-content { background: #f8fafc; }
+.nexi-drawer .ant-drawer-content-wrapper { box-shadow: -8px 0 30px rgba(15, 23, 42, 0.12) !important; }
+
+.nexi-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 16px; background: #fff; border-bottom: 1px solid #e2e8f0;
+}
+.nexi-head-title { display: flex; align-items: center; gap: 10px; }
+.nexi-logo, .nexi-avatar, .nexi-empty-logo {
+  display: flex; align-items: center; justify-content: center; color: #fff;
+  background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%);
+}
+.nexi-logo { width: 34px; height: 34px; border-radius: 11px; }
+.nexi-name { font-size: 15px; font-weight: 800; color: #0f172a; }
+.nexi-sub { font-size: 11.5px; color: #64748b; font-weight: 500; }
+.nexi-icon-btn {
+  width: 32px; height: 32px; border-radius: 9px; border: 1px solid #e2e8f0;
+  background: #fff; color: #475569; display: flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.nexi-icon-btn:hover:not(:disabled) { background: #f1f5f9; }
+.nexi-icon-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+.nexi-list { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.nexi-row { display: flex; gap: 8px; align-items: flex-start; }
+.nexi-row-user { justify-content: flex-end; }
+.nexi-avatar { width: 26px; height: 26px; border-radius: 8px; flex-shrink: 0; margin-top: 2px; }
+.nexi-bubble { max-width: 88%; font-size: 13.5px; line-height: 1.55; border-radius: 14px; word-wrap: break-word; }
+.nexi-bubble-user {
+  background: #0f172a; color: #fff; padding: 9px 13px; border-bottom-right-radius: 4px; white-space: pre-wrap;
+}
+.nexi-bubble-assistant {
+  background: #fff; color: #1e293b; padding: 10px 14px; border: 1px solid #e2e8f0;
+  border-top-left-radius: 4px; min-width: 60px; overflow-x: auto;
+}
+
+.nexi-tools { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
+.nexi-tool {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600;
+  padding: 3px 8px; border-radius: 999px; border: 1px solid;
+}
+.nexi-tool-running { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; }
+.nexi-tool-done { background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
+.nexi-tool-error { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+
+.nexi-md p { margin: 0 0 8px; }
+.nexi-md p:last-child { margin-bottom: 0; }
+.nexi-md ul, .nexi-md ol { margin: 4px 0 8px; padding-left: 20px; }
+.nexi-md h1, .nexi-md h2, .nexi-md h3, .nexi-md h4 { font-size: 14px; font-weight: 800; margin: 10px 0 6px; color: #0f172a; }
+.nexi-md strong { color: #0f172a; font-weight: 800; }
+.nexi-md code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+.nexi-md table { border-collapse: collapse; width: 100%; margin: 6px 0 8px; font-size: 12.5px; }
+.nexi-md th, .nexi-md td { border: 1px solid #e2e8f0; padding: 5px 8px; text-align: left; white-space: nowrap; }
+.nexi-md th { background: #f8fafc; font-weight: 700; color: #334155; }
+.nexi-md tr:nth-child(even) td { background: #fcfcfd; }
+
+.nexi-typing { display: flex; gap: 4px; padding: 4px 0; }
+.nexi-typing span { width: 6px; height: 6px; border-radius: 50%; background: #a78bfa; animation: nexi-bounce 1.2s infinite; }
+.nexi-typing span:nth-child(2) { animation-delay: .15s; }
+.nexi-typing span:nth-child(3) { animation-delay: .3s; }
+@keyframes nexi-bounce { 0%, 60%, 100% { transform: translateY(0); opacity: .5 } 30% { transform: translateY(-4px); opacity: 1 } }
+
+.nexi-error {
+  display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; font-weight: 600;
+  color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; padding: 6px 9px; border-radius: 8px;
+}
+
+.nexi-empty { margin: auto 0; text-align: center; padding: 10px 6px; }
+.nexi-empty-logo { width: 54px; height: 54px; border-radius: 18px; margin: 0 auto 12px; box-shadow: 0 6px 18px rgba(124, 58, 237, 0.3); }
+.nexi-empty-title { font-size: 16px; font-weight: 800; color: #0f172a; margin-bottom: 6px; }
+.nexi-empty-text { font-size: 12.5px; color: #64748b; line-height: 1.6; margin-bottom: 16px; }
+.nexi-suggestions { display: flex; flex-direction: column; gap: 7px; }
+.nexi-chip {
+  text-align: left; padding: 9px 12px; border-radius: 10px; border: 1px solid #e2e8f0; background: #fff;
+  font-size: 12.5px; font-weight: 600; color: #334155; cursor: pointer; transition: all .15s;
+}
+.nexi-chip:hover { border-color: #c4b5fd; background: #faf5ff; color: #6d28d9; }
+
+.nexi-input-wrap {
+  display: flex; align-items: flex-end; gap: 8px; margin: 0 12px; padding: 8px 8px 8px 12px;
+  background: #fff; border: 1.5px solid #cbd5e1; border-radius: 14px;
+}
+.nexi-input-wrap:focus-within { border-color: #8b5cf6; box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.12); }
+.nexi-input {
+  flex: 1; border: none; outline: none; resize: none; font-size: 13.5px; line-height: 1.5;
+  max-height: 140px; field-sizing: content; background: transparent; color: #0f172a; font-family: inherit;
+}
+.nexi-send {
+  width: 34px; height: 34px; border-radius: 10px; border: none; flex-shrink: 0; cursor: pointer;
+  background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+}
+.nexi-send:disabled { opacity: .4; cursor: not-allowed; }
+.nexi-stop { background: #0f172a; }
+.nexi-foot { font-size: 10.5px; color: #94a3b8; text-align: center; padding: 6px 12px 10px; }
+
+/* Nexi review cards */
+.nexi-action { margin-top: 8px; border: 1.5px solid #c4b5fd; border-radius: 12px; background: #fdfcff; overflow: hidden; }
+.nexi-action-applied { border-color: #86efac; background: #fbfefc; }
+.nexi-action-failed { border-color: #fca5a5; }
+.nexi-action-cancelled, .nexi-action-superseded, .nexi-action-expired { border-color: #e2e8f0; opacity: .75; }
+.nexi-action-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-bottom: 1px solid #ede9fe; }
+.nexi-action-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 13px; color: #0f172a; }
+.nexi-action-badge { font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.nexi-badge-pending { background: #ede9fe; color: #6d28d9; }
+.nexi-badge-applied { background: #dcfce7; color: #15803d; }
+.nexi-badge-failed { background: #fee2e2; color: #b91c1c; }
+.nexi-badge-cancelled, .nexi-badge-superseded, .nexi-badge-expired { background: #f1f5f9; color: #64748b; }
+.nexi-action-table-wrap { overflow-x: auto; }
+.nexi-action-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.nexi-action-table th { text-align: left; background: #f8fafc; color: #475569; font-weight: 700; padding: 6px 10px; white-space: nowrap; border-bottom: 1px solid #e2e8f0; }
+.nexi-action-table td { padding: 6px 10px; border-bottom: 1px solid #f1f5f9; white-space: pre-line; vertical-align: top; }
+.nexi-action-table td:first-child { font-weight: 700; color: #0f172a; min-width: 120px; }
+.nexi-action-summary { padding: 8px 12px; display: grid; gap: 3px; font-size: 12px; }
+.nexi-action-summary div { display: flex; justify-content: space-between; gap: 10px; }
+.nexi-action-summary span { color: #64748b; }
+.nexi-action-summary strong { color: #0f172a; text-align: right; }
+.nexi-action-warnings { margin: 0 12px 8px; padding: 7px 9px; border-radius: 8px; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; font-size: 11.5px; display: grid; gap: 4px; }
+.nexi-action-warnings div { display: flex; gap: 6px; align-items: flex-start; }
+.nexi-action-warnings svg { flex-shrink: 0; margin-top: 2px; }
+.nexi-action-result { margin: 0 12px 10px; display: flex; gap: 6px; align-items: flex-start; font-size: 12px; font-weight: 600; padding: 7px 9px; border-radius: 8px; }
+.nexi-action-result svg { flex-shrink: 0; margin-top: 2px; }
+.nexi-result-applied { background: #f0fdf4; color: #15803d; }
+.nexi-result-failed { background: #fef2f2; color: #b91c1c; }
+.nexi-result-cancelled, .nexi-result-superseded, .nexi-result-expired { background: #f8fafc; color: #64748b; }
+.nexi-action-buttons { display: flex; gap: 8px; padding: 0 12px 12px; }
+.nexi-action-buttons button { flex: 1; height: 36px; border-radius: 9px; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.nexi-action-buttons button:disabled { opacity: .6; cursor: not-allowed; }
+.nexi-btn-cancel { background: #fff; border: 1.5px solid #cbd5e1; color: #334155; }
+.nexi-btn-confirm { flex: 2 !important; background: linear-gradient(135deg, #16a34a 0%, #15803d 100%); border: none; color: #fff; box-shadow: 0 2px 8px rgba(22, 163, 74, 0.25); }
+
+/* Nexi undo + change history */
+.nexi-action-undone { border-color: #fcd34d; background: #fffdf5; }
+.nexi-badge-undone { background: #fef3c7; color: #b45309; }
+.nexi-result-undone { background: #fffbeb; color: #b45309; }
+.nexi-btn-undo { background: #fff; border: 1.5px solid #fcd34d; color: #b45309; height: 32px; padding: 0 12px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.nexi-btn-undo:hover:not(:disabled) { background: #fffbeb; }
+.nexi-btn-undo:disabled { opacity: .6; cursor: not-allowed; }
+.nexi-action-buttons .nexi-btn-undo { flex: 0 0 auto; height: 32px; margin-left: auto; }
+.nexi-history-note { font-size: 12px; color: #64748b; margin-bottom: 10px; }
+.nexi-history-list { display: grid; gap: 8px; max-height: 60vh; overflow-y: auto; padding-right: 4px; }
+.nexi-history-row { display: flex; gap: 12px; justify-content: space-between; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }
+.nexi-history-applied { border-left: 3px solid #22c55e; }
+.nexi-history-undone { border-left: 3px solid #f59e0b; }
+.nexi-history-failed { border-left: 3px solid #ef4444; }
+.nexi-history-cancelled { opacity: .7; }
+.nexi-history-main { min-width: 0; flex: 1; }
+.nexi-history-title { font-weight: 700; font-size: 13px; color: #0f172a; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nexi-history-kind { font-size: 10.5px; font-weight: 700; background: #f1f5f9; color: #475569; padding: 1px 7px; border-radius: 999px; }
+.nexi-history-meta { font-size: 11.5px; color: #94a3b8; margin-top: 2px; }
+.nexi-history-msg { font-size: 12px; color: #334155; margin-top: 4px; }
+.nexi-history-blocked { font-size: 11.5px; color: #b45309; margin-top: 4px; }
+.nexi-history-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; }
+
+/* Nexi report cards */
+.nexi-report { margin-top: 8px; border: 1.5px solid #bfdbfe; border-radius: 12px; background: #fbfdff; overflow: hidden; }
+.nexi-report-head { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid #e0ecfb; }
+.nexi-report-icon { width: 32px; height: 32px; border-radius: 9px; background: linear-gradient(135deg, #2563eb, #6d28d9); color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.nexi-report-title { font-weight: 800; font-size: 13px; color: #0f172a; }
+.nexi-report-period { font-size: 11.5px; color: #64748b; }
+.nexi-report-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px 12px 4px; }
+.nexi-report-kpi { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; min-width: 0; }
+.nexi-report-kpi span { font-size: 10.5px; color: #64748b; }
+.nexi-report-kpi strong { font-size: 13px; color: #0f172a; }
+.nexi-report-preview { margin: 8px 12px 0; border: 1px solid #e2e8f0; border-radius: 8px; }
+.nexi-report-more { font-size: 11px; color: #64748b; padding: 5px 10px; background: #f8fafc; }
+.nexi-report-meta { font-size: 11px; color: #94a3b8; padding: 6px 12px 8px; }
+.nexi-btn-pdf { background: #fff; border: 1.5px solid #fca5a5; color: #b91c1c; }
+.nexi-btn-pdf:hover:not(:disabled) { background: #fef2f2; }
+.nexi-btn-xlsx { background: #fff; border: 1.5px solid #86efac; color: #15803d; }
+.nexi-btn-xlsx:hover:not(:disabled) { background: #f0fdf4; }
+.nexi-report-open { display: flex; gap: 6px; padding: 0 12px 12px; margin-top: -4px; }
+.nexi-report-open button { flex: 1; height: 28px; border-radius: 7px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-size: 11.5px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.nexi-report-open button:hover { background: #f8fafc; }

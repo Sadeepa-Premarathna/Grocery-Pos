@@ -30,6 +30,7 @@ import { printService } from './services/printService'
 import { imageService, setupImageProtocol } from './services/imageService'
 import { syncService } from './services/syncService'
 import { updaterService } from './services/updaterService'
+import { registerAIIpcHandlers } from './services/ai/aiService'
 import bcrypt from 'bcryptjs'
 import fs from 'fs'
 
@@ -168,6 +169,9 @@ if (typeof app !== 'undefined' && app?.whenReady) {
 }
 
 function setupIpcHandlers() {
+  // AI Assistant (Claude) handlers
+  registerAIIpcHandlers()
+
   ipcMain.handle('db:get-products', async (_, shopId: string) => await productRepo.getByShopId(shopId))
   ipcMain.handle('db:get-product-by-barcode', async (_, { shopId, barcode }) => await productRepo.getByBarcode(shopId, barcode))
   ipcMain.handle('db:upsert-product', async (_, product) => {

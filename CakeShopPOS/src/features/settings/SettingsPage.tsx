@@ -3,6 +3,7 @@ import { Settings, Printer, Store, Monitor, Wifi, RefreshCw, Database, ShieldChe
 import { message, Input, Button } from 'antd'
 import { useAppStore } from '../../store/appStore'
 import { backupApi } from '../../api/backupApi'
+import { AISettingsPanel } from './AISettingsPanel'
 
 interface SettingCardProps {
   icon: React.ReactNode
@@ -867,6 +868,18 @@ export const SettingsPage: React.FC = () => {
               {isSyncing ? 'Syncing...' : 'Manual Sync Now'}
             </button>
           </div>
+        </SettingCard>
+
+        {/* AI Assistant */}
+        <SettingCard
+          icon={<Sparkles size={19} />}
+          iconBg="linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%)"
+          iconColor="#7c3aed"
+          iconBorder="#e9d5ff"
+          title="Nexi AI Assistant"
+          subtitle="Claude-powered assistant for analysis, stock and reports"
+        >
+          <AISettingsPanel />
         </SettingCard>
 
         {/* App Info */}

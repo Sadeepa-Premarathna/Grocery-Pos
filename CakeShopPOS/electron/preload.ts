@@ -1,4 +1,37 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { AIActionPreview, AIActionLogRow } from './services/ai/aiActions'
+import type { AIReportCard } from './services/ai/aiReports'
+
+export type { AIActionPreview, AIActionLogRow, AIReportCard }
+
+export interface AIConfigInfo {
+  enabled: boolean
+  model: string
+  effort: 'low' | 'medium' | 'high'
+  hasApiKey: boolean
+  keySource: 'settings' | 'env' | 'none'
+  keyHint: string
+  models: { id: string; label: string }[]
+}
+
+export interface AIChatContextInput {
+  shopId?: string
+  shopName?: string
+  userId?: string
+  userName?: string
+  role?: string
+  page?: string
+}
+
+export type AIStreamEvent =
+  | { sessionId: string; type: 'turn-start' }
+  | { sessionId: string; type: 'text'; delta: string }
+  | { sessionId: string; type: 'tool-start'; toolUseId: string; name: string; input: unknown }
+  | { sessionId: string; type: 'tool-end'; toolUseId: string; name: string; ok: boolean; error?: string }
+  | { sessionId: string; type: 'done'; stopReason: string; usage: { input: number; output: number; cacheRead: number } }
+  | { sessionId: string; type: 'error'; code: string; message: string }
+  | { sessionId: string; type: 'action'; action: AIActionPreview }
+  | { sessionId: string; type: 'report'; report: AIReportCard }
 
 // Custom APIs for renderer
 export interface ElectronAPI {
@@ -99,6 +132,20 @@ export interface ElectronAPI {
   installUpdate: () => Promise<void>
   getUpdaterStatus: () => Promise<any>
   onUpdaterStatus: (callback: (status: any) => void) => () => void
+
+  // AI Assistant
+  aiGetConfig: () => Promise<AIConfigInfo>
+  aiSaveConfig: (input: { enabled?: boolean; model?: string; effort?: string; apiKey?: string | null }) => Promise<AIConfigInfo>
+  aiTestConnection: () => Promise<{ ok: boolean; message: string }>
+  aiSendMessage: (params: { sessionId: string; text: string; context?: AIChatContextInput }) => Promise<{ ok: boolean; code?: string; message?: string }>
+  aiCancel: (sessionId: string) => Promise<boolean>
+  aiResetSession: (sessionId: string) => Promise<boolean>
+  aiResolveAction: (params: { actionId: string; decision: 'confirm' | 'cancel'; userId?: string }) => Promise<{ ok: boolean; action?: AIActionPreview; message?: string }>
+  aiGetActionLog: (limit?: number) => Promise<AIActionLogRow[]>
+  aiExportReport: (params: { reportId: string; format: 'pdf' | 'xlsx' }) => Promise<{ ok: boolean; path?: string; cancelled?: boolean; message?: string }>
+  aiOpenFile: (params: { path: string; reveal?: boolean }) => Promise<{ ok: boolean; message?: string }>
+  aiUndoAction: (params: { actionId: string; userId?: string; userName?: string; role?: string }) => Promise<{ ok: boolean; message: string; action?: AIActionPreview | null }>
+  onAIEvent: (callback: (event: AIStreamEvent) => void) => () => void
 }
 
 const electronAPI: ElectronAPI = {
@@ -186,6 +233,26 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.on('updater:status', handler)
     return () => {
       ipcRenderer.removeListener('updater:status', handler)
+    }
+  },
+
+  // AI Assistant
+  aiGetConfig: () => ipcRenderer.invoke('ai:get-config'),
+  aiSaveConfig: (input) => ipcRenderer.invoke('ai:save-config', input),
+  aiTestConnection: () => ipcRenderer.invoke('ai:test-connection'),
+  aiSendMessage: (params) => ipcRenderer.invoke('ai:send-message', params),
+  aiCancel: (sessionId) => ipcRenderer.invoke('ai:cancel', sessionId),
+  aiResetSession: (sessionId) => ipcRenderer.invoke('ai:reset-session', sessionId),
+  aiResolveAction: (params) => ipcRenderer.invoke('ai:resolve-action', params),
+  aiGetActionLog: (limit) => ipcRenderer.invoke('ai:get-action-log', limit),
+  aiExportReport: (params) => ipcRenderer.invoke('ai:export-report', params),
+  aiOpenFile: (params) => ipcRenderer.invoke('ai:open-file', params),
+  aiUndoAction: (params) => ipcRenderer.invoke('ai:undo-action', params),
+  onAIEvent: (callback) => {
+    const handler = (_: any, event: AIStreamEvent) => callback(event)
+    ipcRenderer.on('ai:event', handler)
+    return () => {
+      ipcRenderer.removeListener('ai:event', handler)
     }
   }
 }
