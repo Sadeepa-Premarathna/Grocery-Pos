@@ -81,9 +81,9 @@ function errorFor(status: number, body: any): GeminiError {
   const msg: string = body?.error?.message || `HTTP ${status}`
   const st: string = body?.error?.status || ''
   if (status === 400 && /api key|API_KEY/i.test(msg + st + JSON.stringify(body?.error?.details || ''))) {
-    return new GeminiError('auth', 'The Gemini API key is invalid. Check it in Settings → Nexi AI Assistant.', status)
+    return new GeminiError('auth', 'The built-in AI key was rejected (it may have been removed or blocked). Contact the system provider. Reports and Insights tabs still work.', status)
   }
-  if (status === 401 || status === 403) return new GeminiError('auth', 'This Gemini API key is not allowed to use the model. Check the key in Settings → Nexi AI Assistant.', status)
+  if (status === 401 || status === 403) return new GeminiError('auth', 'The built-in AI key is not allowed to use this model. Contact the system provider. Reports and Insights tabs still work.', status)
   if (status === 404) return new GeminiError('model', 'The selected Gemini model is not available for this key.', status)
   if (status === 429) {
     const daily = /per\s*day|PerDay|daily/i.test(msg + JSON.stringify(body?.error?.details || ''))

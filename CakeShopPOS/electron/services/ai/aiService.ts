@@ -126,7 +126,7 @@ function actionUpdatesBlock(sessionId: string): string {
 /** Map SDK errors to a short code + message the UI can show. */
 function describeError(err: unknown): { code: string; message: string } {
   if (err instanceof GeminiError) return { code: err.code, message: err.message }
-  if (err instanceof Anthropic.AuthenticationError) return { code: 'auth', message: 'The Claude API key is invalid. Check it in Settings → Nexi AI Assistant.' }
+  if (err instanceof Anthropic.AuthenticationError) return { code: 'auth', message: 'The AI key was rejected. Contact the system provider.' }
   if (err instanceof Anthropic.PermissionDeniedError) return { code: 'permission', message: 'This API key is not allowed to use the selected model.' }
   if (err instanceof Anthropic.NotFoundError) return { code: 'model', message: 'The selected AI model is not available for this API key.' }
   if (err instanceof Anthropic.RateLimitError) return { code: 'rate_limit', message: 'Too many AI requests right now. Wait a moment and try again.' }
@@ -194,7 +194,7 @@ async function executeTool(
 async function runGeminiTurn(sessionId: string, session: Session, ctx: AIChatContext, send: (e: AIEvent) => void) {
   const apiKey = aiConfig.getGeminiKey()
   if (!apiKey) {
-    send({ sessionId, type: 'error', code: 'no_key', message: 'Nexi is not set up. Add a Gemini API key in Settings → Nexi AI Assistant. (Reports and Insights tabs work without a key.)' })
+    send({ sessionId, type: 'error', code: 'no_key', message: 'Nexi chat is not available in this build (no AI key). Reports and Insights tabs still work.' })
     send({ sessionId, type: 'done', stopReason: 'no_key', usage: { input: 0, output: 0, cacheRead: 0 } })
     return
   }
@@ -224,7 +224,7 @@ async function runTurn(sessionId: string, session: Session, ctx: AIChatContext, 
   if (session.provider === 'gemini') return runGeminiTurn(sessionId, session, ctx, send)
   const client = getClient()
   if (!client) {
-    send({ sessionId, type: 'error', code: 'no_key', message: 'Nexi is not set up. Add a Claude API key in Settings → Nexi AI Assistant. (Reports and Insights tabs work without a key.)' })
+    send({ sessionId, type: 'error', code: 'no_key', message: 'Nexi chat is not available in this build. Reports and Insights tabs still work.' })
     send({ sessionId, type: 'done', stopReason: 'no_key', usage: { input: 0, output: 0, cacheRead: 0 } })
     return
   }
@@ -371,7 +371,7 @@ export const aiService = {
   async testConnection(): Promise<{ ok: boolean; message: string }> {
     if (aiConfig.getProvider() === 'gemini') {
       const key = aiConfig.getGeminiKey()
-      if (!key) return { ok: false, message: 'No Gemini API key saved.' }
+      if (!key) return { ok: false, message: 'This build has no AI key. Contact the system provider.' }
       return geminiTest(key, aiConfig.getGeminiModel())
     }
     const client = getClient()

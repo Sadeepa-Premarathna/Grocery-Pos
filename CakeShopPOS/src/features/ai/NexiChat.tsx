@@ -456,7 +456,7 @@ export const NexiChatPanel: React.FC<{ activeTab: string }> = ({ activeTab }) =>
       {chatReady === false && (
         <div className="nexi-setup-note">
           <AlertCircle size={13} />
-          <span>Chat එකට API key එකක් ඕන (Settings → Nexi AI Assistant). Key නැතුවම <b>Reports</b>{isManager ? <> සහ <b>Insights</b></> : null} tabs offline වැඩ කරනවා.</span>
+          <span>Nexi chat දැනට off කරලා හෝ මේ version එකේ නැහැ (Settings → Nexi AI Assistant). <b>Reports</b>{isManager ? <> සහ <b>Insights</b></> : null} tabs offline වැඩ කරනවා.</span>
         </div>
       )}
       {/* Messages */}
