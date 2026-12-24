@@ -4,14 +4,26 @@ import type { AIReportCard } from './services/ai/aiReports'
 
 export type { AIActionPreview, AIActionLogRow, AIReportCard }
 
+export interface AIProviderKeyInfo {
+  hasKey: boolean
+  keySource: 'settings' | 'env' | 'none'
+  keyHint: string
+}
+
 export interface AIConfigInfo {
   enabled: boolean
+  provider: 'gemini' | 'claude'
   model: string
+  geminiModel: string
   effort: 'low' | 'medium' | 'high'
+  /** True when the active provider has a key. */
   hasApiKey: boolean
   keySource: 'settings' | 'env' | 'none'
   keyHint: string
+  claude: AIProviderKeyInfo
+  gemini: AIProviderKeyInfo
   models: { id: string; label: string }[]
+  geminiModels: { id: string; label: string }[]
 }
 
 export interface AIChatContextInput {
@@ -135,7 +147,7 @@ export interface ElectronAPI {
 
   // AI Assistant
   aiGetConfig: () => Promise<AIConfigInfo>
-  aiSaveConfig: (input: { enabled?: boolean; model?: string; effort?: string; apiKey?: string | null }) => Promise<AIConfigInfo>
+  aiSaveConfig: (input: { enabled?: boolean; provider?: 'gemini' | 'claude'; model?: string; geminiModel?: string; effort?: string; apiKey?: string | null; geminiKey?: string | null }) => Promise<AIConfigInfo>
   aiTestConnection: () => Promise<{ ok: boolean; message: string }>
   aiSendMessage: (params: { sessionId: string; text: string; context?: AIChatContextInput }) => Promise<{ ok: boolean; code?: string; message?: string }>
   aiCancel: (sessionId: string) => Promise<boolean>
@@ -144,6 +156,8 @@ export interface ElectronAPI {
   aiGetActionLog: (limit?: number) => Promise<AIActionLogRow[]>
   aiExportReport: (params: { reportId: string; format: 'pdf' | 'xlsx' }) => Promise<{ ok: boolean; path?: string; cancelled?: boolean; message?: string }>
   aiOpenFile: (params: { path: string; reveal?: boolean }) => Promise<{ ok: boolean; message?: string }>
+  reportsBuild: (params: { input: Record<string, unknown>; context?: AIChatContextInput }) => Promise<{ ok: boolean; report?: AIReportCard; message?: string }>
+  insightsGet: (params: { kind: 'reorder' | 'dead_stock' | 'data_issues' | 'basket'; options?: Record<string, number>; context?: AIChatContextInput }) => Promise<{ ok: boolean; data?: any; message?: string }>
   aiUndoAction: (params: { actionId: string; userId?: string; userName?: string; role?: string }) => Promise<{ ok: boolean; message: string; action?: AIActionPreview | null }>
   onAIEvent: (callback: (event: AIStreamEvent) => void) => () => void
 }
@@ -247,6 +261,8 @@ const electronAPI: ElectronAPI = {
   aiGetActionLog: (limit) => ipcRenderer.invoke('ai:get-action-log', limit),
   aiExportReport: (params) => ipcRenderer.invoke('ai:export-report', params),
   aiOpenFile: (params) => ipcRenderer.invoke('ai:open-file', params),
+  reportsBuild: (params) => ipcRenderer.invoke('reports:build', params),
+  insightsGet: (params) => ipcRenderer.invoke('insights:get', params),
   aiUndoAction: (params) => ipcRenderer.invoke('ai:undo-action', params),
   onAIEvent: (callback) => {
     const handler = (_: any, event: AIStreamEvent) => callback(event)

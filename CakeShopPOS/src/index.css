@@ -2473,3 +2473,56 @@ body, html {
 .nexi-report-open { display: flex; gap: 6px; padding: 0 12px 12px; margin-top: -4px; }
 .nexi-report-open button { flex: 1; height: 28px; border-radius: 7px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-size: 11.5px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
 .nexi-report-open button:hover { background: #f8fafc; }
+
+/* Nexi tabs + offline Reports / Insights */
+.nexi-tabs { display: flex; gap: 4px; padding: 6px 12px; border-bottom: 1px solid #eef2f7; background: #fff; }
+.nexi-tabs button { flex: 1; height: 30px; border: none; background: transparent; border-radius: 8px; font-size: 12.5px; font-weight: 700; color: #64748b; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.nexi-tabs button:hover { background: #f8fafc; }
+.nexi-tabs button.active { background: #f5f3ff; color: #6d28d9; }
+.nexi-setup-note { margin: 8px 12px 0; padding: 8px 10px; border-radius: 9px; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; font-size: 11.5px; display: flex; gap: 6px; align-items: flex-start; }
+.nexi-setup-note svg { flex-shrink: 0; margin-top: 2px; }
+.nexi-tab { display: flex; flex-direction: column; gap: 10px; }
+.nexi-tab-note { font-size: 11px; color: #64748b; display: flex; gap: 6px; align-items: center; }
+.nexi-report-types { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.nexi-report-type { text-align: left; padding: 8px 9px; border-radius: 9px; border: 1.5px solid #e2e8f0; background: #fff; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.nexi-report-type strong { font-size: 12px; color: #0f172a; }
+.nexi-report-type span { font-size: 10.5px; color: #64748b; line-height: 1.35; }
+.nexi-report-type:hover { border-color: #c4b5fd; }
+.nexi-report-type.active { border-color: #6d28d9; background: #faf5ff; }
+.nexi-report-form { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fbfcfe; }
+.nexi-report-form label { display: block; font-size: 11px; font-weight: 700; color: #64748b; margin-bottom: 4px; }
+.nexi-inline { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #334155; }
+.nexi-btn-build { height: 36px; border: none; border-radius: 9px; background: linear-gradient(135deg, #6d28d9, #2563eb); color: #fff; font-weight: 700; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.nexi-btn-build:disabled { opacity: .6; cursor: not-allowed; }
+.nexi-insight-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.nexi-insight-tabs button { height: 32px; border-radius: 8px; border: 1.5px solid #e2e8f0; background: #fff; font-size: 11.5px; font-weight: 700; color: #475569; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.nexi-insight-tabs button.active { border-color: #6d28d9; background: #faf5ff; color: #6d28d9; }
+.nexi-insight-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.nexi-insight-actions button { height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid #cbd5e1; background: #fff; font-size: 11.5px; font-weight: 600; color: #334155; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+.nexi-insight-actions button:disabled { opacity: .5; cursor: not-allowed; }
+.nexi-insight-summary, .nexi-issue-counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.nexi-issue-counts { grid-template-columns: 1fr 1fr; }
+.nexi-insight-summary div, .nexi-issue-counts div { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; }
+.nexi-insight-summary span, .nexi-issue-counts span { font-size: 10.5px; color: #64748b; }
+.nexi-insight-summary strong, .nexi-issue-counts strong { font-size: 13.5px; color: #0f172a; }
+.nexi-insight-help { font-size: 11px; color: #64748b; line-height: 1.45; }
+.nexi-insight-row { display: flex; gap: 10px; justify-content: space-between; padding: 8px 10px; border: 1px solid #eef2f7; border-radius: 9px; background: #fff; }
+.nexi-insight-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.nexi-insight-main strong { font-size: 12.5px; color: #0f172a; }
+.nexi-insight-main span { font-size: 11px; color: #64748b; }
+.nexi-insight-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+.nexi-insight-big { font-size: 14px; font-weight: 800; color: #6d28d9; }
+.nexi-insight-money { font-size: 12px; font-weight: 700; color: #b45309; white-space: nowrap; }
+.nexi-conf { font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 999px; text-transform: uppercase; }
+.nexi-conf-high { background: #dcfce7; color: #15803d; }
+.nexi-conf-medium { background: #fef3c7; color: #b45309; }
+.nexi-conf-low { background: #f1f5f9; color: #64748b; }
+.nexi-sev-high { border-left: 3px solid #ef4444; }
+.nexi-sev-medium { border-left: 3px solid #f59e0b; }
+.nexi-sev-info { border-left: 3px solid #94a3b8; }
+.nexi-sev-tag { font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
+.nexi-sev-tag-high { background: #fee2e2; color: #b91c1c; }
+.nexi-sev-tag-medium { background: #fef3c7; color: #b45309; }
+.nexi-sev-tag-info { background: #f1f5f9; color: #475569; }
+.nexi-insight-empty { text-align: center; color: #94a3b8; font-size: 12px; padding: 20px 0; display: flex; gap: 8px; justify-content: center; align-items: center; }
+.nexi-show-all { height: 30px; border: 1px dashed #cbd5e1; background: #fff; border-radius: 8px; color: #475569; font-size: 11.5px; cursor: pointer; }

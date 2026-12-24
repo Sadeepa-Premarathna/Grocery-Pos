@@ -4,10 +4,12 @@ import fs from 'fs'
 import path from 'path'
 import { app, dialog, ipcMain, shell, BrowserWindow, type WebContents } from 'electron'
 import { syncService } from '../syncService'
-import { aiConfig, type SaveAIConfigInput } from './aiConfig'
+import { aiConfig, GEMINI_FALLBACK_MODEL, type SaveAIConfigInput, type AIProvider } from './aiConfig'
+import { geminiTurn, geminiTest, GeminiError, type GeminiContent } from './aiGemini'
 import { aiTools, ToolInputError, type AIToolContext, type AIUserRole } from './aiTools'
 import { aiActions, aiActionHistory, ActionValidationError, type AIActionPreview } from './aiActions'
-import { aiReports, writeReportPdf, writeReportXlsx, reportFileName, type AIReportCard } from './aiReports'
+import { aiReports, buildReport, reportCard, writeReportPdf, writeReportXlsx, reportFileName, type AIReportCard } from './aiReports'
+import { reorderSuggestions, deadStock, dataIssues, boughtTogether, ISSUE_LABEL } from './aiInsights'
 
 /**
  * AI Assistant service (Electron main process).
@@ -81,7 +83,11 @@ export type AIEvent =
   | { sessionId: string; type: 'report'; report: AIReportCard }
 
 interface Session {
+  provider: AIProvider
+  /** Claude history (Anthropic format). */
   messages: Anthropic.Beta.BetaMessageParam[]
+  /** Gemini history (Gemini format). */
+  gemini: GeminiContent[]
   role: AIUserRole
   busy: boolean
   stream?: { abort: () => void }
@@ -119,6 +125,7 @@ function actionUpdatesBlock(sessionId: string): string {
 
 /** Map SDK errors to a short code + message the UI can show. */
 function describeError(err: unknown): { code: string; message: string } {
+  if (err instanceof GeminiError) return { code: err.code, message: err.message }
   if (err instanceof Anthropic.AuthenticationError) return { code: 'auth', message: 'The Claude API key is invalid. Check it in Settings → Nexi AI Assistant.' }
   if (err instanceof Anthropic.PermissionDeniedError) return { code: 'permission', message: 'This API key is not allowed to use the selected model.' }
   if (err instanceof Anthropic.NotFoundError) return { code: 'model', message: 'The selected AI model is not available for this API key.' }
@@ -130,16 +137,26 @@ function describeError(err: unknown): { code: string; message: string } {
   return { code: 'unknown', message: err instanceof Error ? err.message : String(err) }
 }
 
-async function runTurn(sessionId: string, session: Session, ctx: AIChatContext, send: (e: AIEvent) => void) {
-  const client = getClient()
-  if (!client) {
-    send({ sessionId, type: 'error', code: 'no_key', message: 'Nexi is not set up. Add a Claude API key in Settings → Nexi AI Assistant.' })
-    return
+/** Personal data the free Gemini tier should not see (its terms allow Google to review content). */
+const PRIVATE_KEYS = /^(phone|customer_phone|mobile|email|address|nic)$/i
+function redactPrivate(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactPrivate)
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(value)) out[k] = PRIVATE_KEYS.test(k) && v ? '[hidden]' : redactPrivate(v)
+    return out
   }
+  return value
+}
 
-  const model = aiConfig.getModel()
-  const effort = aiConfig.getEffort()
-  const toolCtx: AIToolContext = {
+const GEMINI_PROMPT_EXTRA = `
+
+Privacy: customer phone numbers and similar personal details are hidden from you ("[hidden]"). If the user needs them, tell them to open the Credit Customers screen or download the report (the PDF / Excel file includes them).
+Language: write Sinhala only in Sinhala script; never mix in Hindi / Devanagari, Tamil or other scripts. Keep English for product names and technical words.
+Tool use: always call a tool to get figures; never answer a numbers question from memory. Call tools with exact ids from earlier tool results.`
+
+function buildToolCtx(sessionId: string, session: Session, ctx: AIChatContext, send: (e: AIEvent) => void): AIToolContext {
+  return {
     shopId: ctx.shopId,
     userId: ctx.userId,
     userName: ctx.userName,
@@ -149,6 +166,72 @@ async function runTurn(sessionId: string, session: Session, ctx: AIChatContext, 
     emitAction: (action) => send({ sessionId, type: 'action', action }),
     emitReport: (report) => send({ sessionId, type: 'report', report })
   }
+}
+
+/** Run one tool call and report progress to the UI. Errors become tool errors the model can read. */
+async function executeTool(
+  call: { id: string; name: string; input: unknown },
+  session: Session,
+  toolCtx: AIToolContext,
+  send: (e: AIEvent) => void
+): Promise<{ ok: true; output: unknown } | { ok: false; error: string }> {
+  const sessionId = toolCtx.sessionId!
+  send({ sessionId, type: 'tool-start', toolUseId: call.id, name: call.name, input: call.input })
+  const tool = aiTools.find(call.name, session.role)
+  try {
+    if (!tool) throw new ToolInputError(`Tool "${call.name}" is not available for role ${session.role}.`)
+    const output = await tool.run((call.input || {}) as Record<string, unknown>, toolCtx)
+    send({ sessionId, type: 'tool-end', toolUseId: call.id, name: call.name, ok: true })
+    return { ok: true, output }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    console.error(`[AI] Tool ${call.name} failed:`, err)
+    send({ sessionId, type: 'tool-end', toolUseId: call.id, name: call.name, ok: false, error: msg })
+    return { ok: false, error: msg }
+  }
+}
+
+async function runGeminiTurn(sessionId: string, session: Session, ctx: AIChatContext, send: (e: AIEvent) => void) {
+  const apiKey = aiConfig.getGeminiKey()
+  if (!apiKey) {
+    send({ sessionId, type: 'error', code: 'no_key', message: 'Nexi is not set up. Add a Gemini API key in Settings → Nexi AI Assistant. (Reports and Insights tabs work without a key.)' })
+    send({ sessionId, type: 'done', stopReason: 'no_key', usage: { input: 0, output: 0, cacheRead: 0 } })
+    return
+  }
+  const toolCtx = buildToolCtx(sessionId, session, ctx, send)
+  const chosen = aiConfig.getGeminiModel()
+  const result = await geminiTurn({
+    apiKey,
+    model: chosen,
+    fallbackModel: GEMINI_FALLBACK_MODEL,
+    systemPrompt: SYSTEM_PROMPT + GEMINI_PROMPT_EXTRA,
+    contents: session.gemini,
+    tools: aiTools.forRole(session.role),
+    maxRounds: MAX_TOOL_ROUNDS,
+    isCancelled: () => session.cancelled,
+    setAbort: (fn) => { session.stream = fn ? { abort: fn } : undefined },
+    onText: (delta) => { if (delta) send({ sessionId, type: 'text', delta }) },
+    onModelSwitch: (m) => console.log(`[AI] Gemini ${chosen} busy or over quota; using ${m} for this turn.`),
+    runTool: async (call) => {
+      const r = await executeTool({ id: call.id, name: call.name, input: call.args }, session, toolCtx, send)
+      return r.ok ? { ok: true, output: redactPrivate(r.output) } : { ok: false, error: r.error }
+    }
+  })
+  send({ sessionId, type: 'done', stopReason: result.stopReason, usage: result.usage })
+}
+
+async function runTurn(sessionId: string, session: Session, ctx: AIChatContext, send: (e: AIEvent) => void) {
+  if (session.provider === 'gemini') return runGeminiTurn(sessionId, session, ctx, send)
+  const client = getClient()
+  if (!client) {
+    send({ sessionId, type: 'error', code: 'no_key', message: 'Nexi is not set up. Add a Claude API key in Settings → Nexi AI Assistant. (Reports and Insights tabs work without a key.)' })
+    send({ sessionId, type: 'done', stopReason: 'no_key', usage: { input: 0, output: 0, cacheRead: 0 } })
+    return
+  }
+
+  const model = aiConfig.getModel()
+  const effort = aiConfig.getEffort()
+  const toolCtx = buildToolCtx(sessionId, session, ctx, send)
   const tools = aiTools.forRole(session.role)
   const apiTools = aiTools.toApiTools(tools)
   const usage = { input: 0, output: 0, cacheRead: 0 }
@@ -196,19 +279,8 @@ async function runTurn(sessionId: string, session: Session, ctx: AIChatContext, 
     // Run every requested tool, then return all results in ONE user message.
     const results: Anthropic.Beta.BetaToolResultBlockParam[] = []
     for (const use of toolUses) {
-      send({ sessionId, type: 'tool-start', toolUseId: use.id, name: use.name, input: use.input })
-      const tool = aiTools.find(use.name, session.role)
-      try {
-        if (!tool) throw new ToolInputError(`Tool "${use.name}" is not available for role ${session.role}.`)
-        const output = await tool.run((use.input || {}) as Record<string, unknown>, toolCtx)
-        results.push({ type: 'tool_result', tool_use_id: use.id, content: JSON.stringify(output) })
-        send({ sessionId, type: 'tool-end', toolUseId: use.id, name: use.name, ok: true })
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        console.error(`[AI] Tool ${use.name} failed:`, err)
-        results.push({ type: 'tool_result', tool_use_id: use.id, is_error: true, content: msg })
-        send({ sessionId, type: 'tool-end', toolUseId: use.id, name: use.name, ok: false, error: msg })
-      }
+      const r = await executeTool({ id: use.id, name: use.name, input: use.input }, session, toolCtx, send)
+      results.push(r.ok ? { type: 'tool_result', tool_use_id: use.id, content: JSON.stringify(r.output) } : { type: 'tool_result', tool_use_id: use.id, is_error: true, content: r.error })
     }
     session.messages.push({ role: 'user', content: results })
   }
@@ -231,17 +303,20 @@ export const aiService = {
     if (!text || !text.trim()) return { ok: false, code: 'empty', message: 'Message is empty.' }
 
     const role = normalizeRole(ctx.role)
+    const provider = aiConfig.getProvider()
     let session = sessions.get(sessionId)
-    if (!session || session.role !== role) {
-      // A new user/role starts a fresh conversation (tools differ per role).
-      session = { messages: [], role, busy: false, cancelled: false }
+    if (session?.busy) return { ok: false, code: 'busy', message: 'Still answering the previous message.' }
+    if (!session || session.role !== role || session.provider !== provider) {
+      // A new user/role starts a fresh conversation (tools differ per role); so does a provider switch (history formats differ).
+      session = { provider, messages: [], gemini: [], role, busy: false, cancelled: false }
       sessions.set(sessionId, session)
     }
-    if (session.busy) return { ok: false, code: 'busy', message: 'Still answering the previous message.' }
 
     session.busy = true
     session.cancelled = false
-    session.messages.push({ role: 'user', content: contextBlock(ctx, role) + actionUpdatesBlock(sessionId) + text.trim() })
+    const userText = contextBlock(ctx, role) + actionUpdatesBlock(sessionId) + text.trim()
+    if (provider === 'gemini') session.gemini.push({ role: 'user', parts: [{ text: userText }] })
+    else session.messages.push({ role: 'user', content: userText })
 
     // Run in the background; progress goes out as 'ai:event'.
     const s = session
@@ -294,6 +369,11 @@ export const aiService = {
 
   /** Checks the key and model without spending tokens. */
   async testConnection(): Promise<{ ok: boolean; message: string }> {
+    if (aiConfig.getProvider() === 'gemini') {
+      const key = aiConfig.getGeminiKey()
+      if (!key) return { ok: false, message: 'No Gemini API key saved.' }
+      return geminiTest(key, aiConfig.getGeminiModel())
+    }
     const client = getClient()
     if (!client) return { ok: false, message: 'No API key saved.' }
     const model = aiConfig.getModel()
@@ -348,6 +428,35 @@ export function registerAIIpcHandlers() {
     if (params.reveal) { shell.showItemInFolder(p); return { ok: true } }
     const err = await shell.openPath(p)
     return err ? { ok: false, message: err } : { ok: true }
+  })
+  // Offline (no AI): Reports and Insights tabs.
+  const offlineCtx = (c: AIChatContext | undefined): AIToolContext => ({
+    shopId: c?.shopId, shopName: c?.shopName, userId: c?.userId, userName: c?.userName, role: normalizeRole(c?.role)
+  })
+  ipcMain.handle('reports:build', async (_, params: { input: Record<string, unknown>; context?: AIChatContext }) => {
+    try {
+      const doc = await buildReport(params?.input || {}, offlineCtx(params?.context))
+      return { ok: true, report: reportCard(doc) }
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : String(err) }
+    }
+  })
+  ipcMain.handle('insights:get', async (_, params: { kind: string; options?: Record<string, number>; context?: AIChatContext }) => {
+    const ctx = offlineCtx(params?.context)
+    if (!['owner', 'admin', 'manager'].includes(ctx.role)) return { ok: false, message: 'Insights are only for managers, admins and owners.' }
+    try {
+      const o = params.options || {}
+      switch (params.kind) {
+        case 'reorder': return { ok: true, data: await reorderSuggestions(ctx, { leadDays: o.leadDays, coverDays: o.coverDays }) }
+        case 'dead_stock': return { ok: true, data: await deadStock(ctx, { days: o.days }) }
+        case 'data_issues': return { ok: true, data: { ...(await dataIssues(ctx)), labels: ISSUE_LABEL } }
+        case 'basket': return { ok: true, data: await boughtTogether(ctx, { days: o.days }) }
+        default: return { ok: false, message: 'Unknown insight.' }
+      }
+    } catch (err) {
+      console.error('[Insights] failed:', err)
+      return { ok: false, message: err instanceof Error ? err.message : String(err) }
+    }
   })
   ipcMain.handle('ai:get-action-log', (_, limit?: number) => aiActionHistory.list(limit))
   ipcMain.handle('ai:undo-action', async (event, params: { actionId: string; userId?: string; userName?: string; role?: string }) => {

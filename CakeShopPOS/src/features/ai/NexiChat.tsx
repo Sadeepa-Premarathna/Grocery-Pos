@@ -2,10 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Drawer, Tooltip, Modal, Popconfirm, Empty } from 'antd'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { Sparkles, Send, Square, RotateCcw, X, Loader2, CheckCircle2, AlertCircle, AlertTriangle, PackagePlus, PackageCheck, PackageMinus, Ban, Tag, Receipt, Undo2, History, FileText, FileSpreadsheet, FolderOpen, ExternalLink, BarChart3 } from 'lucide-react'
+import { Sparkles, Send, Square, RotateCcw, X, Loader2, CheckCircle2, AlertCircle, AlertTriangle, PackagePlus, PackageCheck, PackageMinus, Ban, Tag, Receipt, Undo2, History, BarChart3, MessageSquare, Lightbulb } from 'lucide-react'
+import { ReportCard } from './NexiReportCard'
+import { NexiReportsTab, NexiInsightsTab } from './NexiTools'
 import { useNexiStore, initNexiEvents, type NexiMessage, type NexiToolCall } from '../../store/nexiStore'
 import { useAppStore } from '../../store/appStore'
-import type { AIActionPreview, AIActionLogRow, AIReportCard } from '../../../electron/preload'
+import type { AIActionPreview, AIActionLogRow } from '../../../electron/preload'
 
 /** Friendly labels for tool calls (shown while Nexi works). */
 const TOOL_LABELS: Record<string, string> = {
@@ -27,7 +29,8 @@ const TOOL_LABELS: Record<string, string> = {
   propose_stock_adjustment: 'Stock adjustment එක සූදානම් කරනවා',
   propose_product_update: 'Item වෙනස සූදානම් කරනවා',
   propose_expense: 'වියදම සූදානම් කරනවා',
-  create_report: 'Report එක හදනවා'
+  create_report: 'Report එක හදනවා',
+  get_insights: 'POS data models බලනවා'
 }
 
 const PAGE_NAMES: Record<string, string> = {
@@ -290,100 +293,6 @@ const NexiHistoryModal: React.FC<{ open: boolean; onClose: () => void }> = ({ op
   )
 }
 
-// ---------------------------------------------------------------------------
-// Report card (PDF / Excel download)
-// ---------------------------------------------------------------------------
-
-const ReportCard: React.FC<{ report: AIReportCard }> = ({ report }) => {
-  const [busy, setBusy] = useState<'pdf' | 'xlsx' | null>(null)
-  const [saved, setSaved] = useState<{ path: string; format: 'pdf' | 'xlsx' } | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  const download = async (format: 'pdf' | 'xlsx') => {
-    if (!window.electronAPI?.aiExportReport || busy) return
-    setBusy(format)
-    setError(null)
-    try {
-      const res = await window.electronAPI.aiExportReport({ reportId: report.id, format })
-      if (res.ok && res.path) setSaved({ path: res.path, format })
-      else if (!res.cancelled) setError(res.message || 'Could not save the file.')
-    } catch (err: any) {
-      setError(err?.message || 'Could not save the file.')
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  const open = async (reveal: boolean) => {
-    if (!saved) return
-    const res = await window.electronAPI?.aiOpenFile?.({ path: saved.path, reveal })
-    if (res && !res.ok) setError(res.message || 'Could not open the file.')
-  }
-
-  const totalRows = report.tables.reduce((t, x) => t + x.rows, 0)
-
-  return (
-    <div className="nexi-report">
-      <div className="nexi-report-head">
-        <div className="nexi-report-icon"><BarChart3 size={16} /></div>
-        <div style={{ minWidth: 0 }}>
-          <div className="nexi-report-title">{report.title}</div>
-          <div className="nexi-report-period">{report.period}</div>
-        </div>
-      </div>
-
-      {report.summary.length > 0 && (
-        <div className="nexi-report-kpis">
-          {report.summary.map((s) => (
-            <div key={s.label} className="nexi-report-kpi"><span>{s.label}</span><strong>{s.value}</strong></div>
-          ))}
-        </div>
-      )}
-
-      {report.preview && report.preview.rows.length > 0 && (
-        <div className="nexi-action-table-wrap nexi-report-preview">
-          <table className="nexi-action-table">
-            <thead><tr>{report.preview.columns.map((c) => <th key={c}>{c}</th>)}</tr></thead>
-            <tbody>
-              {report.preview.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}
-            </tbody>
-          </table>
-          {report.preview.totalRows > report.preview.rows.length && (
-            <div className="nexi-report-more">+ තව rows {report.preview.totalRows - report.preview.rows.length}ක් file එකේ තියෙනවා</div>
-          )}
-        </div>
-      )}
-
-      <div className="nexi-report-meta">
-        {report.tables.length} table{report.tables.length === 1 ? '' : 's'} · rows {totalRows}
-      </div>
-
-      {saved && (
-        <div className="nexi-action-result nexi-result-applied">
-          <CheckCircle2 size={13} />
-          <span style={{ flex: 1, minWidth: 0, wordBreak: 'break-all' }}>Saved: {saved.path}</span>
-        </div>
-      )}
-      {error && <div className="nexi-action-result nexi-result-failed"><AlertCircle size={13} /> <span>{error}</span></div>}
-
-      <div className="nexi-action-buttons">
-        <button type="button" className="nexi-btn-pdf" disabled={!!busy} onClick={() => download('pdf')}>
-          {busy === 'pdf' ? <Loader2 size={14} className="nexi-spin" /> : <FileText size={14} />} PDF
-        </button>
-        <button type="button" className="nexi-btn-xlsx" disabled={!!busy} onClick={() => download('xlsx')}>
-          {busy === 'xlsx' ? <Loader2 size={14} className="nexi-spin" /> : <FileSpreadsheet size={14} />} Excel
-        </button>
-      </div>
-      {saved && (
-        <div className="nexi-report-open">
-          <button type="button" onClick={() => open(false)}><ExternalLink size={12} /> Open</button>
-          <button type="button" onClick={() => open(true)}><FolderOpen size={12} /> Show in folder</button>
-        </div>
-      )}
-    </div>
-  )
-}
-
 const MessageBubble: React.FC<{ msg: NexiMessage }> = ({ msg }) => {
   if (msg.role === 'user') {
     return (
@@ -430,6 +339,8 @@ export const NexiChatPanel: React.FC<{ activeTab: string }> = ({ activeTab }) =>
   const currentShop = useAppStore((s) => s.currentShop)
   const [input, setInput] = useState('')
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [tab, setTab] = useState<'chat' | 'reports' | 'insights'>('chat')
+  const [chatReady, setChatReady] = useState<boolean | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -456,8 +367,11 @@ export const NexiChatPanel: React.FC<{ activeTab: string }> = ({ activeTab }) =>
   useEffect(() => { newChat() }, [userId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (isOpen) setTimeout(() => inputRef.current?.focus(), 150)
-  }, [isOpen])
+    if (!isOpen) return
+    if (tab === 'chat') setTimeout(() => inputRef.current?.focus(), 150)
+    // Is chat set up (key + enabled)? Reports / Insights work either way.
+    window.electronAPI?.aiGetConfig?.().then((c) => setChatReady(!!c?.enabled && !!c?.hasApiKey)).catch(() => setChatReady(null))
+  }, [isOpen, tab])
 
   useEffect(() => {
     const el = listRef.current
@@ -528,6 +442,23 @@ export const NexiChatPanel: React.FC<{ activeTab: string }> = ({ activeTab }) =>
         </div>
       </div>
 
+      {/* Tabs */}
+      <div className="nexi-tabs">
+        <button type="button" className={tab === 'chat' ? 'active' : ''} onClick={() => setTab('chat')}><MessageSquare size={13} /> Chat</button>
+        <button type="button" className={tab === 'reports' ? 'active' : ''} onClick={() => setTab('reports')}><BarChart3 size={13} /> Reports</button>
+        {isManager && <button type="button" className={tab === 'insights' ? 'active' : ''} onClick={() => setTab('insights')}><Lightbulb size={13} /> Insights</button>}
+      </div>
+
+      {tab === 'reports' && <div className="nexi-list"><NexiReportsTab /></div>}
+      {tab === 'insights' && isManager && <div className="nexi-list"><NexiInsightsTab /></div>}
+
+      {tab === 'chat' && (<>
+      {chatReady === false && (
+        <div className="nexi-setup-note">
+          <AlertCircle size={13} />
+          <span>Chat එකට API key එකක් ඕන (Settings → Nexi AI Assistant). Key නැතුවම <b>Reports</b>{isManager ? <> සහ <b>Insights</b></> : null} tabs offline වැඩ කරනවා.</span>
+        </div>
+      )}
       {/* Messages */}
       <div className="nexi-list" ref={listRef}>
         {messages.length === 0 ? (
@@ -573,6 +504,7 @@ export const NexiChatPanel: React.FC<{ activeTab: string }> = ({ activeTab }) =>
         )}
       </div>
       <div className="nexi-foot">Nexi uses live shop data. Check important figures before acting on them.</div>
+      </>)}
       {isManager && <NexiHistoryModal open={historyOpen} onClose={() => setHistoryOpen(false)} />}
     </Drawer>
   )

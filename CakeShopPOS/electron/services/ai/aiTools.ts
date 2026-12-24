@@ -4,6 +4,7 @@ import { productTools } from './aiToolsProducts'
 import { businessTools } from './aiToolsBusiness'
 import { writeTools } from './aiToolsWrite'
 import { reportTools } from './aiReports'
+import { insightTools } from './aiInsights'
 
 /**
  * AI tool registry.
@@ -18,7 +19,7 @@ import { reportTools } from './aiReports'
 
 export { ToolInputError, type AITool, type AIToolContext, type AIUserRole } from './aiToolHelpers'
 
-const ALL_TOOLS: AITool[] = [...productTools, ...businessTools, ...reportTools, ...writeTools]
+const ALL_TOOLS: AITool[] = [...productTools, ...businessTools, ...insightTools, ...reportTools, ...writeTools]
 
 export const aiTools = {
   /** Tools visible to this role, in a fixed order (keeps the prompt cache stable). */

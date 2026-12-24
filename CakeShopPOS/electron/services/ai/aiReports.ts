@@ -12,6 +12,7 @@ import { cakeOrderRepo } from '../../db/repositories/cakeOrderRepo'
 import { getDatabase } from '../../db/database'
 import { type AITool, type AIToolContext, MANAGERS, ToolInputError, optString, round2, normalize, nullable, dateField } from './aiToolHelpers'
 import { computeSupplierBalances, computeCreditCustomers, dateRange } from './aiToolsBusiness'
+import { reorderSuggestions, deadStock, dataIssues, boughtTogether, ISSUE_LABEL } from './aiInsights'
 
 /**
  * Downloadable reports (PDF / Excel).
@@ -75,11 +76,17 @@ const REPORT_TYPES = [
   'expenses',
   'supplier_balances',
   'credit_customers',
-  'cake_orders'
+  'cake_orders',
+  'reorder_suggestions',
+  'dead_stock',
+  'data_issues',
+  'bought_together'
 ] as const
 export type ReportType = (typeof REPORT_TYPES)[number]
 
-const MANAGER_REPORTS: ReportType[] = ['sales_summary', 'item_sales', 'stock_valuation', 'stock_movements', 'expenses', 'supplier_balances']
+const MANAGER_REPORTS: ReportType[] = ['sales_summary', 'item_sales', 'stock_valuation', 'stock_movements', 'expenses', 'supplier_balances', 'reorder_suggestions', 'dead_stock', 'data_issues', 'bought_together']
+export const REPORT_TYPE_LIST = REPORT_TYPES
+export const isManagerReport = (t: ReportType) => MANAGER_REPORTS.includes(t)
 
 // ---------------------------------------------------------------------------
 // Formatting
@@ -125,6 +132,9 @@ interface BuildInput {
   types: string[] | null
   status: string | null
   onlyWithBalance: boolean
+  days?: number
+  leadDays?: number
+  coverDays?: number
 }
 
 type Built = Omit<ReportDoc, 'id' | 'type' | 'shopName' | 'generatedAt' | 'generatedBy'>
@@ -133,7 +143,136 @@ async function analytics(ctx: AIToolContext, start: string, end: string): Promis
   return orderRepo.getAnalytics({ shopId: ctx.shopId, period: 'custom', startDate: start, endDate: end, dateStr: end })
 }
 
-const builders: Record<ReportType, (ctx: AIToolContext, i: BuildInput) => Promise<Built>> = {
+type Builder = (ctx: AIToolContext, i: BuildInput) => Promise<Built>
+type InsightReport = 'reorder_suggestions' | 'dead_stock' | 'data_issues' | 'bought_together'
+
+const insightBuilders: Record<InsightReport, Builder> = {
+  async reorder_suggestions(ctx, i) {
+    const r = await reorderSuggestions(ctx, { leadDays: i.leadDays, coverDays: i.coverDays })
+    return {
+      title: 'Reorder Suggestions',
+      period: `As of ${dayjs().format('D MMM YYYY')} · demand from the last ${r.settings.windowDays} days · delivery ${r.settings.leadDays} day(s) + ${r.settings.coverDays} day(s) cover`,
+      summary: [
+        { label: 'Items to order', value: r.totalItems, type: 'int' },
+        { label: 'Out of stock now', value: r.rows.filter((x) => x.stock <= 0).length, type: 'int' },
+        { label: 'Estimated cost (Rs)', value: r.estTotalCost, type: 'money' },
+        { label: 'Forecast accuracy last week', value: r.backtest.accuracyPercent ?? 'Not enough data', type: r.backtest.accuracyPercent === null ? 'text' : 'pct' }
+      ],
+      tables: [
+        {
+          title: 'Order list (most urgent first)',
+          columns: [
+            { key: 'name', label: 'Item', type: 'text' },
+            { key: 'unit', label: 'Unit', type: 'text' },
+            { key: 'stock', label: 'Stock', type: 'qty' },
+            { key: 'avgDaily', label: 'Sells / day', type: 'qty' },
+            { key: 'daysLeft', label: 'Days left', type: 'qty' },
+            { key: 'suggestedQty', label: 'Order qty', type: 'qty' },
+            { key: 'lastCost', label: 'Last cost', type: 'money' },
+            { key: 'estCost', label: 'Est. cost', type: 'money', total: true },
+            { key: 'lastSupplier', label: 'Last supplier', type: 'text' },
+            { key: 'confidence', label: 'Confidence', type: 'text' }
+          ],
+          rows: r.rows.map(({ productId: _p, reason: _r, minStock: _m, ...x }) => x)
+        }
+      ],
+      notes: [
+        'Order qty = enough for the delivery days plus the cover days at the recent daily rate, and at least the minimum stock level.',
+        'Confidence: high = sold on 10+ of the last 28 days, medium = 4-9 days, low = fewer (check these by hand).',
+        r.backtest.note
+      ]
+    }
+  },
+
+  async dead_stock(ctx, i) {
+    const r = await deadStock(ctx, { days: i.days })
+    return {
+      title: 'Items Not Selling',
+      period: `No sale in the last ${r.settings.days} days · as of ${dayjs().format('D MMM YYYY')}`,
+      summary: [
+        { label: 'Items', value: r.totalItems, type: 'int' },
+        { label: 'Never sold', value: r.neverSold, type: 'int' },
+        { label: 'Money tied up, at cost (Rs)', value: r.valueAtCost, type: 'money' }
+      ],
+      tables: [
+        {
+          title: 'Items (most money tied up first)',
+          columns: [
+            { key: 'name', label: 'Item', type: 'text' },
+            { key: 'category', label: 'Category', type: 'text' },
+            { key: 'stock', label: 'Stock', type: 'qty' },
+            { key: 'cost', label: 'Cost', type: 'money' },
+            { key: 'valueAtCost', label: 'Value @ cost', type: 'money', total: true },
+            { key: 'lastSold', label: 'Last sold', type: 'datetime' },
+            { key: 'daysSinceSale', label: 'Days', type: 'int' },
+            { key: 'lastStockIn', label: 'Last stock in', type: 'datetime' }
+          ],
+          rows: r.rows.map(({ productId: _p, unit: _u, ...x }) => x)
+        }
+      ],
+      notes: [
+        r.skippedNewItems ? `${r.skippedNewItems} item(s) added or restocked in this period were left out (too new to judge).` : '',
+        'Ideas: discount or bundle these items, move them to a better shelf, or stop re-ordering them.'
+      ].filter(Boolean)
+    }
+  },
+
+  async data_issues(ctx) {
+    const r = await dataIssues(ctx)
+    return {
+      title: 'Price & Data Problems',
+      period: `As of ${dayjs().format('D MMM YYYY, HH:mm')}`,
+      summary: (Object.keys(r.counts) as (keyof typeof ISSUE_LABEL)[]).filter((k) => r.counts[k] > 0).map((k) => ({ label: ISSUE_LABEL[k], value: r.counts[k], type: 'int' as ColType })),
+      tables: [
+        {
+          title: 'Problems (most serious first)',
+          columns: [
+            { key: 'severity', label: 'Level', type: 'text' },
+            { key: 'problem', label: 'Problem', type: 'text' },
+            { key: 'item', label: 'Item / bill', type: 'text' },
+            { key: 'detail', label: 'Detail', type: 'text' }
+          ],
+          rows: r.rows.map((x) => ({ severity: x.severity, problem: ISSUE_LABEL[x.kind], item: x.item, detail: x.detail }))
+        }
+      ],
+      notes: ['Fix prices and costs from the Products screen, or ask Nexi to change them (you confirm each change).']
+    }
+  },
+
+  async bought_together(ctx, i) {
+    const r = await boughtTogether(ctx, { days: i.days })
+    return {
+      title: 'Items Bought Together',
+      period: `Last ${r.settings.days} days (${dayjs(r.settings.from).format('D MMM YYYY')} – ${dayjs().format('D MMM YYYY')})`,
+      summary: [
+        { label: 'Bills analysed', value: r.billsAnalysed, type: 'int' },
+        { label: 'Bills with 2+ items', value: r.billsWithTwoOrMore, type: 'int' },
+        { label: 'Strong pairs found', value: r.totalPairs, type: 'int' }
+      ],
+      tables: [
+        {
+          title: 'Pairs (most common first)',
+          columns: [
+            { key: 'itemA', label: 'Customers who buy', type: 'text' },
+            { key: 'itemB', label: 'Also buy', type: 'text' },
+            { key: 'bills', label: 'Bills together', type: 'int' },
+            { key: 'aAlsoB', label: '% of first item bills', type: 'pct' },
+            { key: 'lift', label: 'Lift', type: 'qty' }
+          ],
+          rows: r.rows.map(({ bAlsoA: _b, ...x }) => x)
+        }
+      ],
+      notes: [
+        'Lift = how many times more often the two are bought together than by chance (2 = twice as often).',
+        'Use strong pairs for shelf placement and combo offers.',
+        r.note || ''
+      ].filter(Boolean)
+    }
+  }
+}
+
+const builders: Record<ReportType, Builder> = {
+  ...insightBuilders,
   async sales_summary(ctx, i) {
     const a = await analytics(ctx, i.start, i.end)
     const s = a.summary || {}
@@ -597,6 +736,7 @@ const builders: Record<ReportType, (ctx: AIToolContext, i: BuildInput) => Promis
   }
 }
 
+
 // ---------------------------------------------------------------------------
 // Store
 // ---------------------------------------------------------------------------
@@ -823,11 +963,58 @@ export const aiReports = {
 }
 
 // ---------------------------------------------------------------------------
-// Tool
+// Build (shared by the AI tool and the offline Reports tab)
 // ---------------------------------------------------------------------------
 
 const MOVEMENT_TYPES = ['IN', 'OUT', 'SALE', 'ADJUST', 'RETURN', 'DAMAGE']
 const CAKE_STATUSES = ['pending', 'baking', 'ready', 'completed', 'cancelled']
+
+const optNumber = (v: unknown) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? undefined : Number(v))
+
+/** Validate the request, calculate the report and keep it for download. */
+export async function buildReport(input: Record<string, unknown>, ctx: AIToolContext): Promise<ReportDoc> {
+  const type = String(input.report_type || '') as ReportType
+  if (!REPORT_TYPES.includes(type)) throw new ToolInputError(`report_type must be one of: ${REPORT_TYPES.join(', ')}`)
+  if (MANAGER_REPORTS.includes(type) && !MANAGERS.includes(ctx.role)) {
+    throw new ToolInputError(`The ${type} report is only for managers, admins and owners. Tell the user their role cannot open it.`)
+  }
+  const { start, end } = dateRange(input)
+  let types: string[] | null = null
+  if (Array.isArray(input.movement_types) && input.movement_types.length) {
+    types = input.movement_types.map((t) => String(t).toUpperCase())
+    const bad = types.filter((t) => !MOVEMENT_TYPES.includes(t))
+    if (bad.length) throw new ToolInputError(`Unknown movement types: ${bad.join(', ')}`)
+  }
+  const status = optString(input, 'status')
+  if (status && !CAKE_STATUSES.includes(status)) throw new ToolInputError(`status must be one of: ${CAKE_STATUSES.join(', ')}`)
+
+  const built = await builders[type](ctx, {
+    start,
+    end,
+    category: optString(input, 'category') || null,
+    productId: optString(input, 'product_id') || null,
+    types,
+    status: status || null,
+    onlyWithBalance: input.only_with_balance === true,
+    days: optNumber(input.days),
+    leadDays: optNumber(input.lead_days),
+    coverDays: optNumber(input.cover_days)
+  })
+  const doc: ReportDoc = {
+    ...built,
+    id: `rpt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+    type,
+    shopName: ctx.shopName || 'Nexzt POS',
+    generatedAt: new Date().toISOString(),
+    generatedBy: ctx.userName || ctx.role
+  }
+  remember(doc)
+  return doc
+}
+
+// ---------------------------------------------------------------------------
+// Tool
+// ---------------------------------------------------------------------------
 
 export const createReport: AITool = {
   name: 'create_report',
@@ -837,8 +1024,9 @@ export const createReport: AITool = {
     'All figures are calculated by the system. Use when the user asks for a report, a list to print / download / share, or Excel / PDF. ' +
     'Types: sales_summary (sales, profit, payments, categories, daily totals, expenses, cashiers), item_sales (every item sold with qty, revenue, cost, profit), ' +
     'stock_valuation (all products with stock, cost, price, margin, stock value), low_stock (reorder list), stock_movements (stock in / out / sales / damage history), ' +
-    'expenses, supplier_balances, credit_customers, cake_orders (by pickup date). ' +
-    'Ask for the period if it is not clear. Dates are ignored for stock_valuation, low_stock, supplier_balances and credit_customers (they show the current position).',
+    'expenses, supplier_balances, credit_customers, cake_orders (by pickup date), ' +
+    'and the offline models: reorder_suggestions (what to order now), dead_stock (items not selling), data_issues (price below cost, missing cost, negative stock, big discounts...), bought_together (item pairs). ' +
+    'Ask for the period if it is not clear. Dates are ignored for stock_valuation, low_stock, supplier_balances, credit_customers and the four model reports (they show the current position).',
   input_schema: {
     type: 'object',
     properties: {
@@ -849,45 +1037,16 @@ export const createReport: AITool = {
       product_id: nullable('string', 'stock_movements: only this product (id from search_products). Null = all.'),
       movement_types: { type: ['array', 'null'], items: { type: 'string', enum: MOVEMENT_TYPES }, description: 'stock_movements: only these types. Null = all.' },
       status: { type: ['string', 'null'], enum: [...CAKE_STATUSES, null], description: 'cake_orders: only this status. Null = all.' },
-      only_with_balance: nullable('boolean', 'supplier_balances / credit_customers: true = only those with money due.')
+      only_with_balance: nullable('boolean', 'supplier_balances / credit_customers: true = only those with money due.'),
+      days: nullable('integer', 'dead_stock: days without a sale (default 30). bought_together: days of history (default 90).'),
+      lead_days: nullable('integer', 'reorder_suggestions: delivery days (default 3).'),
+      cover_days: nullable('integer', 'reorder_suggestions: days of stock to keep (default 7).')
     },
     required: ['report_type'],
     additionalProperties: false
   },
   run: async (input, ctx) => {
-    const type = String(input.report_type || '') as ReportType
-    if (!REPORT_TYPES.includes(type)) throw new ToolInputError(`report_type must be one of: ${REPORT_TYPES.join(', ')}`)
-    if (MANAGER_REPORTS.includes(type) && !MANAGERS.includes(ctx.role)) {
-      throw new ToolInputError(`The ${type} report is only for managers, admins and owners. Tell the user their role cannot open it.`)
-    }
-    const { start, end } = dateRange(input)
-    let types: string[] | null = null
-    if (Array.isArray(input.movement_types) && input.movement_types.length) {
-      types = input.movement_types.map((t) => String(t).toUpperCase())
-      const bad = types.filter((t) => !MOVEMENT_TYPES.includes(t))
-      if (bad.length) throw new ToolInputError(`Unknown movement types: ${bad.join(', ')}`)
-    }
-    const status = optString(input, 'status')
-    if (status && !CAKE_STATUSES.includes(status)) throw new ToolInputError(`status must be one of: ${CAKE_STATUSES.join(', ')}`)
-
-    const built = await builders[type](ctx, {
-      start,
-      end,
-      category: optString(input, 'category') || null,
-      productId: optString(input, 'product_id') || null,
-      types,
-      status: status || null,
-      onlyWithBalance: input.only_with_balance === true
-    })
-    const doc: ReportDoc = {
-      ...built,
-      id: `rpt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-      type,
-      shopName: ctx.shopName || 'Nexzt POS',
-      generatedAt: new Date().toISOString(),
-      generatedBy: ctx.userName || ctx.role
-    }
-    remember(doc)
+    const doc = await buildReport(input, ctx)
     const card = reportCard(doc)
     ctx.emitReport?.(card)
 
