@@ -10,7 +10,7 @@ import { StockNotificationBell } from './StockNotificationBell'
 import { LowStockAlertModal } from './LowStockAlertModal'
 import { OpeningFloatModal } from './OpeningFloatModal'
 import { UpdateIndicator } from './UpdateIndicator'
-import { NexiButton, NexiChatPanel } from '../features/ai/NexiChat'
+import { NexiFloatingButton, NexiChatPanel } from '../features/ai/NexiChat'
 import { shopsApi } from '../api/shopsApi'
 import { formatCurrency } from '../lib/formatters'
 import dayjs from 'dayjs'
@@ -330,7 +330,6 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
           </div>
 
           <div className="topbar-right">
-            <NexiButton />
             <UpdateIndicator />
             <StockNotificationBell onNavigateToInventory={() => setActiveTab('inventory')} />
             <SyncIndicator />
@@ -361,6 +360,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
 
       {/* ── Nexi AI Assistant (available on every screen) ── */}
       <NexiChatPanel activeTab={activeTab} />
+      <NexiFloatingButton />
 
       {/* ── Login / Global Low Stock Alert Modal ── */}
       <LowStockAlertModal onNavigateToInventory={() => setActiveTab('inventory')} />

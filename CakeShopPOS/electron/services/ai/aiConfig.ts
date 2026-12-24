@@ -13,14 +13,18 @@ import path from 'path'
 
 export type AIProvider = 'gemini' | 'claude'
 
-/** "-latest" aliases always point at Google's current model of that size. */
+/**
+ * Free-tier models, best Sinhala first. Tested Dec 2026: the 3.x Flash models write natural
+ * spoken Sinhala; Flash-Lite is fastest but slangy. Google maps these ids to its newest build.
+ */
 export const GEMINI_MODELS = [
-  { id: 'gemini-flash-latest', label: 'Gemini Flash (recommended)' },
-  { id: 'gemini-flash-lite-latest', label: 'Gemini Flash-Lite (fastest, higher free limits)' }
+  { id: 'gemini-3.7-flash', label: 'Gemini Flash (recommended, best Sinhala)' },
+  { id: 'gemini-3.5-flash', label: 'Gemini Flash (older)' },
+  { id: 'gemini-flash-lite-latest', label: 'Gemini Flash-Lite (fastest, more casual language)' }
 ] as const
 
-/** Used automatically when the chosen Gemini model is busy or out of free quota. */
-export const GEMINI_FALLBACK_MODEL = 'gemini-flash-lite-latest'
+/** Tried in this order when the chosen model is busy, slow or out of free quota. Flash-Lite stays last. */
+export const GEMINI_FALLBACK_CHAIN = ['gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-flash-lite-latest']
 
 export type GeminiModelId = (typeof GEMINI_MODELS)[number]['id']
 export type AIEffort = 'low' | 'medium' | 'high'
@@ -44,7 +48,7 @@ export interface SaveAIConfigInput {
   geminiModel?: string
 }
 
-const DEFAULT_CONFIG: StoredAIConfig = { enabled: true, geminiModel: 'gemini-flash-latest' }
+const DEFAULT_CONFIG: StoredAIConfig = { enabled: true, geminiModel: 'gemini-3.7-flash' }
 
 /** Key baked in by electron-vite from .env. Tests and dev can also use GEMINI_API_KEY. */
 function builtInKey(): string | undefined {

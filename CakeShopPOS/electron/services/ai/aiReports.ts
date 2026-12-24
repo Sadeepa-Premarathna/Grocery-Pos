@@ -88,6 +88,11 @@ const MANAGER_REPORTS: ReportType[] = ['sales_summary', 'item_sales', 'stock_val
 export const REPORT_TYPE_LIST = REPORT_TYPES
 export const isManagerReport = (t: ReportType) => MANAGER_REPORTS.includes(t)
 
+/** Sales reports a cashier may make, with cost / profit / expense figures taken out. */
+const CASHIER_SALES_REPORTS: ReportType[] = ['sales_summary', 'item_sales']
+const CASHIER_REPORTS: ReportType[] = [...CASHIER_SALES_REPORTS, 'low_stock', 'credit_customers', 'cake_orders']
+const SENSITIVE = /cost|cogs|profit|margin|expense|damage/i
+
 // ---------------------------------------------------------------------------
 // Formatting
 // ---------------------------------------------------------------------------
@@ -144,6 +149,23 @@ async function analytics(ctx: AIToolContext, start: string, end: string): Promis
 }
 
 type Builder = (ctx: AIToolContext, i: BuildInput) => Promise<Built>
+
+/** Cashier view of a sales report: no cost, profit, margin, expense or other cashiers' figures. */
+function salesOnlyView(b: Built): Built {
+  return {
+    ...b,
+    title: b.title.replace(/\s*&\s*Profit/i, '') + ' (sales only)',
+    summary: b.summary.filter((s) => !SENSITIVE.test(s.label)),
+    tables: b.tables
+      .filter((t) => !SENSITIVE.test(t.title) && !/^cashiers$/i.test(t.title))
+      .map((t) => {
+        const columns = t.columns.filter((c) => !SENSITIVE.test(c.key) && !SENSITIVE.test(c.label))
+        const keys = new Set(columns.map((c) => c.key))
+        return { ...t, columns, rows: t.rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => keys.has(k)))) }
+      }),
+    notes: [...b.notes.filter((n) => !SENSITIVE.test(n)), 'Cost and profit figures are only shown to managers and owners.']
+  }
+}
 type InsightReport = 'reorder_suggestions' | 'dead_stock' | 'data_issues' | 'bought_together'
 
 const insightBuilders: Record<InsightReport, Builder> = {
@@ -793,7 +815,7 @@ export function reportHtml(doc: ReportDoc): string {
   const notes = doc.notes.length ? `<div class="notes">${doc.notes.map((n) => `<div>• ${esc(n)}</div>`).join('')}</div>` : ''
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(doc.title)}</title><style>
   * { box-sizing: border-box; }
-  body { font-family: 'Segoe UI', 'Nirmala UI', 'Iskoola Pota', 'Noto Sans Sinhala', Arial, sans-serif; color: #0f172a; margin: 0; font-size: 10.5px; }
+  body { font-family: 'Segoe UI', 'Noto Sans Sinhala', 'Nirmala UI', 'Iskoola Pota', Arial, sans-serif; color: #0f172a; margin: 0; font-size: 10.5px; }
   header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2.5px solid #6d28d9; padding-bottom: 10px; margin-bottom: 14px; }
   .shop { font-size: 11px; color: #64748b; font-weight: 600; letter-spacing: .3px; text-transform: uppercase; }
   h1 { margin: 2px 0 0; font-size: 20px; }
@@ -975,8 +997,13 @@ const optNumber = (v: unknown) => (v === null || v === undefined || v === '' || 
 export async function buildReport(input: Record<string, unknown>, ctx: AIToolContext): Promise<ReportDoc> {
   const type = String(input.report_type || '') as ReportType
   if (!REPORT_TYPES.includes(type)) throw new ToolInputError(`report_type must be one of: ${REPORT_TYPES.join(', ')}`)
-  if (MANAGER_REPORTS.includes(type) && !MANAGERS.includes(ctx.role)) {
-    throw new ToolInputError(`The ${type} report is only for managers, admins and owners. Tell the user their role cannot open it.`)
+  const manager = MANAGERS.includes(ctx.role)
+  const salesOnly = !manager && CASHIER_SALES_REPORTS.includes(type)
+  if (MANAGER_REPORTS.includes(type) && !manager && !salesOnly) {
+    throw new ToolInputError(
+      `The ${type} report shows cost / profit figures and is only for managers, admins and owners. ` +
+        `For this user you CAN make: ${CASHIER_REPORTS.join(', ')} (sales reports without cost and profit). Offer one of those instead of refusing.`
+    )
   }
   const { start, end } = dateRange(input)
   let types: string[] | null = null
@@ -1001,7 +1028,7 @@ export async function buildReport(input: Record<string, unknown>, ctx: AIToolCon
     coverDays: optNumber(input.cover_days)
   })
   const doc: ReportDoc = {
-    ...built,
+    ...(salesOnly ? salesOnlyView(built) : built),
     id: `rpt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
     type,
     shopName: ctx.shopName || 'Nexzt POS',
@@ -1026,6 +1053,7 @@ export const createReport: AITool = {
     'stock_valuation (all products with stock, cost, price, margin, stock value), low_stock (reorder list), stock_movements (stock in / out / sales / damage history), ' +
     'expenses, supplier_balances, credit_customers, cake_orders (by pickup date), ' +
     'and the offline models: reorder_suggestions (what to order now), dead_stock (items not selling), data_issues (price below cost, missing cost, negative stock, big discounts...), bought_together (item pairs). ' +
+    'Cashiers can make sales_summary and item_sales too: the system removes cost, profit and expense figures for them, so just call the tool. ' +
     'Ask for the period if it is not clear. Dates are ignored for stock_valuation, low_stock, supplier_balances, credit_customers and the four model reports (they show the current position).',
   input_schema: {
     type: 'object',

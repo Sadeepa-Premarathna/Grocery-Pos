@@ -35,6 +35,9 @@ interface ReportDef {
   label: string
   desc: string
   manager?: boolean
+  /** Set when a cashier may open a sales-only version (no cost / profit). */
+  cashierDesc?: string
+  cashierLabel?: string
   dates: DateMode
   category?: boolean
   balance?: boolean
@@ -42,8 +45,8 @@ interface ReportDef {
 }
 
 const REPORTS: ReportDef[] = [
-  { type: 'sales_summary', label: 'Sales & Profit', desc: 'Revenue, profit, දවසින් දවස, payment methods, categories, වියදම්', manager: true, dates: 'range' },
-  { type: 'item_sales', label: 'Item-wise Sales', desc: 'හැම item එකකම qty, revenue, cost, profit', manager: true, dates: 'range', category: true },
+  { type: 'sales_summary', label: 'Sales & Profit', desc: 'Revenue, profit, දවසින් දවස, payment methods, categories, වියදම්', cashierLabel: 'Sales Summary', cashierDesc: 'Revenue, bills, දවසින් දවස, payment methods, categories', manager: true, dates: 'range' },
+  { type: 'item_sales', label: 'Item-wise Sales', desc: 'හැම item එකකම qty, revenue, cost, profit', cashierDesc: 'හැම item එකකම qty, revenue, discount', manager: true, dates: 'range', category: true },
   { type: 'stock_valuation', label: 'Stock Valuation & Price List', desc: 'Stock, cost, price, margin, stock value', manager: true, dates: 'none', category: true },
   { type: 'low_stock', label: 'Low Stock / Reorder', desc: 'අවම මට්ටමට අඩු items', dates: 'none' },
   { type: 'reorder_suggestions', label: 'Reorder Suggestions (smart)', desc: 'විකිණීම අනුව දැන් ගන්න ඕන ප්‍රමාණය', manager: true, dates: 'none' },
@@ -68,7 +71,9 @@ const PRESETS: { label: string; value: [Dayjs, Dayjs] }[] = [
 export const NexiReportsTab: React.FC = () => {
   const context = useNexiContext()
   const manager = isManagerRole(context.role)
-  const list = REPORTS.filter((r) => !r.manager || manager)
+  const list = REPORTS.filter((r) => !r.manager || manager || r.cashierDesc).map((r) =>
+    r.manager && !manager ? { ...r, label: r.cashierLabel || r.label, desc: r.cashierDesc || r.desc } : r
+  )
   const [type, setType] = useState(list[0]?.type || 'low_stock')
   const def = list.find((r) => r.type === type) || list[0]
   const [range, setRange] = useState<[Dayjs, Dayjs]>([dayjs().startOf('month'), dayjs()])

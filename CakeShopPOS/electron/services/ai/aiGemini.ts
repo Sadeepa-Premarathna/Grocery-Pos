@@ -11,7 +11,7 @@ import type { AITool } from './aiToolHelpers'
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models'
 const REQUEST_TIMEOUT_MS = 120_000
 /** The preferred model gets less time when a fallback exists, so a hung request does not block the user. */
-const PRIMARY_TIMEOUT_MS = 45_000
+const PRIMARY_TIMEOUT_MS = 25_000
 /** After the preferred model is busy / over quota / slow, go straight to the fallback for a while. */
 const BUSY_COOLDOWN_MS = 5 * 60_000
 const busyUntil = new Map<string, number>()
@@ -128,6 +128,33 @@ function stripSignatures(contents: GeminiContent[]) {
   for (const c of contents) for (const p of c.parts) if (p && typeof p === 'object' && 'thoughtSignature' in p) delete p.thoughtSignature
 }
 
+/**
+ * Indian scripts Gemini sometimes slips into Sinhala replies: Devanagari (Hindi), Bengali, Gurmukhi,
+ * Gujarati, Oriya, Telugu, Kannada, Malayalam, Devanagari Extended, Vedic. Sinhala (U+0D80-0DFF) is untouched.
+ * Tamil (U+0B80-0BFF) is removed too unless the user wrote in Tamil.
+ */
+const OTHER_INDIC = /[\u0900-\u0B7F\u0C00-\u0D7F\uA8E0-\uA8FF\u1CD0-\u1CFF]+/g
+const TAMIL = /[\u0B80-\u0BFF]+/g
+
+export function cleanScripts(text: string, allowTamil = false): string {
+  let out = text.replace(OTHER_INDIC, '')
+  if (!allowTamil) out = out.replace(TAMIL, '')
+  if (out === text) return text
+  // Tidy the gaps left behind, without touching line breaks or markdown indentation.
+  out = out.replace(/[ \t]{2,}/g, ' ').replace(/ +([,.!?:;)])/g, '$1').replace(/\( *\)/g, '')
+  return /^\s/.test(text) ? out : out.replace(/^[ \t]+/, '')
+}
+
+function userWroteTamil(contents: GeminiContent[]): boolean {
+  for (let i = contents.length - 1; i >= 0; i--) {
+    const c = contents[i]
+    if (c.role !== 'user') continue
+    const t = (c.parts as any[]).map((p) => (typeof p.text === 'string' ? p.text : '')).join('')
+    if (t) return /[\u0B80-\u0BFF]/.test(t.replace(/<context>[\s\S]*?<\/context>/, ''))
+  }
+  return false
+}
+
 // ---------------------------------------------------------------------------
 // Turn loop
 // ---------------------------------------------------------------------------
@@ -135,7 +162,8 @@ function stripSignatures(contents: GeminiContent[]) {
 export interface GeminiTurnOptions {
   apiKey: string
   model: string
-  fallbackModel?: string
+  /** Tried in order when the model before is busy, over quota, slow or gone. */
+  fallbackModels?: string[]
   systemPrompt: string
   contents: GeminiContent[]
   tools: AITool[]
@@ -156,10 +184,22 @@ export interface GeminiTurnResult {
 export async function geminiTurn(o: GeminiTurnOptions): Promise<GeminiTurnResult> {
   const usage = { input: 0, output: 0, cacheRead: 0 }
   const tools = toGeminiTools(o.tools)
-  let model = o.model
-  if (o.fallbackModel && model !== o.fallbackModel && (busyUntil.get(model) || 0) > Date.now()) {
-    model = o.fallbackModel
+  // Models to try in order; skip ones that were busy / slow a moment ago.
+  const chain = [...new Set([o.model, ...(o.fallbackModels || [])])]
+  const cooling = (m: string) => (busyUntil.get(m) || 0) > Date.now()
+  let idx = chain.findIndex((m) => !cooling(m))
+  if (idx < 0) idx = chain.length - 1
+  let model = chain[idx]
+  if (idx > 0) o.onModelSwitch?.(model)
+  const nextModel = (): boolean => {
+    let j = idx + 1
+    while (j < chain.length - 1 && cooling(chain[j])) j++
+    if (j >= chain.length) return false
+    busyUntil.set(model, Date.now() + BUSY_COOLDOWN_MS)
+    idx = j
+    model = chain[idx]
     o.onModelSwitch?.(model)
+    return true
   }
   let malformedRetries = 0
 
@@ -173,23 +213,19 @@ export async function geminiTurn(o: GeminiTurnOptions): Promise<GeminiTurnResult
       generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS }
     }
 
-    // Busy / over quota: retry once, then move to the fallback model for the rest of this turn.
+    // Busy / over quota / slow: move to the next model in the chain for the rest of this turn.
     let json: any
     let strippedSignatures = false
     for (let attempt = 0; ; attempt++) {
       try {
-        const canFallBack = !!o.fallbackModel && model !== o.fallbackModel
+        const canFallBack = idx < chain.length - 1
         json = await postJson(`${API_BASE}/${model}:generateContent`, o.apiKey, body, o.setAbort, o.isCancelled, canFallBack ? PRIMARY_TIMEOUT_MS : REQUEST_TIMEOUT_MS)
         break
       } catch (err) {
         if (!(err instanceof GeminiError)) throw err
-        if (err.code === 'busy' && attempt === 0 && !(o.fallbackModel && model !== o.fallbackModel)) { await sleep(1500); continue }
-        if ((err.code === 'busy' || err.code === 'rate_limit' || err.code === 'timeout') && o.fallbackModel && model !== o.fallbackModel) {
-          busyUntil.set(model, Date.now() + BUSY_COOLDOWN_MS)
-          model = o.fallbackModel
-          o.onModelSwitch?.(model)
-          continue
-        }
+        const switchable = err.code === 'busy' || err.code === 'rate_limit' || err.code === 'timeout' || err.code === 'model'
+        if (switchable && nextModel()) continue
+        if (err.code === 'busy' && attempt === 0) { await sleep(1500); continue }
         if (err.code === 'bad_request' && /signature/i.test(err.message) && !strippedSignatures) {
           stripSignatures(o.contents)
           strippedSignatures = true
@@ -219,7 +255,11 @@ export async function geminiTurn(o: GeminiTurnOptions): Promise<GeminiTurnResult
       throw new GeminiError('refusal', 'Gemini declined to answer this request.')
     }
 
-    // Keep the model turn exactly as returned (thought signatures included).
+    // Never show Hindi (or other Indian scripts) to the user, and keep it out of history so it is not copied.
+    const tamilOk = userWroteTamil(o.contents)
+    for (const p of parts) if (typeof p.text === 'string' && !p.thought) p.text = cleanScripts(p.text, tamilOk)
+
+    // Keep the model turn as returned (thought signatures included).
     if (parts.length) o.contents.push({ role: 'model', parts })
 
     const text = parts.filter((p) => typeof p.text === 'string' && !p.thought).map((p) => p.text).join('')
@@ -227,7 +267,7 @@ export async function geminiTurn(o: GeminiTurnOptions): Promise<GeminiTurnResult
 
     const calls = parts.filter((p) => p.functionCall).map((p) => p.functionCall)
     if (calls.length === 0) {
-      if (!text) o.onText(round === 0 ? 'මට උත්තරයක් හදාගන්න බැරි වුණා. කරුණාකර ආයෙ අහන්න.' : '')
+      if (!text) o.onText(round === 0 ? 'මට උත්තරයක් හදාගන්න බැරි වුණා. ආයෙ අහන්න පුළුවන්ද?' : '')
       if (finish === 'MAX_TOKENS') o.onText('\n\n_(Answer cut short.)_')
       return { stopReason: finish === 'MAX_TOKENS' ? 'max_tokens' : 'end_turn', usage, model }
     }

@@ -4,8 +4,8 @@ import fs from 'fs'
 import path from 'path'
 import { app, dialog, ipcMain, shell, BrowserWindow, type WebContents } from 'electron'
 import { syncService } from '../syncService'
-import { aiConfig, GEMINI_FALLBACK_MODEL, type SaveAIConfigInput, type AIProvider } from './aiConfig'
-import { geminiTurn, geminiTest, GeminiError, type GeminiContent } from './aiGemini'
+import { aiConfig, GEMINI_FALLBACK_CHAIN, type SaveAIConfigInput, type AIProvider } from './aiConfig'
+import { geminiTurn, geminiTest, GeminiError, cleanScripts, type GeminiContent } from './aiGemini'
 import { aiTools, ToolInputError, type AIToolContext, type AIUserRole } from './aiTools'
 import { aiActions, aiActionHistory, ActionValidationError, type AIActionPreview } from './aiActions'
 import { aiReports, buildReport, reportCard, writeReportPdf, writeReportXlsx, reportFileName, type AIReportCard } from './aiReports'
@@ -32,6 +32,17 @@ const MAX_TOKENS = 16000
 const SYSTEM_PROMPT = `You are Nexi, the AI assistant built into Nexzt POS, a point-of-sale and inventory system used by a grocery / bakery shop in Sri Lanka. If asked who you are, say you are Nexi, the Nexzt POS assistant.
 
 Who you talk to: shop owners, managers and cashiers. Many write in Sinhala, some in English or "Singlish" (Sinhala typed in English letters). Reply in the language the user wrote in (Singlish → reply in Sinhala script). Keep replies short and practical; use small markdown tables for lists of items or numbers. Bold the key figure in an answer.
+
+How to write Sinhala (very important):
+- Write the everyday spoken Sinhala a friendly shop helper uses, like a WhatsApp message to a co-worker. Not formal, newspaper or textbook Sinhala. Polite but casual: no slang or nicknames like "මචං", "මල්ලී", "බං", "යාලුවේ", "හාපෝ".
+- Keep common shop words in English, written in English letters: sales, report, item, stock, bill, price, cost, profit, cashier, manager, owner, supplier, discount, PDF, Excel, and every product name. Never transliterate them into Sinhala letters and never translate them into rare Sinhala words.
+- Use short simple sentences and common words. Say "ඔයා" (not "ඔබ" or "ඔබතුමා"), "බලන්න", "පුළුවන්", "බැහැ", "හදලා දෙන්නම්", "ඕනද?". Avoid stiff words like "අපගේ", "භූමිකාව", "වාර්තාව", "කරුණාකර", "සිදු කිරීමට", "අවසර නැත", "කළමනාකරු".
+- Good: "මෙන්න අද item-wise sales report එක. මුළු sales **Rs 25,400.00**. PDF හෝ Excel එක click කරලා save කරගන්න."
+- Bad: "අද දින සඳහා වන අයිතම අනුව විකුණුම් වාර්තාව සකස් කර ඇත."
+- Good: "Profit ගණන් බලන්න පුළුවන් manager ට විතරයි. ඒත් sales report එක (qty, revenue) හදලා දෙන්නම්, ඕනද?"
+- Bad: "ඔබගේ භූමිකාවට මෙම වාර්තාව බැලීමට අවසර නොමැත. කරුණාකර කළමනාකරුවෙකු අමතන්න."
+- Only use Sinhala words you are sure are real and spelled correctly. If unsure of a Sinhala word, use the English word instead. Never invent words.
+- When something is not allowed for the user's role, do not just refuse: say briefly what is limited and offer what you CAN do for them right away.
 
 What you can do: look up products, prices, cost and profit margins, stock levels and stock history, sales and profit reports, item-wise sales, bills, expenses, supplier balances, credit customer balances and cake orders. You can also make downloadable reports with create_report: the chat shows a report card with PDF and Excel buttons, and all figures in it are calculated by the system. Use create_report whenever the user asks for a report, a printable or shareable list, PDF or Excel; for a quick question just answer with the read tools. Managers and owners can also ask you to add new products (propose_new_products), receive stock / GRN (propose_stock_in), correct stock (propose_stock_adjustment), change prices, cost, name, category, unit, barcode or low-stock level of existing products (propose_product_update) and record shop expenses (propose_expense). Saved changes can be undone for 7 days from the Undo button on the card or from Nexi's history list; you cannot undo them yourself. You cannot delete products or edit bills, customers or suppliers; say these are done from their own screens. Some tools are only available to managers and owners; if a tool you need is missing, tell the user their role does not have access.
 
@@ -152,7 +163,8 @@ function redactPrivate(value: unknown): unknown {
 const GEMINI_PROMPT_EXTRA = `
 
 Privacy: customer phone numbers and similar personal details are hidden from you ("[hidden]"). If the user needs them, tell them to open the Credit Customers screen or download the report (the PDF / Excel file includes them).
-Language: write Sinhala only in Sinhala script; never mix in Hindi / Devanagari, Tamil or other scripts. Keep English for product names and technical words.
+Language: NEVER use Hindi or any Hindi word, and never use Devanagari letters (e.g. है, और, के) or any Indian script other than Sinhala. Write Sinhala only in Sinhala script; use Tamil only if the user writes in Tamil. Follow "How to write Sinhala" above strictly: casual spoken Sinhala with English shop words, short sentences, no formal words.
+Reports: when the user asks for any report, call create_report straight away (ask only if the period is unclear). Cashiers can get sales_summary and item_sales reports too (the system hides cost / profit for them).
 Tool use: always call a tool to get figures; never answer a numbers question from memory. Call tools with exact ids from earlier tool results.`
 
 function buildToolCtx(sessionId: string, session: Session, ctx: AIChatContext, send: (e: AIEvent) => void): AIToolContext {
@@ -203,7 +215,7 @@ async function runGeminiTurn(sessionId: string, session: Session, ctx: AIChatCon
   const result = await geminiTurn({
     apiKey,
     model: chosen,
-    fallbackModel: GEMINI_FALLBACK_MODEL,
+    fallbackModels: GEMINI_FALLBACK_CHAIN.filter((m) => m !== chosen),
     systemPrompt: SYSTEM_PROMPT + GEMINI_PROMPT_EXTRA,
     contents: session.gemini,
     tools: aiTools.forRole(session.role),
@@ -252,7 +264,7 @@ async function runTurn(sessionId: string, session: Session, ctx: AIChatContext, 
       fallbacks: 'default'
     })
     session.stream = stream
-    stream.on('text', (delta) => send({ sessionId, type: 'text', delta }))
+    stream.on('text', (delta) => send({ sessionId, type: 'text', delta: cleanScripts(delta, true) }))
 
     const message = await stream.finalMessage()
     session.stream = undefined

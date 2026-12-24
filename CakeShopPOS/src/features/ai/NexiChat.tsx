@@ -2,9 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Drawer, Tooltip, Modal, Popconfirm, Empty } from 'antd'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { Sparkles, Send, Square, RotateCcw, X, Loader2, CheckCircle2, AlertCircle, AlertTriangle, PackagePlus, PackageCheck, PackageMinus, Ban, Tag, Receipt, Undo2, History, BarChart3, MessageSquare, Lightbulb } from 'lucide-react'
+import { Send, Square, RotateCcw, X, Loader2, CheckCircle2, AlertCircle, AlertTriangle, PackagePlus, PackageCheck, PackageMinus, Ban, Tag, Receipt, Undo2, History, BarChart3, MessageSquare, Lightbulb } from 'lucide-react'
 import { ReportCard } from './NexiReportCard'
 import { NexiReportsTab, NexiInsightsTab } from './NexiTools'
+import nexiBot from '../../assets/nexi-bot.png'
+import nexiFace from '../../assets/nexi-face.png'
 import { useNexiStore, initNexiEvents, type NexiMessage, type NexiToolCall } from '../../store/nexiStore'
 import { useAppStore } from '../../store/appStore'
 import type { AIActionPreview, AIActionLogRow } from '../../../electron/preload'
@@ -61,26 +63,91 @@ const isMac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform
 const SHORTCUT_LABEL = isMac ? '⌘J' : 'Ctrl+J'
 
 // ---------------------------------------------------------------------------
-// Header button
+// Floating chat-bot button (every screen, drag to move)
 // ---------------------------------------------------------------------------
 
-export const NexiButton: React.FC = () => {
+const FAB_SIZE = 62
+const FAB_POS_KEY = 'nexi-fab-pos'
+type FabPos = { right: number; bottom: number }
+
+function clampPos(p: FabPos): FabPos {
+  const maxRight = Math.max(8, window.innerWidth - FAB_SIZE - 8)
+  const maxBottom = Math.max(8, window.innerHeight - FAB_SIZE - 8)
+  return { right: Math.min(Math.max(8, p.right), maxRight), bottom: Math.min(Math.max(8, p.bottom), maxBottom) }
+}
+
+function loadPos(): FabPos {
+  try {
+    const p = JSON.parse(localStorage.getItem(FAB_POS_KEY) || '')
+    if (Number.isFinite(p?.right) && Number.isFinite(p?.bottom)) return clampPos(p)
+  } catch { /* first run */ }
+  return { right: 22, bottom: 22 }
+}
+
+export const NexiFloatingButton: React.FC = () => {
   const toggle = useNexiStore((s) => s.toggle)
   const isBusy = useNexiStore((s) => s.isBusy)
+  const isOpen = useNexiStore((s) => s.isOpen)
+  const [pos, setPos] = useState<FabPos>(loadPos)
+  const drag = useRef<{ x: number; y: number; start: FabPos; moved: boolean } | null>(null)
+  const justDragged = useRef(false)
+
+  useEffect(() => {
+    const onResize = () => setPos((p) => clampPos(p))
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  const onPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drag.current = { x: e.clientX, y: e.clientY, start: pos, moved: false }
+  }
+  const onPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current
+    if (!d) return
+    const dx = e.clientX - d.x
+    const dy = e.clientY - d.y
+    if (!d.moved && Math.abs(dx) + Math.abs(dy) < 5) return
+    d.moved = true
+    setPos(clampPos({ right: d.start.right - dx, bottom: d.start.bottom - dy }))
+  }
+  const onPointerUp = () => {
+    const d = drag.current
+    drag.current = null
+    if (d?.moved) {
+      justDragged.current = true
+      setPos((p) => { localStorage.setItem(FAB_POS_KEY, JSON.stringify(p)); return p })
+    }
+  }
+  const onClick = () => {
+    if (justDragged.current) { justDragged.current = false; return }
+    toggle()
+  }
+
+  if (isOpen) return null
   return (
-    <Tooltip title={`Nexi AI Assistant (${SHORTCUT_LABEL})`}>
+    <Tooltip title={<span>Nexi ගෙන් අහන්න ({SHORTCUT_LABEL})<br />Drag කරලා තැන මාරු කරන්න පුළුවන්</span>} placement="left">
       <button
         type="button"
-        onClick={toggle}
-        className="nexi-header-btn"
+        className={`nexi-fab${isBusy ? ' nexi-fab-busy' : ''}`}
+        style={{ right: pos.right, bottom: pos.bottom, width: FAB_SIZE, height: FAB_SIZE }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onClick={onClick}
         aria-label="Open Nexi AI assistant"
       >
-        {isBusy ? <Loader2 size={15} className="nexi-spin" /> : <Sparkles size={15} />}
-        <span>Nexi</span>
+        <img src={nexiBot} alt="" draggable={false} />
+        <span className="nexi-fab-label">Nexi</span>
       </button>
     </Tooltip>
   )
 }
+
+/** Nexi's face, used in the chat header, message avatars and the welcome screen. */
+const NexiFace: React.FC = () => <img src={nexiFace} alt="Nexi" draggable={false} />
 
 // ---------------------------------------------------------------------------
 // Message rendering
@@ -304,7 +371,7 @@ const MessageBubble: React.FC<{ msg: NexiMessage }> = ({ msg }) => {
   const showTyping = msg.pending && !msg.text && msg.tools.every((t) => t.status !== 'running')
   return (
     <div className="nexi-row nexi-row-assistant">
-      <div className="nexi-avatar"><Sparkles size={13} /></div>
+      <div className="nexi-avatar"><NexiFace /></div>
       <div className="nexi-bubble nexi-bubble-assistant">
         {msg.tools.length > 0 && (
           <div className="nexi-tools">
@@ -417,7 +484,7 @@ export const NexiChatPanel: React.FC<{ activeTab: string }> = ({ activeTab }) =>
       {/* Header */}
       <div className="nexi-head">
         <div className="nexi-head-title">
-          <div className="nexi-logo"><Sparkles size={16} /></div>
+          <div className="nexi-logo"><NexiFace /></div>
           <div>
             <div className="nexi-name">Nexi</div>
             <div className="nexi-sub">AI Assistant · {PAGE_NAMES[activeTab] || 'Nexzt POS'}</div>
@@ -463,7 +530,7 @@ export const NexiChatPanel: React.FC<{ activeTab: string }> = ({ activeTab }) =>
       <div className="nexi-list" ref={listRef}>
         {messages.length === 0 ? (
           <div className="nexi-empty">
-            <div className="nexi-empty-logo"><Sparkles size={26} /></div>
+            <div className="nexi-empty-logo"><NexiFace /></div>
             <div className="nexi-empty-title">ආයුබෝවන් {currentUser?.name?.split(' ')[0] || ''}! මම Nexi.</div>
             <div className="nexi-empty-text">
               Shop එකේ sales, stock, profit, suppliers, ණය customers ගැන ඕනම දෙයක් අහන්න. සිංහලෙන් හෝ English වලින්.
