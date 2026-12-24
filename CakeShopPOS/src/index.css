@@ -2310,8 +2310,8 @@ body, html {
 .nexi-head-title { display: flex; align-items: center; gap: 10px; }
 .nexi-logo, .nexi-avatar, .nexi-empty-logo {
   display: flex; align-items: center; justify-content: center; overflow: hidden;
-  border-radius: 50% !important; background: #16a34a;
-  box-shadow: 0 0 0 2px #fff, 0 2px 8px rgba(22, 163, 74, 0.35);
+  border-radius: 50% !important; background: transparent;
+  box-shadow: 0 2px 8px rgba(22, 163, 74, 0.35);
 }
 .nexi-logo img, .nexi-avatar img, .nexi-empty-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .nexi-logo { width: 36px; height: 36px; }
@@ -2369,7 +2369,7 @@ body, html {
 }
 
 .nexi-empty { margin: auto 0; text-align: center; padding: 10px 6px; }
-.nexi-empty-logo { width: 72px; height: 72px; margin: 0 auto 12px; box-shadow: 0 0 0 3px #fff, 0 8px 24px rgba(22, 163, 74, 0.4) !important; animation: nexi-bob 3s ease-in-out infinite; }
+.nexi-empty-logo { width: 72px; height: 72px; margin: 0 auto 12px; box-shadow: 0 8px 24px rgba(22, 163, 74, 0.4) !important; animation: nexi-bob 3s ease-in-out infinite; }
 .nexi-empty-title { font-size: 16px; font-weight: 800; color: #0f172a; margin-bottom: 6px; }
 .nexi-empty-text { font-size: 12.5px; color: #64748b; line-height: 1.6; margin-bottom: 16px; }
 .nexi-suggestions { display: flex; flex-direction: column; gap: 7px; }
@@ -2533,21 +2533,21 @@ body, html {
 /* ── Nexi floating chat-bot button (every screen) ── */
 .nexi-fab {
   position: fixed; z-index: 990; padding: 0; border: none; border-radius: 50%;
-  background: #111827; cursor: pointer; touch-action: none; user-select: none;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28), 0 0 0 3px rgba(34, 197, 94, 0.35);
+  background: transparent; cursor: pointer; touch-action: none; user-select: none;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.25)) drop-shadow(0 0 8px rgba(34, 197, 94, 0.45));
   animation: nexi-bob 3s ease-in-out infinite;
-  transition: box-shadow .2s ease, transform .2s ease;
+  transition: filter .2s ease, transform .2s ease;
 }
-.nexi-fab img { width: 100%; height: 100%; border-radius: 50%; display: block; pointer-events: none; }
-.nexi-fab:hover { box-shadow: 0 8px 26px rgba(0, 0, 0, 0.32), 0 0 0 4px rgba(34, 197, 94, 0.6); animation-play-state: paused; transform: scale(1.06); }
+.nexi-fab img { width: 100%; height: 100%; display: block; pointer-events: none; }
+.nexi-fab:hover { filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.3)) drop-shadow(0 0 14px rgba(34, 197, 94, 0.75)); animation-play-state: paused; transform: scale(1.08); }
 .nexi-fab:active { cursor: grabbing; }
 .nexi-fab:focus-visible { outline: 3px solid #22c55e; outline-offset: 3px; }
 .nexi-fab-label {
-  position: absolute; left: 50%; bottom: -13px; transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%);
   background: #16a34a; color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .3px;
   padding: 1px 8px; border-radius: 999px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); pointer-events: none;
 }
-.nexi-fab-busy { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28), 0 0 0 3px #22c55e; animation: nexi-pulse 1.2s ease-in-out infinite; }
+.nexi-fab-busy { animation: nexi-pulse 1.2s ease-in-out infinite; }
 @keyframes nexi-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }
-@keyframes nexi-pulse { 0%, 100% { box-shadow: 0 6px 20px rgba(0,0,0,.28), 0 0 0 3px rgba(34,197,94,.9); } 50% { box-shadow: 0 6px 20px rgba(0,0,0,.28), 0 0 0 9px rgba(34,197,94,.15); } }
+@keyframes nexi-pulse { 0%, 100% { filter: drop-shadow(0 6px 10px rgba(0,0,0,.25)) drop-shadow(0 0 6px rgba(34,197,94,.5)); } 50% { filter: drop-shadow(0 6px 10px rgba(0,0,0,.25)) drop-shadow(0 0 18px rgba(34,197,94,1)); } }
 @media (prefers-reduced-motion: reduce) { .nexi-fab, .nexi-empty-logo { animation: none; } }

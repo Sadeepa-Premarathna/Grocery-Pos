@@ -66,7 +66,7 @@ const SHORTCUT_LABEL = isMac ? '⌘J' : 'Ctrl+J'
 // Floating chat-bot button (every screen, drag to move)
 // ---------------------------------------------------------------------------
 
-const FAB_SIZE = 62
+const FAB_SIZE = 82
 const FAB_POS_KEY = 'nexi-fab-pos'
 type FabPos = { right: number; bottom: number }
 
@@ -81,7 +81,7 @@ function loadPos(): FabPos {
     const p = JSON.parse(localStorage.getItem(FAB_POS_KEY) || '')
     if (Number.isFinite(p?.right) && Number.isFinite(p?.bottom)) return clampPos(p)
   } catch { /* first run */ }
-  return { right: 22, bottom: 22 }
+  return { right: 18, bottom: 26 }
 }
 
 export const NexiFloatingButton: React.FC = () => {
