@@ -1,5 +1,6 @@
 import { getDatabase } from '../db/database'
 import { syncRepo } from '../db/repositories/syncRepo'
+import { syncUserNames } from './userNameSync'
 import axios from 'axios'
 import fs from 'fs'
 import path from 'path'
@@ -200,6 +201,12 @@ async function postSupabase(endpoint: string, data: any): Promise<boolean> {
     console.error(`[AutoSync] ❌ Post error on ${endpoint}:`, msg, err.response?.data)
     throw new Error(`[Supabase ${endpoint}] ${msg}`)
   }
+}
+
+/** Exchange user display names with the cloud (the latest change wins on every device). */
+async function syncUserNamesUnlocked(db: any): Promise<boolean> {
+  const { url, key } = getSupabaseConfig()
+  return syncUserNames(db, { url, headers: buildSupabaseHeaders(key), shopId: defaultShopId })
 }
 
 async function patchSupabase(endpoint: string, data: any): Promise<boolean> {
@@ -551,6 +558,8 @@ async function pullCloudCatalogUnlocked(): Promise<{ success: boolean; tables: R
       summary[table] = { cloud: cloudRows.length, merged, skipped }
     }
 
+    await syncUserNamesUnlocked(db)
+
     // Keep display names the owner set in Settings even if the cloud still has an old name
     try {
       const overrides = db.query<{ key: string; value: string }>(
@@ -787,6 +796,11 @@ export const syncService = {
 
   pullCatalogNow: () => pullCloudCatalog(),
 
+  syncUserNames: (): Promise<boolean> => withSyncLock(async () => {
+    if (!(await checkCloudReachability())) return false
+    return syncUserNamesUnlocked(await getDatabase())
+  }),
+
   // Runs under the sync lock so a push never overlaps a cloud pull (see withSyncLock).
   processSyncQueue: (apiUrl?: string): Promise<{ success: boolean; count?: number; error?: string }> => withSyncLock(async () => {
     if (isSyncInProgress) {
@@ -843,6 +857,8 @@ export const syncService = {
           }))
           await postSupabase('shops', shopPayload)
         }
+        // Get newer names first, so this device never uploads an old one
+        await syncUserNamesUnlocked(db)
         const localUsers = db.query<any>(`SELECT * FROM users;`)
         if (localUsers && localUsers.length > 0) {
           const userPayload = localUsers

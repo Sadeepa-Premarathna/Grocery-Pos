@@ -131,6 +131,7 @@ export interface ElectronAPI {
   installUpdate: () => Promise<void>
   getUpdaterStatus: () => Promise<any>
   onUpdaterStatus: (callback: (status: any) => void) => () => void
+  onUserNameChanged: (callback: (change: { userId: string; name: string }) => void) => () => void
 
   // AI Assistant
   aiGetConfig: () => Promise<AIConfigInfo>
@@ -234,6 +235,14 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.on('updater:status', handler)
     return () => {
       ipcRenderer.removeListener('updater:status', handler)
+    }
+  },
+
+  onUserNameChanged: (callback) => {
+    const handler = (_: any, change: { userId: string; name: string }) => callback(change)
+    ipcRenderer.on('user:name-changed', handler)
+    return () => {
+      ipcRenderer.removeListener('user:name-changed', handler)
     }
   },
 

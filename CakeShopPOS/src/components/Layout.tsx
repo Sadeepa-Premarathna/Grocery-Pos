@@ -37,6 +37,14 @@ export const Layout: React.FC<LayoutProps> = ({ children, activeTab, setActiveTa
   const [todayDrawerFloat, setTodayDrawerFloat] = useState<number>(0)
   const [showFloatModal, setShowFloatModal] = useState<boolean>(false)
 
+  // The name of the logged-in user was changed on another device
+  useEffect(() => {
+    return (window as any).electronAPI?.onUserNameChanged?.((change: { userId: string; name: string }) => {
+      const { currentUser: user, setUser } = useAppStore.getState()
+      if (user?.id === change.userId) setUser({ ...user, name: change.name })
+    })
+  }, [])
+
   useEffect(() => {
     const loadDrawerFloat = async () => {
       try {

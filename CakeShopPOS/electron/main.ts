@@ -29,6 +29,7 @@ import { cakeOrderRepo } from './db/repositories/cakeOrderRepo'
 import { printService } from './services/printService'
 import { imageService, setupImageProtocol } from './services/imageService'
 import { syncService } from './services/syncService'
+import { saveUserName } from './services/userNameSync'
 import { updaterService } from './services/updaterService'
 import { registerAIIpcHandlers } from './services/ai/aiService'
 import bcrypt from 'bcryptjs'
@@ -377,9 +378,9 @@ function setupIpcHandlers() {
         const target = db.queryOne<any>(`SELECT id FROM users WHERE id = ?`, [userId])
         if (!target) return { success: false, message: 'User account not found.' }
 
-        db.run(`UPDATE users SET name = ? WHERE id = ?`, [cleanName, userId])
-        db.run(`INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`, [`user_name_override:${userId}`, cleanName])
-        syncService.triggerSync()
+        saveUserName(db, userId, cleanName)
+        // Sent on its own: a normal sync does nothing when there is no new bill or stock to upload.
+        syncService.syncUserNames().catch(() => {})
         return { success: true, name: cleanName }
       } catch (err: any) {
         console.error('[Update User Name Error]', err)
