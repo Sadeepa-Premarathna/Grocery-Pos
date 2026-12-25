@@ -895,7 +895,7 @@ export const SettingsPage: React.FC = () => {
             {[
               { label: 'Application Name', val: 'Nexzt POS' },
               { label: 'Current Installed Version', val: `${appVersion} (Production Build)` },
-              { label: 'Auto-Update Channel', val: 'GitHub Releases (Nexzt-lk/Pos-System)' },
+              { label: 'Auto-Update Channel', val: 'GitHub Releases (Sadeepa-Premarathna/Grocery-Pos)' },
               { label: 'Database Engine', val: 'SQLite Local Storage (AppData)' },
               { label: 'Database Safety', val: 'Automatic Daily Rolling Backups' },
               { label: 'Multi-Branch Engine', val: 'Katugastota (B1) & Poojapitiya (B2)' },

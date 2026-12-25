@@ -27,8 +27,8 @@ asarUnpack:
 
 publish:
   provider: github
-  owner: Nexzt-lk
-  repo: Pos-System
+  owner: Sadeepa-Premarathna
+  repo: Grocery-Pos
   releaseType: release
 
 win:
