@@ -1,6 +1,6 @@
 {
   "name": "nexzt-pos",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "Nexzt POS - High-Performance Modern POS System",
   "main": "./out/main/main.js",
   "author": "Nexzt POS",
